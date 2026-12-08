@@ -12,7 +12,7 @@ diff --git a/browser/Reynard/Client/Stores/FaviconStore.swift b/browser/Reynard/
 @@ -372,2 +376,1 @@
 -        _ = updateTimestampsLocked(scopeKey: association.scopeKey, imageKey: association.imageKey, now: now)
          return (association: association, image: image)
-@@ -559,1 +562,5 @@
+@@ -559,1 +562,6 @@
      private func pruneExpiredEntriesLocked(now: Date) {
 +        guard lastPruneAt.map({ now.timeIntervalSince($0) >= Self.pruneInterval }) ?? true else {
 +            return
