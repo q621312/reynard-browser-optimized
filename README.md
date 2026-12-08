@@ -20,8 +20,8 @@ The upstream source is fetched at the pinned tag during CI. This private reposit
 2. Preserve Gecko media, background audio, picture-in-picture, and JIT behavior unless a measured regression requires a targeted fix.
 3. Reduce avoidable app-side CPU, SQLite, filesystem, image-decoding, and UI work; do not apply speculative timers, polling, or global throttling.
 4. Keep one shared implementation for both devices, with conservative low-memory behavior where device capabilities require it.
-4. Add a native Screen Awake setting backed by `UIApplication.shared.isIdleTimerDisabled`, default ON, with immediate restoration when switched OFF.
-5. Produce a TrollStore `.tipa` artifact with a distinct bundle identifier so it can coexist with existing Reynard installations.
+5. Add a native Screen Awake setting backed by `UIApplication.shared.isIdleTimerDisabled`, default ON, with immediate restoration when switched OFF.
+6. Produce a TrollStore `.tipa` artifact with a distinct bundle identifier so it can coexist with existing Reynard installations.
 
 ## Status
 
