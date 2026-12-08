@@ -29,11 +29,13 @@ The upstream source is fetched at the pinned tag during CI. This private reposit
 - [x] App and Gecko overlay staging scripts committed.
 - [x] Private macOS GitHub Actions workflow for TrollStore TIPA committed.
 - [x] Candidate mitigation committed: make Gecko process-priority registration asynchronous (JIT untouched).
+- [x] Background flush coalescing refined: skip the duplicate flush only after awaited session + tab-store persistence completes; otherwise keep the fallback flush.
+- [x] Background activity audit documented: no repeating app-side Timer/DispatchSourceTimer polling found in inspected sources.
 - [ ] Build and validate the mitigation on iPhone 12 mini; root cause remains unconfirmed.
 - [x] Screen Awake source patch committed (default ON; immediate OFF; lifecycle reapply/reset).
 - [x] Donation/sponsorship UI removed from homepage recommendations and About settings.
 - [ ] Compile and validate Screen Awake on iPhone 12 mini.
-- [ ] Low-power changes supported by profiling.
-- [ ] Complete remaining optimizations, then run the build workflow and validate the TIPA on iPhone 12 mini.
+- [ ] Profile CPU, memory, thermal behavior, and energy on-device before considering further Gecko throttling.
+- [ ] Run the build workflow and validate the TIPA on iPhone 12 mini.
 
 No claim of stability, lower power use, or successful installation is made until the build and device tests pass.
