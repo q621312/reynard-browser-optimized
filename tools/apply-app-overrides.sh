@@ -1,11 +1,17 @@
 #!/bin/bash
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PATCH_DIR="$ROOT_DIR/overrides/app-patches"
+OVERLAY_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SOURCE_ROOT="${1:-$OVERLAY_ROOT}"
+PATCH_DIR="$OVERLAY_ROOT/overrides/app-patches"
 
 if [[ ! -d "$PATCH_DIR" ]]; then
   echo "Missing app override directory: $PATCH_DIR" >&2
+  exit 1
+fi
+if [[ ! -d "$SOURCE_ROOT/browser/Reynard" ]]; then
+  echo "Expected an upstream Reynard source checkout at: $SOURCE_ROOT" >&2
+  echo "Usage: $0 /path/to/reynard-browser" >&2
   exit 1
 fi
 
@@ -17,7 +23,7 @@ if (( ${#patches[@]} == 0 )); then
   exit 0
 fi
 
-cd "$ROOT_DIR"
+cd "$SOURCE_ROOT"
 for patch_file in "${patches[@]}"; do
   name="$(basename "$patch_file")"
   if git apply --reverse --check "$patch_file" >/dev/null 2>&1; then
