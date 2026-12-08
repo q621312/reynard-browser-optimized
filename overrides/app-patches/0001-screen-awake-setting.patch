@@ -79,8 +79,7 @@ index 8687198a7723f7a0665d49063fca23aa0c08070e..00000000000000000000000000000000
          guard let browserWindow else {
              return
          }
-
-@@ -65,2 +66,3 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+@@ -65,3 +66,4 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
      func sceneDidEnterBackground(_ scene: UIScene) {
 +        UIApplication.shared.isIdleTimerDisabled = false
          browserWindow?.setForeground(false)
