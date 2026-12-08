@@ -7,7 +7,7 @@ index 0000000000000000000000000000000000000000..00000000000000000000000000000000
          case .openingScreen:
 -            return HomepageOpeningScreen.allCases.count
 +            return 1
-@@ -120,11 +120,8 @@
+@@ -120,12 +120,9 @@
          switch Section.allCases[indexPath.section] {
          case .openingScreen:
 -            guard HomepageOpeningScreen.allCases.indices.contains(indexPath.row) else {
@@ -22,7 +22,7 @@ index 0000000000000000000000000000000000000000..00000000000000000000000000000000
 +            cell.accessoryType = .checkmark
 +            cell.selectionStyle = .none
              return cell
-@@ -185,8 +182,3 @@
+@@ -185,9 +182,4 @@
          switch Section.allCases[indexPath.section] {
          case .openingScreen:
 -            guard HomepageOpeningScreen.allCases.indices.contains(indexPath.row) else {
