@@ -1,0 +1,35 @@
+diff --git a/browser/Reynard/Client/Interface/Library/Settings/Sections/General/Homepage/HomepagePreferencesViewController.swift b/browser/Reynard/Client/Interface/Library/Settings/Sections/General/Homepage/HomepagePreferencesViewController.swift
+index 0000000000000000000000000000000000000000..0000000000000000000000000000000000000000 100644
+--- a/browser/Reynard/Client/Interface/Library/Settings/Sections/General/Homepage/HomepagePreferencesViewController.swift
++++ b/browser/Reynard/Client/Interface/Library/Settings/Sections/General/Homepage/HomepagePreferencesViewController.swift
+@@ -95,2 +95,2 @@
+         switch Section.allCases[section] {
+         case .openingScreen:
+-            return HomepageOpeningScreen.allCases.count
++            return 1
+@@ -120,11 +120,8 @@
+         switch Section.allCases[indexPath.section] {
+         case .openingScreen:
+-            guard HomepageOpeningScreen.allCases.indices.contains(indexPath.row) else {
+-                return UITableViewCell()
+-            }
+-            
+-            let openingScreen = HomepageOpeningScreen.allCases[indexPath.row]
++            let openingScreen = HomepageOpeningScreen.lastTab
+             let cell = SettingsTableViewCell(style: .default, reuseIdentifier: nil)
+             cell.textLabel?.text = openingScreen.title
+-            cell.accessoryType = Prefs.HomepageSettings.openingScreen == openingScreen ? .checkmark : .none
++            cell.accessoryType = .checkmark
++            cell.selectionStyle = .none
+             return cell
+@@ -185,8 +182,3 @@
+         switch Section.allCases[indexPath.section] {
+         case .openingScreen:
+-            guard HomepageOpeningScreen.allCases.indices.contains(indexPath.row) else {
+-                return
+-            }
+-            
+-            Prefs.HomepageSettings.openingScreen = HomepageOpeningScreen.allCases[indexPath.row]
+-            tableView.reloadSections(IndexSet(integer: indexPath.section), with: .none)
++            return
+         case .includeOnHomepage:
