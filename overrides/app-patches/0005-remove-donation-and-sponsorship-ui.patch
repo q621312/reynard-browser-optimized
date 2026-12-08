@@ -29,13 +29,13 @@ diff --git a/browser/Reynard/Client/Interface/Homepage/HomepageRootViewControlle
 diff --git a/browser/Reynard/Client/Interface/Library/Settings/Sections/About/AboutSettingsSection.swift b/browser/Reynard/Client/Interface/Library/Settings/Sections/About/AboutSettingsSection.swift
 --- a/browser/Reynard/Client/Interface/Library/Settings/Sections/About/AboutSettingsSection.swift
 +++ b/browser/Reynard/Client/Interface/Library/Settings/Sections/About/AboutSettingsSection.swift
-@@ -17,7 +17,6 @@ final class AboutSettingsSection {
+@@ -15,5 +15,4 @@ final class AboutSettingsSection {
          case engineVersion
          case sourceCode
 -        case supportProject
          case githubProfile
      }
-@@ -55,8 +54,6 @@ final class AboutSettingsSection {
+@@ -60,8 +59,6 @@ final class AboutSettingsSection {
              return valueCell(title: NSLocalizedString("Engine Version", comment: ""), value: GeckoRuntime.version)
          case .sourceCode:
              return linkCell(title: NSLocalizedString("View Source Code", comment: ""))
@@ -44,7 +44,7 @@ diff --git a/browser/Reynard/Client/Interface/Library/Settings/Sections/About/Ab
          case .githubProfile:
              return linkCell(title: NSLocalizedString("GitHub - @minh-ton", comment: ""))
          }
-@@ -79,8 +76,6 @@ final class AboutSettingsSection {
+@@ -90,8 +87,6 @@ final class AboutSettingsSection {
          switch row {
          case .sourceCode:
              return URL(string: "https://github.com/minh-ton/reynard-browser")
