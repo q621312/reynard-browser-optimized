@@ -182,6 +182,77 @@ PY
     continue
   fi
 
+  # Favicon cache I/O reduction uses guarded exact replacements. The patch's
+  # minimal unified-diff context is brittle against upstream whitespace changes.
+  if [[ "$name" == "0007-favicon-store-io-reduction.patch" ]]; then
+    python3 - "$SOURCE_ROOT/browser/Reynard/Client/Stores/FaviconStore.swift" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text()
+
+replacements = [
+    (
+        "    private static let expirationDays = 30\n",
+        "    private static let expirationDays = 30\n"
+        "    // Cache maintenance is opportunistic; avoid a full SQLite and image-directory\n"
+        "    // sweep on ordinary favicon reads.\n"
+        "    private static let pruneInterval: TimeInterval = 24 * 60 * 60\n",
+        "prune interval",
+    ),
+    (
+        "    private var activeRequests: [String: Task<UIImage?, Never>] = [:]\n",
+        "    private var activeRequests: [String: Task<UIImage?, Never>] = [:]\n"
+        "    private var lastPruneAt: Date?\n",
+        "last prune timestamp",
+    ),
+    (
+        "        _ = updateTimestampsLocked(scopeKey: association.scopeKey, imageKey: association.imageKey, now: now)\n",
+        "",
+        "read timestamp write",
+    ),
+    (
+        "    private func pruneExpiredEntriesLocked(now: Date) {\n",
+        "    private func pruneExpiredEntriesLocked(now: Date) {\n"
+        "        guard lastPruneAt.map({ now.timeIntervalSince($0) >= Self.pruneInterval }) ?? true else {\n"
+        "            return\n"
+        "        }\n"
+        "        lastPruneAt = now\n",
+        "prune interval guard",
+    ),
+]
+
+# Check the entire transformation before writing the source file.
+for old, new, label in replacements:
+    old_count = source.count(old)
+    new_count = source.count(new) if new else 0
+    if new and new_count == 1:
+        continue
+    if old_count == 1:
+        source = source.replace(old, new, 1)
+    elif old_count == 0 and not new:
+        continue
+    else:
+        raise SystemExit(
+            f"FaviconStore override refused at {label}: expected one source block "
+            f"or one already-applied replacement; old={old_count}, new={new_count}"
+        )
+
+required = [
+    "private static let pruneInterval: TimeInterval = 24 * 60 * 60",
+    "private var lastPruneAt: Date?",
+    "guard lastPruneAt.map({ now.timeIntervalSince($0) >= Self.pruneInterval }) ?? true else",
+]
+if not all(item in source for item in required):
+    raise SystemExit("FaviconStore override incomplete; source was not written")
+
+path.write_text(source)
+print("Applied: 0007-favicon-store-io-reduction.patch (guarded exact replacements)")
+PY
+    continue
+  fi
+
   if git apply --reverse --check "$patch_file" >/dev/null 2>&1; then
     echo "Already applied: $name"
     continue
