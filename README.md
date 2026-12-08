@@ -29,7 +29,8 @@ The upstream source is fetched at the pinned tag during CI. This private reposit
 - [ ] Import/overlay build pipeline.
 - [x] Candidate mitigation committed: make Gecko process-priority registration asynchronous (JIT untouched).
 - [ ] Build and validate the mitigation on iPhone 12 mini; root cause remains unconfirmed.
-- [ ] Screen Awake setting.
+- [x] Screen Awake source patch committed (default ON; immediate OFF; lifecycle reapply/reset).
+- [ ] Compile and validate Screen Awake on iPhone 12 mini.
 - [ ] Low-power changes supported by profiling.
 - [ ] Successful TrollStore build and device validation.
 
