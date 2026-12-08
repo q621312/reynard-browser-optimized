@@ -181,7 +181,7 @@ index 3883f1ade00b..2edfdee75109 100644
  - (void)applicationWillTerminate:(UIApplication*)application {
    ALOG("[AppShellDelegate applicationWillTerminate:]");
    ApplicationWillTerminate(/* aCallExit */ false);
-@@ -68,18 +194,161 @@ - (void)applicationWillTerminate:(UIApplication*)application {
+@@ -68,18 +194,168 @@ - (void)applicationWillTerminate:(UIApplication*)application {
  
  - (void)applicationDidBecomeActive:(UIApplication*)application {
    ALOG("[AppShellDelegate applicationDidBecomeActive:]");
