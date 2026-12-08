@@ -33,6 +33,6 @@ The upstream source is fetched at the pinned tag during CI. This private reposit
 - [x] Screen Awake source patch committed (default ON; immediate OFF; lifecycle reapply/reset).
 - [ ] Compile and validate Screen Awake on iPhone 12 mini.
 - [ ] Low-power changes supported by profiling.
-- [ ] Run the build workflow and validate the resulting TIPA on iPhone 12 mini.
+- [ ] Complete remaining optimizations, then run the build workflow and validate the TIPA on iPhone 12 mini.
 
 No claim of stability, lower power use, or successful installation is made until the build and device tests pass.
