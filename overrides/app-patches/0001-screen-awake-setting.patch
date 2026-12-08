@@ -51,23 +51,19 @@ index 9dfe46a367c485567e29f2944f4b84d27f1235fa..00000000000000000000000000000000
 +        Prefs.ScreenAwakeSettings.isEnabled = sender.isOn
 +    }
 +}
-diff --git a/browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift b/browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift
-index 9dfe46a367c485567e29f2944f4b84d27f1235fa..0000000000000000000000000000000000000000 100644
---- a/browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift
-+++ b/browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift
-@@ -16,4 +16,5 @@ struct GeneralSettingsSection {
+@@ -16,4 +36,5 @@ struct GeneralSettingsSection {
          case homepage
          case languages
          case appearance
 +        case screenAwake
      }
-@@ -43,3 +44,5 @@ struct GeneralSettingsSection {
+@@ -43,3 +64,5 @@ struct GeneralSettingsSection {
          case .appearance:
              return SettingsViewUtils.disclosureCell(title: NSLocalizedString("Appearance", comment: ""))
 +        case .screenAwake:
 +            return ScreenAwakeSettingsCell()
          }
-@@ -67,3 +69,5 @@ struct GeneralSettingsSection {
+@@ -67,3 +90,5 @@ struct GeneralSettingsSection {
          case .appearance:
              destination = AppearancePreferencesViewController()
 +        case .screenAwake:
