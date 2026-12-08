@@ -1,24 +1,21 @@
 diff --git a/browser/Reynard/Client/Stores/FaviconStore.swift b/browser/Reynard/Client/Stores/FaviconStore.swift
 --- a/browser/Reynard/Client/Stores/FaviconStore.swift
 +++ b/browser/Reynard/Client/Stores/FaviconStore.swift
-@@
--    private static let expirationDays = 30
-+    private static let expirationDays = 30
-+    // Cache maintenance is opportunistic; do not scan the SQLite tables and
-+    // image directory on every favicon lookup.
+@@ -25,1 +25,4 @@
+     private static let expirationDays = 30
++    // Cache maintenance is opportunistic; avoid a full SQLite and image-directory
++    // sweep on ordinary favicon reads.
 +    private static let pruneInterval: TimeInterval = 24 * 60 * 60
-@@
--    private var activeRequests: [String: Task<UIImage?, Never>] = [:]
-+    private var activeRequests: [String: Task<UIImage?, Never>] = [:]
+@@ -122,1 +125,2 @@
+     private var activeRequests: [String: Task<UIImage?, Never>] = [:]
 +    private var lastPruneAt: Date?
-@@
+@@ -372,2 +376,1 @@
 -        _ = updateTimestampsLocked(scopeKey: association.scopeKey, imageKey: association.imageKey, now: now)
          return (association: association, image: image)
-@@
+@@ -559,1 +562,5 @@
      private func pruneExpiredEntriesLocked(now: Date) {
 +        guard lastPruneAt.map({ now.timeIntervalSince($0) >= Self.pruneInterval }) ?? true else {
 +            return
 +        }
 +        lastPruneAt = now
 +
-         let imageKeysBeforePruning = Set(fetchImageKeysLocked())
