@@ -10,7 +10,7 @@ index 7b0171cc676d90b543f35144b39c1878530cb0b5..00000000000000000000000000000000
 +            
              // Appearance
              key("AppearanceSettings", "appAppearance"): AppAppearance.system.rawValue,
-@@ -1108,1 +1108,13 @@ final class BrowserPreferences {
+@@ -1108,1 +1108,14 @@ final class BrowserPreferences {
 +    // MARK: - Screen Awake
 +    struct ScreenAwakeSettings {
 +        static var isEnabled: Bool {
