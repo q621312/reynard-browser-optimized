@@ -18,7 +18,7 @@ diff --git a/browser/Reynard/Client/SessionManagement/SessionManager.swift b/bro
      private(set) var isApplicationActive = true
 +    private var didPersistSessionStateForBackground = false
      private var sessionStateBackgroundTask = UIBackgroundTaskIdentifier.invalid
-@@ -177,9 +178,9 @@
+@@ -177,14 +178,16 @@
          }
          isApplicationForeground = isForeground
          for session in sessionsRequestedActive.values {
