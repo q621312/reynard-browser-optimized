@@ -31,6 +31,7 @@ The upstream source is fetched at the pinned tag during CI. This private reposit
 - [x] Candidate mitigation committed: make Gecko process-priority registration asynchronous (JIT untouched).
 - [ ] Build and validate the mitigation on iPhone 12 mini; root cause remains unconfirmed.
 - [x] Screen Awake source patch committed (default ON; immediate OFF; lifecycle reapply/reset).
+- [x] Donation/sponsorship UI removed from homepage recommendations and About settings.
 - [ ] Compile and validate Screen Awake on iPhone 12 mini.
 - [ ] Low-power changes supported by profiling.
 - [ ] Complete remaining optimizations, then run the build workflow and validate the TIPA on iPhone 12 mini.
