@@ -1,5 +1,4 @@
 diff --git a/browser/Reynard/Client/Interface/Library/Settings/Sections/General/Homepage/HomepagePreferencesViewController.swift b/browser/Reynard/Client/Interface/Library/Settings/Sections/General/Homepage/HomepagePreferencesViewController.swift
-index 0000000000000000000000000000000000000000..0000000000000000000000000000000000000000 100644
 --- a/browser/Reynard/Client/Interface/Library/Settings/Sections/General/Homepage/HomepagePreferencesViewController.swift
 +++ b/browser/Reynard/Client/Interface/Library/Settings/Sections/General/Homepage/HomepagePreferencesViewController.swift
 @@ -94,3 +94,3 @@
@@ -7,7 +6,7 @@ index 0000000000000000000000000000000000000000..00000000000000000000000000000000
          case .openingScreen:
 -            return HomepageOpeningScreen.allCases.count
 +            return 1
-@@ -120,11 +120,8 @@
+@@ -119,11 +119,8 @@
          switch Section.allCases[indexPath.section] {
          case .openingScreen:
 -            guard HomepageOpeningScreen.allCases.indices.contains(indexPath.row) else {
@@ -22,7 +21,7 @@ index 0000000000000000000000000000000000000000..00000000000000000000000000000000
 +            cell.accessoryType = .checkmark
 +            cell.selectionStyle = .none
              return cell
-@@ -185,9 +182,4 @@
+@@ -184,9 +181,4 @@
          switch Section.allCases[indexPath.section] {
          case .openingScreen:
 -            guard HomepageOpeningScreen.allCases.indices.contains(indexPath.row) else {
