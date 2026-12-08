@@ -13,7 +13,7 @@ diff --git a/browser/GeckoView/Session/GeckoSession.swift b/browser/GeckoView/Se
 diff --git a/browser/Reynard/Client/SessionManagement/SessionManager.swift b/browser/Reynard/Client/SessionManagement/SessionManager.swift
 --- a/browser/Reynard/Client/SessionManagement/SessionManager.swift
 +++ b/browser/Reynard/Client/SessionManagement/SessionManager.swift
-@@ -24,6 +24,7 @@
+@@ -27,3 +27,4 @@
      private var isApplicationForeground = true
      private(set) var isApplicationActive = true
 +    private var didPersistSessionStateForBackground = false
@@ -36,7 +36,7 @@ diff --git a/browser/Reynard/Client/SessionManagement/SessionManager.swift b/bro
      func applicationDidBecomeActive() {
          isApplicationActive = true
 +        didPersistSessionStateForBackground = false
-@@ -207,6 +210,7 @@
+@@ -216,7 +217,9 @@
                  for session in sessions where session.isOpen() {
                      try await session.flushSessionState()
                  }
