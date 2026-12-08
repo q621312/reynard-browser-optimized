@@ -2,7 +2,7 @@ diff --git a/browser/Reynard/Client/Interface/Library/Settings/Sections/General/
 index 0000000000000000000000000000000000000000..0000000000000000000000000000000000000000 100644
 --- a/browser/Reynard/Client/Interface/Library/Settings/Sections/General/Homepage/HomepagePreferencesViewController.swift
 +++ b/browser/Reynard/Client/Interface/Library/Settings/Sections/General/Homepage/HomepagePreferencesViewController.swift
-@@ -95,3 +95,3 @@
+@@ -94,3 +94,3 @@
          switch Section.allCases[section] {
          case .openingScreen:
 -            return HomepageOpeningScreen.allCases.count
