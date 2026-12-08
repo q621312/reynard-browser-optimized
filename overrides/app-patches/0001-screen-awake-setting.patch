@@ -73,14 +73,14 @@ diff --git a/browser/Reynard/SceneDelegate.swift b/browser/Reynard/SceneDelegate
 index 8687198a7723f7a0665d49063fca23aa0c08070e..0000000000000000000000000000000000000000 100644
 --- a/browser/Reynard/SceneDelegate.swift
 +++ b/browser/Reynard/SceneDelegate.swift
-@@ -36,6 +36,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+@@ -39,4 +39,5 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
      func sceneDidBecomeActive(_ scene: UIScene) {
 +        UIApplication.shared.isIdleTimerDisabled = Prefs.ScreenAwakeSettings.isEnabled
          guard let browserWindow else {
              return
          }
 
-@@ -64,4 +65,5 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+@@ -65,2 +66,3 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
      func sceneDidEnterBackground(_ scene: UIScene) {
 +        UIApplication.shared.isIdleTimerDisabled = false
          browserWindow?.setForeground(false)
