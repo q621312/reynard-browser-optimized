@@ -1,0 +1,35 @@
+# Reynard Optimized (Private)
+
+A private, independently maintained optimization layer for Reynard Browser.
+
+## Source baseline
+
+- Upstream: https://github.com/minh-ton/reynard-browser
+- Baseline tag: `0.24.3`
+- Baseline commit: `7c091b9a7388bf3b7ae4a4809ce53cc02fb6d3d6`
+- Target device for validation: iPhone 12 mini, iOS 16.2, TrollStore
+- Deployment target: iOS 13.0 (must remain compatible)
+
+## Build strategy
+
+The upstream source is fetched at the pinned tag during CI. This private repository stores only our overlay, patches, validation scripts, and build workflow. This avoids an unsafe partial copy of the large Gecko/Firefox source tree and keeps upstream attribution and licensing intact.
+
+## Priorities
+
+1. Reproduce and diagnose crashes before changing behavior.
+2. Preserve Gecko media, background audio, picture-in-picture, and JIT behavior unless a measured regression requires a targeted fix.
+3. Reduce avoidable app-side work; do not apply speculative timers, polling, or global throttling.
+4. Add a native Screen Awake setting backed by `UIApplication.shared.isIdleTimerDisabled`, default ON, with immediate restoration when switched OFF.
+5. Produce a TrollStore `.tipa` artifact with a distinct bundle identifier so it can coexist with existing Reynard installations.
+
+## Status
+
+- [x] Private repository created and permissions verified.
+- [x] Upstream 0.24.3 tag and commit verified.
+- [ ] Import/overlay build pipeline.
+- [ ] Crash reproduction and diagnosis.
+- [ ] Screen Awake setting.
+- [ ] Low-power changes supported by profiling.
+- [ ] Successful TrollStore build and device validation.
+
+No claim of stability, lower power use, or successful installation is made until the build and device tests pass.
