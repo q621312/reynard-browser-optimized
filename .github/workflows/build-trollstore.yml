@@ -1,0 +1,120 @@
+name: Build Optimized Reynard TIPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-trollstore:
+    name: Build iOS arm64 TrollStore TIPA
+    runs-on: macos-26
+    timeout-minutes: 360
+    env:
+      SCCACHE_GHA_ENABLED: "true"
+      SCCACHE_GHA_VERSION: optimized-0.24.3
+      MOZ_NOSPAM: "1"
+    steps:
+      - name: Check out private optimization overlay
+        uses: actions/checkout@v4
+
+      - name: Set up Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "26.6"
+
+      - name: Install build dependencies
+        run: |
+          brew install python@3.12 lld cbindgen llvm ldid
+          echo "$(brew --prefix python@3.12)/libexec/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+
+      - name: Clone pinned upstream source
+        run: |
+          git clone --depth 1 --branch 0.24.3 https://github.com/minh-ton/reynard-browser.git upstream
+
+      - name: Initialize upstream submodules
+        working-directory: upstream
+        run: |
+          git submodule sync --recursive
+          git submodule update --init --recursive support/idevice
+          git submodule update --init --depth 1 engine/firefox
+
+      - name: Stage private source overrides
+        run: |
+          bash tools/prepare-upstream-overrides.sh "$GITHUB_WORKSPACE/upstream"
+          bash tools/apply-app-overrides.sh "$GITHUB_WORKSPACE/upstream"
+          bash tools/set-bundle-id.sh "$GITHUB_WORKSPACE/upstream"
+
+      - name: Update pinned Gecko source
+        working-directory: upstream
+        run: ./tools/development/update-gecko.sh
+
+      - name: Apply Gecko patches
+        working-directory: upstream
+        run: ./tools/development/apply-patches.sh
+
+      - name: Verify source patch cleanliness
+        working-directory: upstream
+        run: |
+          git diff --check
+          git status --short
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - name: Restore Gecko dependency cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.mozbuild
+          key: optimized-gecko-deps-0.24.3-${{ hashFiles('upstream/engine/release.txt') }}
+          restore-keys: |
+            optimized-gecko-deps-0.24.3-
+
+      - name: Restore idevice build cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            upstream/support/idevice/target
+            upstream/browser/Reynard/JIT/RPPairing/libidevice_ffi.a
+          key: optimized-idevice-${{ hashFiles('upstream/support/idevice/Cargo.lock', 'upstream/support/idevice/Cargo.toml', 'upstream/tools/development/build-idevice.sh') }}
+          restore-keys: |
+            optimized-idevice-
+
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+
+      - name: Build Gecko
+        working-directory: upstream
+        env:
+          CC: clang
+          CXX: clang++
+          LD: ld64.lld
+        run: ./tools/development/build-gecko.sh --use-sccache --auto-clobber
+
+      - name: Build idevice support library
+        working-directory: upstream
+        run: ./tools/development/build-idevice.sh
+
+      - name: Build app archive
+        working-directory: upstream
+        run: ./tools/release/build-app.sh --no-signing
+
+      - name: Create TrollStore TIPA
+        working-directory: upstream
+        run: ./tools/release/create-ipa.sh --trollstore
+
+      - name: Upload TrollStore TIPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Reynard-Optimized-com.r2-TrollStore
+          path: upstream/dist/Reynard-TrollStore.tipa
+          if-no-files-found: error
+          retention-days: 14
