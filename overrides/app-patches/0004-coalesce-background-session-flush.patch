@@ -15,7 +15,7 @@ diff --git a/browser/Reynard/Client/SessionManagement/SessionManager.swift b/bro
 index 0000000000000000000000000000000000000000..0000000000000000000000000000000000000000 100644
 --- a/browser/Reynard/Client/SessionManagement/SessionManager.swift
 +++ b/browser/Reynard/Client/SessionManagement/SessionManager.swift
-@@ -177,8 +177,8 @@
+@@ -177,9 +177,9 @@
      func setApplicationForeground(_ isForeground: Bool) {
          guard isApplicationForeground != isForeground else {
              return
