@@ -6,7 +6,7 @@ diff --git a/browser/Reynard/Client/Interface/Library/Settings/Sections/General/
          case .openingScreen:
 -            return HomepageOpeningScreen.allCases.count
 +            return 1
-@@ -119,10 +119,8 @@
+@@ -119,11 +119,8 @@
          switch Section.allCases[indexPath.section] {
          case .openingScreen:
 -            guard HomepageOpeningScreen.allCases.indices.contains(indexPath.row) else {
@@ -21,7 +21,7 @@ diff --git a/browser/Reynard/Client/Interface/Library/Settings/Sections/General/
 +            cell.accessoryType = .checkmark
 +            cell.selectionStyle = .none
              return cell
-@@ -184,7 +182,3 @@
+@@ -184,9 +181,4 @@
          switch Section.allCases[indexPath.section] {
          case .openingScreen:
 -            guard HomepageOpeningScreen.allCases.indices.contains(indexPath.row) else {
