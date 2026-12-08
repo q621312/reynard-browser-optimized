@@ -1,0 +1,40 @@
+diff --git a/browser/Reynard/Client/Preferences/BrowserPreferences.swift b/browser/Reynard/Client/Preferences/BrowserPreferences.swift
+index 7b0171cc676d90b543f35144b39c1878530cb0b5..0000000000000000000000000000000000000000 100644
+--- a/browser/Reynard/Client/Preferences/BrowserPreferences.swift
++++ b/browser/Reynard/Client/Preferences/BrowserPreferences.swift
+@@ -635,9 +635,8 @@
+         static var openingScreen: HomepageOpeningScreen {
+             get {
+-                let rawValue = prefs.string(forSetting: "HomepageSettings", key: "openingScreen") ?? HomepageOpeningScreen.homepage.rawValue
+-                return HomepageOpeningScreen(rawValue: rawValue) ?? .homepage
++                return .lastTab
+             }
+             set {
+-                prefs.set(newValue.rawValue, forSetting: "HomepageSettings", key: "openingScreen")
++                prefs.set(HomepageOpeningScreen.lastTab.rawValue, forSetting: "HomepageSettings", key: "openingScreen")
+             }
+         }
+diff --git a/browser/Reynard/Client/TabManagement/TabManager.swift b/browser/Reynard/Client/TabManagement/TabManager.swift
+index 4e6df2c49d6cc4c7ee0a8405fe6fe12af47efe43..0000000000000000000000000000000000000000 100644
+--- a/browser/Reynard/Client/TabManagement/TabManager.swift
++++ b/browser/Reynard/Client/TabManagement/TabManager.swift
+@@ -332,7 +332,7 @@
+         }
+         
+         let didRestoreTabs = restoreTabsIfNeeded(windowID: startup.windowID)
+         
+-        switch Prefs.HomepageSettings.openingScreen {
++        switch HomepageOpeningScreen.lastTab {
+         case .lastTab:
+             if !didRestoreTabs {
+                 createTab(selecting: true, mode: .regular)
+diff --git a/browser/Reynard/Client/Startup/BrowserUpdates.swift b/browser/Reynard/Client/Startup/BrowserUpdates.swift
+index 1b36dc7caf1f662e13109df697f189b0f337eb09..0000000000000000000000000000000000000000 100644
+--- a/browser/Reynard/Client/Startup/BrowserUpdates.swift
++++ b/browser/Reynard/Client/Startup/BrowserUpdates.swift
+@@ -23,5 +23,4 @@
+         let sideloadIPA = docs.appendingPathComponent("Reynard.ipa")
+         try? FileManager.default.removeItem(at: sideloadIPA)
+         
+-        fetchUpdates()
+     }
