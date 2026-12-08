@@ -29,7 +29,7 @@ diff --git a/browser/Reynard/Client/Interface/Library/Settings/Sections/General/
 index 9dfe46a367c485567e29f2944f4b84d27f1235fa..0000000000000000000000000000000000000000 100644
 --- a/browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift
 +++ b/browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift
-@@ -8,0 +9,20 @@
+@@ -8,0 +9,21 @@
 +
 +private final class ScreenAwakeSettingsCell: UITableViewCell {
 +    private let screenAwakeSwitch = UISwitch()
