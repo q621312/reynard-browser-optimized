@@ -14,7 +14,7 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/
 index b4b2b871df42..4359f5127574 100644
 --- a/dom/media/platforms/apple/AppleVTDecoder.cpp
 +++ b/dom/media/platforms/apple/AppleVTDecoder.cpp
-@@ -95,7 +95,8 @@ AppleVTDecoder::AppleVTDecoder(const VideoInfo& aConfig,
+@@ -95,8 +95,9 @@ AppleVTDecoder::AppleVTDecoder(const VideoInfo& aConfig,
        mPromise(&mMonitor),  // To ensure our PromiseHolder is only ever accessed
                              // with the monitor held.
        mFormat(nullptr),
@@ -25,7 +25,7 @@ index b4b2b871df42..4359f5127574 100644
    MOZ_COUNT_CTOR(AppleVTDecoder);
    MOZ_ASSERT(mStreamType != StreamType::Unknown);
    LOG("Creating AppleVTDecoder for {}x{} {} video, mMaxRefFrames={}",
-@@ -335,6 +336,15 @@ void AppleVTDecoder::OutputFrame(CVPixelBufferRef aImage,
+@@ -335,6 +336,19 @@ void AppleVTDecoder::OutputFrame(CVPixelBufferRef aImage,
      return;
    }
  
@@ -45,7 +45,7 @@ index b4b2b871df42..4359f5127574 100644
    bool useNullSample = false;
    {
      MonitorAutoLock mon(mMonitor);
-@@ -430,6 +440,9 @@ MediaResult AppleVTDecoder::InitializeSession() {
+@@ -430,9 +440,17 @@ MediaResult AppleVTDecoder::InitializeSession() {
    if (rv == noErr) {
      mIsHardwareAccelerated = isUsingHW == kCFBooleanTrue;
      LOG("AppleVTDecoder: {} hardware accelerated decoding",
