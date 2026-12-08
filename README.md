@@ -34,6 +34,7 @@ The upstream source is fetched at the pinned tag during CI. This private reposit
 - [ ] Build and validate the mitigation on iPhone 12 mini; root cause remains unconfirmed.
 - [x] Screen Awake source patch committed (default ON; immediate OFF; lifecycle reapply/reset).
 - [x] Donation/sponsorship UI removed from homepage recommendations and About settings.
+- [x] Candidate JIT attach/watchdog race mitigation added: 15-second preflight window, tokenized single-winner completion, and PID/timing/error diagnostics; pending clean apply/build/device validation.
 - [ ] Compile and validate Screen Awake on iPhone 12 mini.
 - [ ] Profile CPU, memory, thermal behavior, and energy on-device before considering further Gecko throttling.
 - [ ] Run the build workflow and validate the TIPA on iPhone 12 mini.
