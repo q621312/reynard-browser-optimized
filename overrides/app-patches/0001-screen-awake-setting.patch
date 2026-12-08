@@ -2,7 +2,7 @@ diff --git a/browser/Reynard/Client/Preferences/BrowserPreferences.swift b/brows
 index 7b0171cc676d90b543f35144b39c1878530cb0b5..0000000000000000000000000000000000000000 100644
 --- a/browser/Reynard/Client/Preferences/BrowserPreferences.swift
 +++ b/browser/Reynard/Client/Preferences/BrowserPreferences.swift
-@@ -94,6 +94,9 @@ final class BrowserPreferences {
+@@ -94,4 +94,7 @@ final class BrowserPreferences {
              key("HomepageSettings", "donationRecommendationMultiplier"): 1,
              
 +            // Screen Awake
@@ -10,10 +10,7 @@ index 7b0171cc676d90b543f35144b39c1878530cb0b5..00000000000000000000000000000000
 +            
              // Appearance
              key("AppearanceSettings", "appAppearance"): AppAppearance.system.rawValue,
-@@ -1104,6 +1107,20 @@ final class BrowserPreferences {
-         
-     }
-     
+@@ -1109,1 +1112,14 @@ final class BrowserPreferences {
 +    // MARK: - Screen Awake
 +    struct ScreenAwakeSettings {
 +        static var isEnabled: Bool {
@@ -28,46 +25,29 @@ index 7b0171cc676d90b543f35144b39c1878530cb0b5..00000000000000000000000000000000
 +    }
 +    
      // MARK: - JIT
-     struct JITSettings {
-         static var hasPairingFile: Bool {
 diff --git a/browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift b/browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift
 index 9dfe46a367c485567e29f2944f4b84d27f1235fa..0000000000000000000000000000000000000000 100644
 --- a/browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift
 +++ b/browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift
-@@ -16,6 +16,7 @@ struct GeneralSettingsSection {
+@@ -16,4 +16,5 @@ struct GeneralSettingsSection {
          case homepage
          case languages
          case appearance
 +        case screenAwake
      }
-     
-     var rowCount: Int {
-@@ -39,6 +40,8 @@ struct GeneralSettingsSection {
+@@ -39,3 +40,5 @@ struct GeneralSettingsSection {
+         case .appearance:
              return SettingsViewUtils.disclosureCell(title: NSLocalizedString("Appearance", comment: ""))
 +        case .screenAwake:
 +            return ScreenAwakeSettingsCell()
          }
-     }
-@@ -49,6 +52,10 @@ struct GeneralSettingsSection {
-             return
-         }
-         
-+        if case .screenAwake = Row.allCases[index] {
-+            return
-+        }
-+        
-         let destination: UIViewController
-         switch Row.allCases[index] {
-@@ -68,6 +75,8 @@ struct GeneralSettingsSection {
-             destination = LanguagesPreferencesViewController()
+@@ -68,3 +70,5 @@ struct GeneralSettingsSection {
          case .appearance:
              destination = AppearancePreferencesViewController()
 +        case .screenAwake:
 +            return
          }
-         viewController.navigationController?.pushViewController(destination, animated: true)
-     }
- }
+@@ -7,0 +8,20 @@
 +
 +private final class ScreenAwakeSettingsCell: UITableViewCell {
 +    private let screenAwakeSwitch = UISwitch()
@@ -93,18 +73,9 @@ diff --git a/browser/Reynard/SceneDelegate.swift b/browser/Reynard/SceneDelegate
 index 8687198a7723f7a0665d49063fca23aa0c08070e..0000000000000000000000000000000000000000 100644
 --- a/browser/Reynard/SceneDelegate.swift
 +++ b/browser/Reynard/SceneDelegate.swift
-@@ -32,6 +32,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
-     }
-     
+@@ -32,1 +32,2 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
      func sceneDidBecomeActive(_ scene: UIScene) {
 +        UIApplication.shared.isIdleTimerDisabled = Prefs.ScreenAwakeSettings.isEnabled
-         guard let browserWindow else {
-             return
-         }
-@@ -49,6 +50,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
-     }
-     
+@@ -49,1 +50,2 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
      func sceneDidEnterBackground(_ scene: UIScene) {
 +        UIApplication.shared.isIdleTimerDisabled = false
-         browserWindow?.setForeground(false)
-     }
