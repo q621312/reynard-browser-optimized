@@ -15,7 +15,7 @@
 - browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift
 - browser/Reynard/SceneDelegate.swift
 
-The patch is applied to the upstream 0.24.3 source checkout by tools/apply-app-overrides.sh. It is deliberately stored separately from overrides/patches, because upstream's tools/development/apply-patches.sh applies only to the Firefox engine submodule.
+The patch is applied to the upstream 0.24.3 source checkout by running tools/apply-app-overrides.sh /path/to/reynard-browser, where the argument is the upstream 0.24.3 source checkout. It is deliberately stored separately from overrides/patches, because upstream's tools/development/apply-patches.sh applies only to the Firefox engine submodule.
 
 ## Validation status
 
