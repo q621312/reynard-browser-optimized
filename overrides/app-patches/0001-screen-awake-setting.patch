@@ -2,7 +2,7 @@ diff --git a/browser/Reynard/Client/Preferences/BrowserPreferences.swift b/brows
 index 7b0171cc676d90b543f35144b39c1878530cb0b5..0000000000000000000000000000000000000000 100644
 --- a/browser/Reynard/Client/Preferences/BrowserPreferences.swift
 +++ b/browser/Reynard/Client/Preferences/BrowserPreferences.swift
-@@ -94,4 +94,7 @@ final class BrowserPreferences {
+@@ -96,4 +96,7 @@ final class BrowserPreferences {
              key("HomepageSettings", "donationRecommendationMultiplier"): 1,
              
 +            // Screen Awake
@@ -10,7 +10,7 @@ index 7b0171cc676d90b543f35144b39c1878530cb0b5..00000000000000000000000000000000
 +            
              // Appearance
              key("AppearanceSettings", "appAppearance"): AppAppearance.system.rawValue,
-@@ -1109,1 +1109,14 @@ final class BrowserPreferences {
+@@ -1108,1 +1108,14 @@ final class BrowserPreferences {
 +    // MARK: - Screen Awake
 +    struct ScreenAwakeSettings {
 +        static var isEnabled: Bool {
@@ -29,7 +29,7 @@ diff --git a/browser/Reynard/Client/Interface/Library/Settings/Sections/General/
 index 9dfe46a367c485567e29f2944f4b84d27f1235fa..0000000000000000000000000000000000000000 100644
 --- a/browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift
 +++ b/browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift
-@@ -7,0 +8,20 @@
+@@ -8,0 +9,20 @@
 +
 +private final class ScreenAwakeSettingsCell: UITableViewCell {
 +    private let screenAwakeSwitch = UISwitch()
@@ -61,13 +61,13 @@ index 9dfe46a367c485567e29f2944f4b84d27f1235fa..00000000000000000000000000000000
          case appearance
 +        case screenAwake
      }
-@@ -39,3 +40,5 @@ struct GeneralSettingsSection {
+@@ -43,3 +44,5 @@ struct GeneralSettingsSection {
          case .appearance:
              return SettingsViewUtils.disclosureCell(title: NSLocalizedString("Appearance", comment: ""))
 +        case .screenAwake:
 +            return ScreenAwakeSettingsCell()
          }
-@@ -68,3 +70,5 @@ struct GeneralSettingsSection {
+@@ -67,3 +69,5 @@ struct GeneralSettingsSection {
          case .appearance:
              destination = AppearancePreferencesViewController()
 +        case .screenAwake:
@@ -77,9 +77,9 @@ diff --git a/browser/Reynard/SceneDelegate.swift b/browser/Reynard/SceneDelegate
 index 8687198a7723f7a0665d49063fca23aa0c08070e..0000000000000000000000000000000000000000 100644
 --- a/browser/Reynard/SceneDelegate.swift
 +++ b/browser/Reynard/SceneDelegate.swift
-@@ -32,1 +32,2 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+@@ -39,1 +39,2 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
      func sceneDidBecomeActive(_ scene: UIScene) {
 +        UIApplication.shared.isIdleTimerDisabled = Prefs.ScreenAwakeSettings.isEnabled
-@@ -49,1 +50,2 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+@@ -65,1 +66,2 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
      func sceneDidEnterBackground(_ scene: UIScene) {
 +        UIApplication.shared.isIdleTimerDisabled = false
