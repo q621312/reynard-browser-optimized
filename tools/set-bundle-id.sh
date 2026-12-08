@@ -29,10 +29,13 @@ for relative_path in "${files[@]}"; do
   perl -0pi -e 's/\Qcom.minh-ton.Reynard\E/com.r2/g' "$file"
 done
 
-if grep -R -n 'PRODUCT_BUNDLE_IDENTIFIER = "com.minh-ton.Reynard' "$SOURCE_ROOT/browser/Reynard.xcodeproj/project.pbxproj"; then
-  echo "An upstream Reynard product bundle ID remains in project.pbxproj." >&2
-  exit 1
-fi
+for relative_path in "${files[@]}"; do
+  file="$SOURCE_ROOT/$relative_path"
+  if grep -F -n "$OLD_PREFIX" "$file"; then
+    echo "An upstream bundle-ID prefix remains in $relative_path." >&2
+    exit 1
+  fi
+done
 
 echo "Configured app bundle ID prefix: $NEW_PREFIX"
 echo "The GeckoView framework bundle ID is intentionally unchanged."
