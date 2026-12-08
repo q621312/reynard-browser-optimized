@@ -1,0 +1,28 @@
+diff --git a/browser/GeckoView/Session/GeckoSession.swift b/browser/GeckoView/Session/GeckoSession.swift
+index 0000000000000000000000000000000000000000..0000000000000000000000000000000000000000 100644
+--- a/browser/GeckoView/Session/GeckoSession.swift
++++ b/browser/GeckoView/Session/GeckoSession.swift
+@@ -485,6 +485,6 @@
+-    public func setActive(_ active: Bool) {
++    public func setActive(_ active: Bool, flushOnDeactivation: Bool = true) {
+         dispatcher.dispatch(type: "GeckoView:SetActive", message: ["active": active])
+-        if !active {
++        if !active && flushOnDeactivation {
+             flushSessionState()
+         }
+     }
+diff --git a/browser/Reynard/Client/SessionManagement/SessionManager.swift b/browser/Reynard/Client/SessionManagement/SessionManager.swift
+index 0000000000000000000000000000000000000000..0000000000000000000000000000000000000000 100644
+--- a/browser/Reynard/Client/SessionManagement/SessionManager.swift
++++ b/browser/Reynard/Client/SessionManagement/SessionManager.swift
+@@ -177,8 +177,8 @@
+     func setApplicationForeground(_ isForeground: Bool) {
+         guard isApplicationForeground != isForeground else {
+             return
+         }
+         isApplicationForeground = isForeground
+         for session in sessionsRequestedActive.values {
+-            session.setActive(isForeground)
++            session.setActive(isForeground, flushOnDeactivation: isForeground || isApplicationActive)
+         }
+     }
