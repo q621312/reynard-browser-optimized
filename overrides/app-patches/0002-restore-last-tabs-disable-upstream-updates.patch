@@ -18,7 +18,7 @@ diff --git a/browser/Reynard/Client/TabManagement/TabManager.swift b/browser/Rey
 index 4e6df2c49d6cc4c7ee0a8405fe6fe12af47efe43..0000000000000000000000000000000000000000 100644
 --- a/browser/Reynard/Client/TabManagement/TabManager.swift
 +++ b/browser/Reynard/Client/TabManagement/TabManager.swift
-@@ -332,7 +332,7 @@
+@@ -332,8 +332,8 @@
          }
          
          let didRestoreTabs = restoreTabsIfNeeded(windowID: startup.windowID)
