@@ -1,31 +1,28 @@
-# Background power audit 01 — Reynard 0.24.3
+# Background power optimization 01 — coalesced session flush
 
-Target: iPhone 12 mini, iOS 16.2, TrollStore. Baseline: upstream tag 0.24.3.
+Base: upstream Reynard 0.24.3.
 
-## Confirmed lifecycle work
+## Change
 
-When the scene resigns active, BrowserWindow calls SessionManager.applicationWillResignActive(), which starts a background task and asynchronously awaits flushSessionState() for each session requested active, then flushes pending tab-store writes.
+The original lifecycle had two state-flush paths during a normal app background transition:
 
-When the scene enters background, BrowserWindow.setForeground(false) calls SessionManager.setApplicationForeground(false). That method calls GeckoSession.setActive(false) for each session. GeckoSession.setActive(false) dispatches GeckoView:SetActive(false) and then dispatches another GeckoView:FlushSessionState.
+1. `applicationWillResignActive()` starts `persistSessionState()`, which awaits `flushSessionState()` for every active session and flushes pending tab-store writes.
+2. `sceneDidEnterBackground` later calls `setApplicationForeground(false)`; each active session's `setActive(false)` also sent a second fire-and-forget `GeckoView:FlushSessionState`.
 
-The upstream GeckoViewTab patch makes FlushSessionState await frameLoader.requestTabStateFlush() and invoke the callback when the request completes. Therefore, the two lifecycle paths can produce two actual Gecko state-flush operations around one background transition.
+The optimized patch adds a defaulted `flushOnDeactivation` argument to `GeckoSession.setActive`. Ordinary tab deactivation retains the existing flush behavior. During the app lifecycle transition, the SessionManager skips the second flush only when `isApplicationActive` is already false, which means the awaited `applicationWillResignActive` persistence path has been entered. If a background transition occurs while the app is still marked active, the fallback flush remains enabled.
 
-## Why this is not changed yet
+## Intended effect
 
-The second flush occurs after GeckoView:SetActive(false), while the SessionManager persistence flush is initiated during sceneWillResignActive. The post-deactivation flush may intentionally capture state after the active-state transition. Removing either flush without confirming Gecko-side ordering could lose the last session state or weaken suspension reliability.
+Avoid one redundant Gecko state-flush IPC operation per active session on the normal background transition, while retaining the awaited persistence path and per-tab deactivation flushes.
 
-This is a measured optimization candidate, not a confirmed defect. Keep both paths until GeckoView's SetActive handling and the ordering guarantees are verified or a trace shows the duplicate flush is materially costly.
+## Safety boundaries
 
-## Other observations
+- Does not kill Gecko processes.
+- Does not change JIT attachment or detach behavior.
+- Does not throttle video, audio, PiP, or network loading.
+- Does not remove the explicit state flush used when a user switches away from a tab.
+- Does not change tab-store persistence.
 
-- SessionManager's 180-second Task.sleep is a one-shot, cancellable form-data priority hint timeout, not a polling loop.
-- UniversalLinkManager's five-second sleep is a one-shot timeout for an in-progress external-link decision.
-- Repository code search found no Timer.scheduledTimer or DispatchSourceTimer matches in the app source.
-- On iOS 16.2, the TXM support guard in JITController returns false, so the background-audio keepalive branch is not used on this target. Do not add an audio keepalive or alter JIT as a battery workaround.
-- Gecko session deactivation is already requested on background. Do not add global process killing, arbitrary background timers, or media throttling; those could break PiP, playback, or tab restoration.
+## Validation status
 
-## Next safe work
-
-1. Inspect the Gecko-side SetActive(false) implementation and confirm whether the post-deactivation flush is required.
-2. Use device traces to compare background transition CPU/IPC before and after any deduplication candidate.
-3. Keep JIT, PiP, and media behavior unchanged unless a specific measured regression is isolated.
+The patch's hunk counts and context were checked against the exact 0.24.3 source files. This is not a Swift build, Gecko integration test, or device trace. Before calling it validated, test backgrounding with multiple tabs, rapid foreground/background transitions, force-quit/relaunch restoration, and media/PiP playback on the target device.
