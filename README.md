@@ -27,7 +27,8 @@ The upstream source is fetched at the pinned tag during CI. This private reposit
 - [x] Private repository created and permissions verified.
 - [x] Upstream 0.24.3 tag and commit verified.
 - [ ] Import/overlay build pipeline.
-- [ ] Crash reproduction and diagnosis.
+- [x] Candidate mitigation committed: make Gecko process-priority registration asynchronous (JIT untouched).
+- [ ] Build and validate the mitigation on iPhone 12 mini; root cause remains unconfirmed.
 - [ ] Screen Awake setting.
 - [ ] Low-power changes supported by profiling.
 - [ ] Successful TrollStore build and device validation.
