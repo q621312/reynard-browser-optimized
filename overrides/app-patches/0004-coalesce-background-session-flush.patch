@@ -1,5 +1,4 @@
 diff --git a/browser/GeckoView/Session/GeckoSession.swift b/browser/GeckoView/Session/GeckoSession.swift
-index 0000000000000000000000000000000000000000..0000000000000000000000000000000000000000 100644
 --- a/browser/GeckoView/Session/GeckoSession.swift
 +++ b/browser/GeckoView/Session/GeckoSession.swift
 @@ -485,6 +485,6 @@
@@ -12,17 +11,38 @@ index 0000000000000000000000000000000000000000..00000000000000000000000000000000
          }
      }
 diff --git a/browser/Reynard/Client/SessionManagement/SessionManager.swift b/browser/Reynard/Client/SessionManagement/SessionManager.swift
-index 0000000000000000000000000000000000000000..0000000000000000000000000000000000000000 100644
 --- a/browser/Reynard/Client/SessionManagement/SessionManager.swift
 +++ b/browser/Reynard/Client/SessionManagement/SessionManager.swift
-@@ -177,9 +177,9 @@
-     func setApplicationForeground(_ isForeground: Bool) {
-         guard isApplicationForeground != isForeground else {
-             return
+@@ -24,6 +24,7 @@
+     private var isApplicationForeground = true
+     private(set) var isApplicationActive = true
++    private var didPersistSessionStateForBackground = false
+     private var sessionStateBackgroundTask = UIBackgroundTaskIdentifier.invalid
+@@ -177,9 +178,9 @@
          }
          isApplicationForeground = isForeground
          for session in sessionsRequestedActive.values {
 -            session.setActive(isForeground)
-+            session.setActive(isForeground, flushOnDeactivation: isForeground || isApplicationActive)
++            session.setActive(isForeground, flushOnDeactivation: isForeground || !didPersistSessionStateForBackground)
          }
      }
+     
+     func applicationWillResignActive() {
+         isApplicationActive = false
++        didPersistSessionStateForBackground = false
+         persistSessionState()
+     }
+     
+     func applicationDidBecomeActive() {
+         isApplicationActive = true
++        didPersistSessionStateForBackground = false
+@@ -207,6 +210,7 @@
+                 for session in sessions where session.isOpen() {
+                     try await session.flushSessionState()
+                 }
+                 tabStore.flushPendingWrites()
++                didPersistSessionStateForBackground = true
+             } catch {
++                didPersistSessionStateForBackground = false
+                 NSLog("Failed to persist session state before suspension: %@", "\(error)")
+             }
