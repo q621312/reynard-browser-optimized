@@ -787,3 +787,66 @@ If an image lacks a TextureClient, the slow fallback may create one. This fallba
 - Source patches: **None**
 - Full build: **Not started**
 - Device A/B and measured thermal improvement: **Not performed**
+
+## 25. Native WebRender YCbCr host handoff: three plane views, no host-side RGB conversion
+
+The native HTMLMediaElement compositor path after ImageClientSingle::UseTextures() was traced into BufferTextureHost and RenderBufferTextureHost.
+
+### 25.1 BufferTextureHost preserves the planar YCbCr descriptor
+
+For a YCbCr BufferDescriptor:
+- BufferTextureHost sets its format to YUV420 (or YUV420P10 where supported in its descriptor setup);
+- NumSubTextures() returns 3;
+- PushResourceUpdates() requires three image keys;
+- it creates separate Y, Cb and Cr ImageDescriptors using their respective dimensions and strides;
+- PushDisplayItems() calls PushYCbCrPlanarImage() with the three image keys plus color depth, YUV color space and color range.
+
+This keeps the compositor input planar. It does not first create an RGB surface.
+
+### 25.2 RenderBufferTextureHost maps and exposes the original plane memory
+
+RenderBufferTextureHost::Lock():
+- obtains the existing buffer/shmem pointer;
+- creates wrapping DataSourceSurface views over Y, Cb and Cr plane pointers;
+- maps each plane for reading;
+- returns the selected plane's mapped data pointer and byte size through RawDataToWrExternalImage().
+
+GetBufferDataForRender() returns pointers/strides from those mapped views. It does not allocate a new full-frame RGB image or copy the plane bytes in this host-side step. Unlock() unmaps the views.
+
+This is a CPU mapping/access boundary, but mapping a wrapping DataSourceSurface is not itself a pixel copy. The renderer consumes the three external plane buffers and performs its backend upload/composition work.
+
+### 25.3 Avoid conflating native compositor upload with WebGL VideoFrame upload
+
+There are two separate downstream routes:
+
+A. Native HTMLMediaElement video:
+- SharedPlanarYCbCrImage → ImageClientSingle → BufferTextureHost → RenderBufferTextureHost;
+- three YCbCr plane image keys;
+- planar YCbCr display item;
+- renderer consumes three mapped external plane buffers.
+
+B. WebCodecs VideoFrame uploaded into a page's WebGL texture:
+- WebGL TexImage/SurfaceDescriptorBuffer fast path can route through GLBlitHelper::BlitPlanarYCbCr();
+- GL helper maintains three reusable GL plane textures and performs three glTexSubImage2D uploads plus shader conversion into the destination WebGL texture.
+
+These routes share planar source data concepts but are not the same upload operation. Do not add the WebGL helper's three glTexSubImage2D calls to the native compositor path's cost model unless runtime evidence shows the page is doing both.
+
+### 25.4 iOS implications and remaining backend question
+
+The native YCbCr BufferTextureHost/RenderBufferTextureHost path is generic and does not rely on the unavailable MacIOSurface import route. The source confirms that Gecko can preserve YCbCr planes through the host handoff.
+
+The remaining platform-specific question is how the iOS WebRender render backend consumes RenderBufferTextureHost external planes (GL renderer vs SWGL fallback, texture upload implementation, and whether uploads are reused or repeated). This requires tracing the actual UIKit RenderCompositor/backend selection and the Rust WebRender external-image upload path. Do not infer GPU upload count or CPU cost from the host mapping alone.
+
+## 26. Revised status
+
+- Native HTMLMediaElement → SharedPlanarYCbCrImage: **Source-confirmed on successful async ImageClient path**
+- ImageClientSingle → BufferTextureHost YCbCr descriptor: **Audited**
+- BufferTextureHost creates three planar image keys and PushYCbCrPlanarImage: **Audited**
+- RenderBufferTextureHost maps/exposes original Y/Cb/Cr plane memory: **Audited**
+- Extra CPU RGB conversion in this host handoff: **Not present in the traced functions**
+- Actual iOS RenderCompositor backend and external-plane upload cost: **Open**
+- WebGL VideoFrame upload remains a separate path: **Confirmed**
+- User's WebGL2 live page source path: **Unknown**
+- Source patches: **None**
+- Full build: **Not started**
+- Device A/B and measured thermal improvement: **Not performed**
