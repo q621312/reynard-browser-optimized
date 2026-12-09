@@ -73,6 +73,10 @@ require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'media.app
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'kVTVideoDecoderSpecification_RequireHardwareAcceleratedVideoDecoder'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'retrying with Gecko default selection'
 require "engine/firefox/dom/media/platforms/apple/AppleDecoderModule.cpp" 'VT hardware session state is unavailable on this iOS version'
+require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.h" 'mHardwareAccelerationStateKnown'
+require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.h" 'hardware state unknown'
+require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'mHardwareAccelerationStateKnown = true'
+require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'if (mHardwareAccelerationStateKnown)'
 
 if [[ -e "$SOURCE_ROOT/patches/dom/media/platforms/apple/AppleVTDecoder.zz-video-diagnostics.patch" ]]; then
   echo "Redundant per-frame decoder diagnostics patch must not be installed." >&2
