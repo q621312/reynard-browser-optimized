@@ -1,7 +1,7 @@
 diff --git a/media/libcubeb/src/cubeb_audiounit_ios.mm b/media/libcubeb/src/cubeb_audiounit_ios.mm
 --- a/media/libcubeb/src/cubeb_audiounit_ios.mm
 +++ b/media/libcubeb/src/cubeb_audiounit_ios.mm
-@@ -394,7 +394,8 @@ extern "C" bool cubeb_ios_activate_audio_session(
+@@ -394,6 +394,7 @@ extern "C" bool cubeb_ios_activate_audio_session(
      AVAudioSession* session = [AVAudioSession sharedInstance];
      NSString* category = AVAudioSessionCategoryPlayback;
      NSString* mode = AVAudioSessionModeMoviePlayback;
