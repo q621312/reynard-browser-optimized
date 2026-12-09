@@ -2058,3 +2058,55 @@ The Mach-port failure path should be extremely rare; the conversion exists as a 
 - Correct 10-bit P010 fallback conversion and bit alignment: **Not yet proven**
 - Runtime failure frequency and conversion cost: **Not measured**
 - Implementation/build/device/thermal verification: **None**
+
+
+## 34. ImageBridge process topology: same-process is conditional, not an iOS invariant
+
+### 34.1 The ImageBridge child has three distinct initialization routes
+
+Pinned `ImageBridgeChild.cpp` exposes:
+- `InitSameProcess()`: creates an `ImageBridgeParent::CreateSameProcess()` and binds the child to that parent on the compositor thread. This is a same-process IPC actor pair (separate threads, same PID).
+- `InitWithGPUProcess()`: binds to an endpoint supplied for the GPU process.
+- `InitForContent()`: binds to an endpoint supplied to a content process. The endpoint's peer process is determined by the caller; this function itself does not prove same-process or GPU-process routing.
+
+Thus the presence of an ImageBridge child does not establish which process owns its parent.
+
+### 34.2 GPUProcessManager explicitly chooses local vs GPU-process ImageBridge
+
+Pinned `GPUProcessManager::EnsureImageBridgeChild()`:
+- If `mGPUChild == nullptr`, calls `ImageBridgeChild::InitSameProcess()`.
+- If `mGPUChild` exists, creates `PImageBridge` endpoints between the GPU child and current process, sends the parent endpoint to the GPU process, and initializes the local child with `InitWithGPUProcess()`.
+
+Pinned `GPUProcessManager::CreateContentBridges()` also creates compositor/ImageBridge endpoints for content processes. The selected endpoint's peer is a process boundary when the GPU process is active. GPU-process launch failure/restart can change this topology and trigger fallback to in-process compositing.
+
+### 34.3 Reynard's iOS overlay enables a real child-process architecture but does not force GPU-process use
+
+The Reynard 0.24.3 iOS preferences enable `dom.ipc.processPrelaunch.enabled=true`. Its iOS process-launcher overlay uses `NSExtensionProcess::StartProcess(isContent,...)`, with content vs non-content process type selection; the pinned Gecko runtime exposes child process start callbacks with PID and process type. The GPUProcessManager overlay adds UIKit support for UI compositor controller plumbing and iOS process foreground/background priority messages.
+
+These changes establish that content and GPU child processes are architecturally supported on iOS. They do not, by themselves, prove that GPUProcess feature is enabled for every device/runtime or that a particular VideoToolbox frame crossed a process boundary.
+
+### 34.4 Implication for IOSurfacePort policy
+
+A global rule such as "all iOS descriptors are cross-process" or "all iOS descriptors are same-process" is unsupported. The policy must be based on the actual `TextureForwarder` / ImageBridge endpoint and peer PID for the specific TextureClient route:
+- Same-process routes may be eligible for a narrowly scoped ID lookup if its safety assumptions are explicitly documented.
+- Cross-process routes must require a valid capability-bearing IOSurfacePort; numeric ID fallback must not silently bypass the port.
+- GPU-process crash/restart and actor re-creation must re-evaluate the current peer process and ensure old descriptors/ports are not reused on a different IPC channel.
+
+Add one-time aggregate diagnostics for process type/PID and ImageBridge peer topology, not per-frame logs. A diagnostic should record whether the image path is same PID, content→GPU, or content→parent/compositor and count port creation/lookup failures.
+
+### 34.5 Status
+
+- `InitSameProcess()`, `InitWithGPUProcess()`, and `InitForContent()` are distinct routes: **Pinned-source audited**
+- `EnsureImageBridgeChild()` selects same-process iff no GPU child exists: **Pinned-source audited**
+- iOS overlay supports content/GPU child process launching: **Overlay-patch audited**
+- iOS always uses a GPU process: **Not established**
+- Actual runtime peer PID for the user's live-video path: **Not device-verified**
+- Safe ID fallback scope can be finalized before runtime topology diagnostics: **No**
+- No implementation/build/device/thermal verification: **None**
+
+### 34.6 Next audit
+
+1. Trace the exact `CreateContentBridges()` call site and content-process rendering initialization to identify which endpoint peer is selected for iOS content.
+2. Trace how `TextureClient::InitIPDLActor()` chooses `GetTextureForwarder()` and how `CreateTexture()` sends the SurfaceDescriptor across the selected channel.
+3. Trace GPU-process restart/reconnect and texture actor recreation to confirm when a new serialization occurs and whether the MacIOSurfaceImage/TextureClient can survive the old channel.
+4. Continue the IOSurfacePort IPC serialization/destruction audit before any change to numeric-ID fallback.
