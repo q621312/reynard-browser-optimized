@@ -267,3 +267,78 @@ The current code does not justify adding `SFE_ALLOW_UNCROPPED_UNSCALED` alone: t
 - Source patches: **None**
 - Full build: **Not started**
 - Device A/B and measured thermal improvement: **Not performed**
+
+
+## 10. Corrected iOS backend conclusion: EAGL is not EGL/ANGLE
+
+A final platform-configuration check resolves the earlier open question about whether the pinned iOS build can use the generic MacIOSurface/WebGL direct-upload path.
+
+### 10.1 iOS selects EAGL, not EGL
+
+In `gfx/gl/moz.build`:
+
+- `MOZ_WIDGET_TOOLKIT == "uikit"` selects `gl_provider = "EAGL"`.
+- The EAGL provider compiles `GLContextProviderEAGL.mm`.
+- `GLContextEAGL::GetPreferredMacIOSurfaceTextureTarget()` returns `GL_TEXTURE_2D`, because OpenGL ES on iOS does not have `GL_TEXTURE_RECTANGLE_ARB`.
+
+The EGL/ANGLE helper `GLContextEGL::GetBindToTextureTargetANGLE()` and its `EGL_ANGLE_iosurface_client_buffer` extension path are not the selected iOS provider in this configuration. The existence of EGL/ANGLE IOSurface support elsewhere in Gecko must not be used as evidence that the EAGL iOS build can use it.
+
+### 10.2 The pinned MacIOSurface GL binding implementation is macOS-only
+
+In `build/moz.configure/init.configure`:
+
+- `XP_MACOSX` is defined only when `target.os == "OSX"`.
+- `XP_IOS` is defined when `target.os == "iOS"`.
+
+In `gfx/2d/MacIOSurface.cpp`, `MacIOSurface::BindTexImage()` has its implementation inside `#ifdef XP_MACOSX`; the non-macOS branch is `MOZ_CRASH("unimplemented")`.
+
+Thus the pinned source does not provide a working EAGL implementation of this MacIOSurface-to-GL binding function for an iOS target. The EAGL texture target helper alone does not complete the import path.
+
+### 10.3 The ordinary OGL TextureHost and remote WebGL whitelist also exclude iOS MacIOSurface
+
+Two additional gates agree with this:
+
+- `gfx/layers/opengl/TextureHostOGL.cpp` creates `MacIOSurfaceTextureHostOGL` for `SurfaceDescriptorMacIOSurface` only under `#ifdef XP_MACOSX`.
+- `WebGLContext::IsUploadableSdType()` permits `SurfaceDescriptorMacIOSurface` only when `kIsMacOS` is true. For a remote WebGL context on iOS, this descriptor is not in the uploadable-type whitelist.
+
+The generic `RemoteDecoderDirectUpload` branch in `TexUnpackBlob.cpp` does not override those backend gates. If a remote decoder supplies a MacIOSurface host descriptor to the iOS WebGL context, the host descriptor fails the uploadability check; it cannot be assumed to complete a direct GPU blit.
+
+### 10.4 Consequence for the native iOS VideoToolbox path
+
+The earlier decoder audit showed that UIKit initializes `AppleVTDecoder::mUseSoftwareImages` to `true`. The decoder therefore emits copied YCbCr image data rather than selecting the MacIOSurface image branch.
+
+These independent source gates are consistent:
+
+1. UIKit AppleVTDecoder chooses software-image/YCbCr output.
+2. iOS GL provider is EAGL.
+3. MacIOSurface::BindTexImage has no iOS implementation in this pinned revision.
+4. OGL MacIOSurface TextureHost import is macOS-only.
+5. Remote WebGL does not whitelist MacIOSurface descriptors on iOS.
+
+This is stronger than saying that iOS direct upload is merely unverified: **the obvious MacIOSurface → WebGL direct-upload route is not implemented for the pinned iOS target.** It does not prove that every possible iOS GPUVideo descriptor is CPU-backed; other descriptor types and in-process paths must still be traced separately.
+
+### 10.5 Architecture required before proposing an iOS zero-copy patch
+
+A valid implementation would need a coordinated iOS-specific path:
+
+- a real EAGL-compatible IOSurface-to-texture import implementation (or a Metal-native equivalent);
+- a producer that can emit an IOSurface-backed image on UIKit without first copying YCbCr planes;
+- a TextureHost/RenderTextureHost path that imports the descriptor in the correct process and backend;
+- explicit WebGL remote-context descriptor allowlisting and a correct GPU blit implementation if WebGL VideoFrame upload is in scope;
+- synchronization/fences, texture lifetime, frame recycling, color range/space, HDR metadata and unsupported-format fallbacks;
+- deployment validation on iOS 15 and 16 devices, not only simulator.
+
+This is a multi-layer architecture change, not a safe one-line performance toggle.
+
+## 11. Revised status
+
+- iOS GL provider selection: **Audited — EAGL**
+- XP_MACOSX vs XP_IOS build definitions: **Audited**
+- MacIOSurface::BindTexImage iOS implementation: **Audited — absent in pinned revision**
+- OGL MacIOSurface TextureHost import on iOS: **Audited — macOS-only**
+- Remote WebGL MacIOSurface descriptor whitelist on iOS: **Audited — excluded**
+- Native AppleVTDecoder iOS output: **Audited — software-image/YCbCr copy path**
+- Generic GPUVideo direct-upload code: **Audited; does not establish iOS support**
+- Source patches: **None**
+- Full build: **Not started**
+- Device A/B and measured thermal improvement: **Not performed**
