@@ -1,0 +1,47 @@
+diff --git a/dom/media/platforms/apple/AppleVTDecoder.h b/dom/media/platforms/apple/AppleVTDecoder.h
+index 5e1224dfb0b0..89ea724e11e5 100644
+--- a/dom/media/platforms/apple/AppleVTDecoder.h
++++ b/dom/media/platforms/apple/AppleVTDecoder.h
+@@ -151,6 +151,7 @@ class AppleVTDecoder final : public MediaDataDecoder,
+   AutoCFTypeRef<CMVideoFormatDescriptionRef> mFormat;
+   AutoCFTypeRef<VTDecompressionSessionRef> mSession;
+   Atomic<bool> mIsHardwareAccelerated;
++  std::atomic<bool> mDidLogOutputDiagnostics;
+   PerformanceRecorderMulti<DecodeStage> mPerformanceRecorder;
+ };
+ 
+diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/apple/AppleVTDecoder.cpp
+index b4b2b871df42..4359f5127574 100644
+--- a/dom/media/platforms/apple/AppleVTDecoder.cpp
++++ b/dom/media/platforms/apple/AppleVTDecoder.cpp
+@@ -95,8 +95,9 @@ AppleVTDecoder::AppleVTDecoder(const VideoInfo& aConfig,
+       mPromise(&mMonitor),  // To ensure our PromiseHolder is only ever accessed
+                             // with the monitor held.
+       mFormat(nullptr),
+       mSession(nullptr),
+-      mIsHardwareAccelerated(false) {
++      mIsHardwareAccelerated(false),
++      mDidLogOutputDiagnostics(false) {
+   MOZ_COUNT_CTOR(AppleVTDecoder);
+   MOZ_ASSERT(mStreamType != StreamType::Unknown);
+   LOG("Creating AppleVTDecoder for {}x{} {} video, mMaxRefFrames={}",
+@@ -335,6 +336,19 @@ void AppleVTDecoder::OutputFrame(CVPixelBufferRef aImage,
+     return;
+   }
+ 
++  // Emit one low-overhead diagnostic record per decoder instance. This reports
++  // the actual VideoToolbox decoder state separately from Gecko's iOS image
++  // output path; software image conversion does not imply software decoding.
++  if (!mDidLogOutputDiagnostics.exchange(true)) {
++    LOG("VIDEO-DIAG first-output codec={} hardwareDecode={} softwareImages={} "
++        "width={} height={} pixelFormat=0x{:08x} planes={} iosurface={}",
++        EnumValueToString(mStreamType), bool(mIsHardwareAccelerated),
++        mUseSoftwareImages, CVPixelBufferGetWidth(aImage),
++        CVPixelBufferGetHeight(aImage), CVPixelBufferGetPixelFormatType(aImage),
++        CVPixelBufferGetPlaneCount(aImage),
++        CVPixelBufferGetIOSurface(aImage) != nullptr);
++  }
++
+   bool useNullSample = false;
+   {
+     MonitorAutoLock mon(mMonitor);
