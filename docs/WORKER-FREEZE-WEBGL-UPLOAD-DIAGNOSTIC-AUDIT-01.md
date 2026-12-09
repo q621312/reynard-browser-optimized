@@ -242,3 +242,46 @@ Do not force Worker Freeze, change the global worker throttling pref, or modify 
 - `dom/workers/RuntimeService.cpp`
 - `dom/workers/WorkerPrivate.cpp`
 - `modules/libpref/init/StaticPrefList.yaml`
+
+
+## 7. What Worker timer throttling actually protects—and its exclusions
+
+Pinned `dom/base/TimeoutManager.cpp` clarifies that the background Worker flag is only one input to a timer-budget system. It is not a general CPU scheduler.
+
+### Effective eligibility
+
+`TimeoutManager::BudgetThrottlingEnabled(aIsBackground)` returns false for a Worker when `dom.workers.throttling.enabled` is false. When enabled, budget throttling still requires:
+
+- the timeout manager has entered its throttling mode (`mBudgetThrottleTimeouts`);
+- the global is not considered active (including audio playback);
+- no active IndexedDB database is present;
+- no active PeerConnection is present;
+- no open WebSocket is present;
+- the relevant background/foreground max-budget pref is not negative.
+
+The source comments explicitly describe these exclusions. They are intended to avoid disrupting active or latency-sensitive activity. The implementation also treats chrome workers as active.
+
+### Pinned default values relevant to background windows
+
+The fixed `StaticPrefList.yaml` values include:
+
+- `dom.timeout.enable_budget_timer_throttling = true`;
+- `dom.timeout.background_throttling_max_budget = 50` ms;
+- `dom.timeout.background_budget_regeneration_rate = 100` (one millisecond of budget regenerated per 100 ms elapsed);
+- `dom.timeout.budget_throttling_max_delay = 15000` ms;
+- `dom.min_background_timeout_value_without_budget_throttling = 1000` ms.
+
+The above are the generic timeout-budget defaults. They do not override the separate Worker gate `dom.workers.throttling.enabled = @IS_NIGHTLY_BUILD@`. A Release build therefore does not gain Worker budget throttling merely because generic timer-budget throttling is enabled.
+
+### Implication for live video
+
+- A Worker whose work is scheduled mainly by `setTimeout` / `setInterval` may be affected when the Worker gate and all budget conditions are satisfied.
+- A Worker with an open WebSocket is explicitly excluded from budget throttling by this code. This is relevant to some real-time streaming architectures, but does not establish that the user's player uses WebSockets.
+- A Worker using WebRTC PeerConnections is also excluded.
+- Audio playback marks the global active and prevents timer-budget throttling; this is an intentional compatibility guard.
+- The budget system delays timer callbacks; it does not directly stop a continuously executing JS loop, suspend WebCodecs decoding, cancel GPU work, or stop native media decode.
+- The `dom.min_background_timeout_value_without_budget_throttling` value is a separate fallback minimum delay for background timeouts when budget throttling is not active; it is not proof that every Worker timer in a Release build is delayed by exactly 1000 ms, because Worker gating, manager state, scheduling path, and other timeout policies still matter.
+
+### Revised optimization decision
+
+There is no safe basis to flip `dom.workers.throttling.enabled` globally for the live-video use case. If the stream uses WebSockets or WebRTC, the budget mechanism may intentionally opt out. If it uses WebCodecs with a continuously running worker loop, timer-budget throttling may not affect the decode loop at all. The right next step remains to identify the page's scheduling mechanism and inspect the actual app's effective Gecko channel/prefs before testing any change.
