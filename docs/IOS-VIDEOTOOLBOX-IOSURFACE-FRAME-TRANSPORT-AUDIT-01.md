@@ -985,3 +985,40 @@ Do not add an additional YUV copy or staging buffer to the SWGL route. It alread
 - Source patches: **None**
 - Full build: **Not started**
 - Device A/B and measured thermal improvement: **Not performed**
+
+
+## 11. Correction: WebRender contains an EAGL-capable MacIOSurface host, but the normal iOS descriptor factory does not expose it
+
+A deeper follow-up found an important distinction that the earlier report missed:
+
+- `gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp` is compiled for both `cocoa` and `uikit` by `gfx/webrender_bindings/moz.build`.
+- Its non-`XP_MACOSX` branch includes `GLContextEAGL.h`, asserts an EAGL context, and calls `MacIOSurface::BindTexImage()`. Thus the implementation is not intrinsically macOS-only; it contains an EAGL consumer implementation.
+- `MacIOSurfaceTextureHostOGL.cpp` also creates and registers a `RenderMacIOSurfaceTextureHost`, including per-plane textures and GPU-fence handling.
+- However, the normal descriptor-to-TextureHost factory route is gated: `gfx/layers/opengl/TextureHostOGL.cpp` includes `MacIOSurfaceTextureHostOGL.h` and handles `SurfaceDescriptorMacIOSurface` only under `#ifdef XP_MACOSX`. The caller in `gfx/layers/composite/TextureHost.cpp` dispatches the descriptor to `CreateTextureHostOGL()`, but UIKit does not compile the matching factory case.
+- Therefore, the existence and UIKit compilation of the EAGL-capable RenderMacIOSurfaceTextureHost class do not prove that a normal UIKit `SurfaceDescriptorMacIOSurface` can reach it. The standard TextureHost factory currently blocks that route.
+
+The AppleVTDecoder producer side is also decisive:
+
+- The pinned `AppleVTDecoder` constructor sets `mUseSoftwareImages(true)` under `MOZ_WIDGET_UIKIT`.
+- Consequently, the UIKit decoder always enters the `CVPixelBufferLockBaseAddress` + `VideoData::CreateAndCopyData()` branch in `OutputFrame()`; the alternate branch that wraps `CVPixelBufferGetIOSurface()` in `MacIOSurfaceImage` is not selected on this target.
+- The alternate branch therefore cannot be treated as the current iOS native VideoToolbox output path, even though MacIOSurface image and EAGL consumer classes exist in the source tree.
+
+### Corrected engineering conclusion
+
+Do not say that Gecko has no EAGL-capable WebRender IOSurface consumer code. It does. The accurate conclusion is narrower:
+
+1. An EAGL-capable `RenderMacIOSurfaceTextureHost` implementation exists and is compiled for UIKit.
+2. The ordinary `SurfaceDescriptorMacIOSurface` → `TextureHostOGL` factory route remains gated by `XP_MACOSX`, so that implementation is not shown to be reachable through the normal iOS descriptor path.
+3. UIKit AppleVTDecoder currently forces `mUseSoftwareImages=true`, so it does not produce the MacIOSurfaceImage branch in the first place.
+4. Enabling IOSurface output on iOS would require a verified producer-to-host route, not just removing the UIKit software-image setting. It must establish descriptor serialization, host construction, EAGL binding, GPU fence/synchronization, plane formats, and lifetime safety.
+
+This correction supersedes any earlier blanket statement that an EAGL consumer implementation does not exist. It does not establish that a safe, end-to-end iOS IOSurface decode path is already available.
+
+### Evidence status
+
+- UIKit WebRender build includes RenderMacIOSurfaceTextureHost sources: **Source-verified**
+- Non-macOS RenderMacIOSurfaceTextureHost uses EAGL and BindTexImage: **Source-verified**
+- Standard SurfaceDescriptorMacIOSurface TextureHostOGL factory case is XP_MACOSX-only: **Source-verified**
+- AppleVTDecoder UIKit forces software-image output: **Source-verified**
+- End-to-end iOS AppleVTDecoder IOSurface delivery: **Not established; current producer branch does not select it**
+- No source patch, no build, no device test, no measured thermal improvement.
