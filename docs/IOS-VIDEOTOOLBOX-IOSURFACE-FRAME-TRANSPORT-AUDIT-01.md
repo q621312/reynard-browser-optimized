@@ -937,3 +937,51 @@ Potential optimization candidates remain conditional:
 - Source patches: **None**
 - Full build: **Not started**
 - Device A/B and measured thermal improvement: **Not performed**
+
+## 29. SWGL SetTextureBuffer semantics: direct external plane pointer for native YUV formats
+
+The previously open question about whether wr_swgl_set_texture_buffer() copies each YUV plane is resolved for the normal 8-bit YUV420 and 10/16-bit R16-compatible plane formats.
+
+### 29.1 C++/Rust bridge
+
+RenderTextureHostSWGL::UpdatePlanes() passes the mapped plane pointer, stride and dimensions to wr_swgl_set_texture_buffer(). The Rust binding forwards these arguments directly to swgl::Context::set_texture_buffer(), which calls the SWGL C++ SetTextureBuffer() implementation.
+
+### 29.2 SWGL SetTextureBuffer stores the external pointer
+
+In gfx/wr/swgl/src/gl.cc:
+- SetTextureBuffer() calls set_tex_storage() with the supplied buffer pointer and stride.
+- set_tex_storage() computes should_free = (buf == nullptr) || format_requires_conversion(external_format, internal_format).
+- When the format does not require conversion, should_free is false and Texture::set_buffer(buf, stride) stores the producer's pointer as the texture backing buffer.
+- Texture::allocate() does not allocate/reallocate an internal pixel buffer while should_free is false.
+- No memcpy/convert_copy occurs in this direct external-buffer branch.
+
+For the audited YUV420 formats:
+- 8-bit planes use GL_R8;
+- higher-depth planes use GL_R16;
+- the supplied internal format is already the corresponding native SWGL texture format.
+
+The exact format_requires_conversion() predicate must remain the authority; do not generalize this zero-copy statement to every possible YUV format or format conversion.
+
+### 29.3 Result for the SWGL path
+
+When the YUV plane format maps directly to R8/R16 and no conversion is required, SWGL does not copy the source plane into a second SWGL-owned pixel buffer. It retains the external mapped pointer for sampling. The external source must remain valid while SWGL may access it, which is why RenderTextureHostSWGL's lock/unlock and MapPlane/UnmapPlanes lifetime is essential.
+
+This is a genuine no-extra-copy handoff inside SWGL, not GPU hardware decoding and not an IOSurface import. The software renderer may still spend substantial CPU time sampling/converting/compositing the frame; avoiding a copy does not make SWGL equivalent to hardware GL rendering.
+
+If a format conversion is required, set_tex_storage() switches to an internally managed buffer and calls convert_copy(); that is a separate fallback cost.
+
+### 29.4 Optimization implication
+
+Do not add an additional YUV copy or staging buffer to the SWGL route. It already avoids that copy for native R8/R16 plane formats. The next useful work is to verify whether the user's target build ever selects SWGL; if it does, measure CPU compositing cost separately from decoder copy and WebRender upload metrics.
+
+## 30. Revised status
+
+- wr_swgl_set_texture_buffer C++/Rust bridge: **Audited**
+- SWGL Texture::set_buffer external pointer semantics: **Audited**
+- Direct R8/R16 YUV plane path avoids SWGL-owned pixel copy: **Source-confirmed**
+- Format-conversion fallback may allocate/copy: **Audited**
+- Plane pointer lifetime depends on lock/unlock: **Audited**
+- Target iOS WebRender backend selection: **Not runtime verified**
+- Source patches: **None**
+- Full build: **Not started**
+- Device A/B and measured thermal improvement: **Not performed**
