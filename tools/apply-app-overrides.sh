@@ -253,6 +253,150 @@ PY
     continue
   fi
 
+  # The video-decoder UI patch depends on the screen-awake row added by 0001.
+  # Apply it with guarded, idempotent replacements instead of a brittle unified diff.
+  if [[ "$name" == "0008-video-decoder-setting.patch" ]]; then
+    python3 - "$SOURCE_ROOT" <<'PY'
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+prefs_path = root / "browser/Reynard/Client/Preferences/BrowserPreferences.swift"
+runtime_path = root / "browser/Reynard/Client/Preferences/RuntimePreferences.swift"
+settings_path = root / "browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift"
+
+prefs = prefs_path.read_text()
+runtime = runtime_path.read_text()
+settings = settings_path.read_text()
+
+def replace_or_already(source, old, new, marker, label):
+    if marker in source:
+        if old in source:
+            raise SystemExit(f"{label}: both old and new forms found; refusing ambiguous edit")
+        return source
+    count = source.count(old)
+    if count != 1:
+        raise SystemExit(f"{label}: expected exactly one insertion anchor, found {count}")
+    return source.replace(old, new, 1)
+
+# BrowserPreferences: register an ON-by-default preference and expose its accessor.
+prefs = replace_or_already(
+    prefs,
+    "import UIKit\n",
+    "import UIKit\nimport GeckoView\n",
+    "import GeckoView",
+    "video decoder GeckoView import",
+)
+prefs = replace_or_already(
+    prefs,
+    "            // Experimental\n            \n            // Compatibility\n",
+    "            // Experimental\n            \n"
+    "            // Video decoding\n"
+    '            key("VideoDecoderSettings", "forceHardware"): true,\n'
+    "\n"
+    "            // Compatibility\n",
+    'key("VideoDecoderSettings", "forceHardware"): true',
+    "video decoder default",
+)
+prefs = replace_or_already(
+    prefs,
+    "    // MARK: - Screen Awake\n",
+    "    // MARK: - Video Decoding\n"
+    "    struct VideoDecoderSettings {\n"
+    "        static var forceHardware: Bool {\n"
+    "            get {\n"
+    '                prefs.bool(forSetting: "VideoDecoderSettings", key: "forceHardware")\n'
+    "            }\n"
+    "            set {\n"
+    '                prefs.set(newValue, forSetting: "VideoDecoderSettings", key: "forceHardware")\n'
+    "                GeckoRuntime.setDefaultPrefs([\n"
+    '                    "media.apple.hardware-video-decoding.force": newValue\n'
+    "                ])\n"
+    "            }\n"
+    "        }\n"
+    "    }\n"
+    "\n"
+    "    // MARK: - Screen Awake\n",
+    "struct VideoDecoderSettings",
+    "video decoder preference accessor",
+)
+
+# Apply the initial preference before browser tabs/runtime consumers are created.
+runtime = replace_or_already(
+    runtime,
+    "        isApplied = true\n",
+    "        isApplied = true\n"
+    "\n"
+    "        // Apply the selected VideoToolbox policy before creating browser tabs.\n"
+    "        GeckoRuntime.setDefaultPrefs([\n"
+    '            "media.apple.hardware-video-decoding.force": Prefs.VideoDecoderSettings.forceHardware\n'
+    "        ])\n",
+    '"media.apple.hardware-video-decoding.force"',
+    "runtime video decoder preference",
+)
+
+# Add the settings switch immediately after the existing screen-awake switch.
+settings = replace_or_already(
+    settings,
+    "struct GeneralSettingsSection {\n",
+    "private final class VideoDecoderSettingsCell: UITableViewCell {\n"
+    "    private let hardwareSwitch = UISwitch()\n"
+    "\n"
+    "    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {\n"
+    "        super.init(style: .default, reuseIdentifier: reuseIdentifier)\n"
+    '        textLabel?.text = NSLocalizedString("Force Hardware Video Decoding", comment: "Requests Apple VideoToolbox hardware decoding.")\n'
+    "        selectionStyle = .none\n"
+    "        hardwareSwitch.isOn = Prefs.VideoDecoderSettings.forceHardware\n"
+    "        hardwareSwitch.addTarget(self, action: #selector(hardwareSwitchChanged(_:)), for: .valueChanged)\n"
+    "        accessoryView = hardwareSwitch\n"
+    "    }\n"
+    "\n"
+    "    required init?(coder: NSCoder) {\n"
+    '        fatalError("init(coder:) has not been implemented")\n'
+    "    }\n"
+    "\n"
+    "    @objc private func hardwareSwitchChanged(_ sender: UISwitch) {\n"
+    "        Prefs.VideoDecoderSettings.forceHardware = sender.isOn\n"
+    "    }\n"
+    "}\n"
+    "\n"
+    "struct GeneralSettingsSection {\n",
+    "private final class VideoDecoderSettingsCell",
+    "video decoder settings cell",
+)
+settings = replace_or_already(
+    settings,
+    "        case screenAwake\n",
+    "        case screenAwake\n        case videoDecoding\n",
+    "        case videoDecoding",
+    "video decoder row enum",
+)
+settings = replace_or_already(
+    settings,
+    "        case .screenAwake:\n            return ScreenAwakeSettingsCell()\n",
+    "        case .screenAwake:\n            return ScreenAwakeSettingsCell()\n"
+    "        case .videoDecoding:\n            return VideoDecoderSettingsCell()\n",
+    "return VideoDecoderSettingsCell()",
+    "video decoder row cell",
+)
+settings = replace_or_already(
+    settings,
+    "        case .screenAwake:\n            return\n",
+    "        case .screenAwake:\n            return\n"
+    "        case .videoDecoding:\n            return\n",
+    "case .videoDecoding:\n            return",
+    "video decoder row selection",
+)
+
+# Only write after every anchor in all three files has been validated.
+prefs_path.write_text(prefs)
+runtime_path.write_text(runtime)
+settings_path.write_text(settings)
+print("Applied: 0008-video-decoder-setting.patch (guarded, idempotent source replacements)")
+PY
+    continue
+  fi
+
   if git apply --reverse --check "$patch_file" >/dev/null 2>&1; then
     echo "Already applied: $name"
     continue
