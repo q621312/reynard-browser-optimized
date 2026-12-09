@@ -735,3 +735,55 @@ Do not spend effort optimizing RecyclingPlanarYCbCrImage as the default path unl
 - Source patches: **None**
 - Full build: **Not started**
 - Device A/B and measured thermal improvement: **Not performed**
+
+## 23. ImageClientSingle forwarding does not add a second YCbCr plane copy
+
+The final handoff from SharedPlanarYCbCrImage to ImageBridge is important because a superficial reading could mistake it for another frame copy.
+
+### 23.1 SharedPlanarYCbCrImage owns an already-populated TextureClient
+
+- SharedPlanarYCbCrImage::GetTextureClient() returns mTextureClient directly.
+- SharedPlanarYCbCrImage::CopyData() allocates/recycles the TextureClient if needed, maps it for writing, calls UpdateYCbCrTextureClient(), and marks it immutable.
+- The TextureClient's mapped Y/Cb/Cr storage is also referenced by the PlanarYCbCrData metadata held by the image.
+
+### 23.2 ImageClientSingle::UpdateImage forwards the existing TextureClient
+
+For each current image, ImageClientSingle::UpdateImage():
+1. Calls image->GetTextureClient(GetForwarder()).
+2. For SharedPlanarYCbCrImage, receives the already-populated mTextureClient.
+3. Adds that TextureClient to the compositable.
+4. Adds a TimedTextureClient record with timestamp, picture rect, frame ID and producer ID.
+5. Calls TextureClient::SyncWithObject() using the forwarder's sync object.
+6. Calls UseTextures() to forward the texture to the host.
+7. Retains the TextureClient in mBuffers until it is no longer in the current image set.
+
+The slow CreateTextureClientForImage() path is used only when image->GetTextureClient() returns null. Its YCbCr case creates a new YCbCr TextureClient and calls UpdateYCbCrTextureClient(), which is a copy. That is not the expected SharedPlanarYCbCrImage path because SharedPlanarYCbCrImage already returns its backing TextureClient.
+
+### 23.3 Revised CPU copy accounting for the normal native HTML video path
+
+When all the normal-path conditions hold (async ImageContainer, ImageBridge ImageClient creation succeeds, and native AppleVTDecoder UIKit software-image output):
+
+- VideoToolbox CVPixelBuffer planes are CPU-mapped/read.
+- SharedPlanarYCbCrImage::CopyData() copies Y/Cb/Cr into the TextureClient backing storage.
+- ImageClientSingle forwards that same TextureClient; it does not perform a second YCbCr plane copy in UpdateImage().
+- The later WebGL SurfaceDescriptorBuffer path, if the page uses it, performs three CPU-memory-to-GPU plane uploads and GPU shader color conversion.
+
+So the confirmed pipeline does not contain two consecutive CPU copies merely because the frame passes through ImageClientSingle. The clear copy boundary is decoder planes → TextureClient; later GPU uploads are a separate transfer.
+
+### 23.4 Correctness and fallback
+
+ImageClientSingle checks allocator IPC state before forwarding a texture and skips textures whose allocator is no longer open, covering GPU-process restart races. TextureClient::SyncWithObject() establishes the synchronization relationship before UseTextures() forwards the image. Do not remove this synchronization or bypass IPC-open checks to reduce CPU overhead.
+
+If an image lacks a TextureClient, the slow fallback may create one. This fallback should be counted separately in diagnostics rather than optimized away blindly.
+
+## 24. Revised status
+
+- SharedPlanarYCbCrImage::GetTextureClient() returns the existing backing TextureClient: **Audited**
+- ImageClientSingle::UpdateImage() reuses/forwards it: **Audited**
+- Additional YCbCr copy in the normal UpdateImage() handoff: **Not present**
+- Slow CreateTextureClientForImage() YCbCr copy fallback: **Audited; not expected for SharedPlanarYCbCrImage**
+- TextureClient synchronization and IPC-open checks: **Audited**
+- User's actual WebGL2 live page path: **Unknown**
+- Source patches: **None**
+- Full build: **Not started**
+- Device A/B and measured thermal improvement: **Not performed**
