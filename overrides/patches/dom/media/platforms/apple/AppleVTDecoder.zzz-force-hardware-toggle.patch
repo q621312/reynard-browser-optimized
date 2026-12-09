@@ -44,25 +44,13 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/
 +  }
 +
    if (rv != noErr) {
-@@ -843,17 +861,30 @@
+@@ -843,20 +861,37 @@
 -CFDictionaryRef AppleVTDecoder::CreateDecoderSpecification() {
--  const void* specKeys[] = {
--      kVTVideoDecoderSpecification_EnableHardwareAcceleratedVideoDecoder};
--  const void* specValues[1];
--  if (gfx::gfxVars::CanUseHardwareVideoDecoding()) {
--    specValues[0] = kCFBooleanTrue;
--  } else {
--    // This GPU is blacklisted for hardware decoding.
--    specValues[0] = kCFBooleanFalse;
--  }
--  static_assert(std::size(specKeys) == std::size(specValues),
--                "Non matching keys/values array size");
--
--  return CFDictionaryCreate(kCFAllocatorDefault, specKeys, specValues,
--                            std::size(specKeys), &kCFTypeDictionaryKeyCallBacks,
--                            &kCFTypeDictionaryValueCallBacks);
--}
 +CFDictionaryRef AppleVTDecoder::CreateDecoderSpecification(bool aRequireHardware) {
+   if (!__builtin_available(iOS 17.0, *)) {
+     return nullptr;
+   }
+ 
 +  if (aRequireHardware) {
 +    const void* specKeys[] = {
 +        kVTVideoDecoderSpecification_EnableHardwareAcceleratedVideoDecoder,
@@ -76,19 +64,19 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/
 +                              &kCFTypeDictionaryValueCallBacks);
 +  }
 +
-+  const void* specKeys[] = {
-+      kVTVideoDecoderSpecification_EnableHardwareAcceleratedVideoDecoder};
-+  const void* specValues[1];
-+  if (gfx::gfxVars::CanUseHardwareVideoDecoding()) {
-+    specValues[0] = kCFBooleanTrue;
-+  } else {
-+    // This GPU is blacklisted for hardware decoding.
-+    specValues[0] = kCFBooleanFalse;
-+  }
-+  static_assert(std::size(specKeys) == std::size(specValues),
-+                "Non matching keys/values array size");
-+
-+  return CFDictionaryCreate(kCFAllocatorDefault, specKeys, specValues,
-+                            std::size(specKeys), &kCFTypeDictionaryKeyCallBacks,
-+                            &kCFTypeDictionaryValueCallBacks);
-+}
+   const void* specKeys[] = {
+       kVTVideoDecoderSpecification_EnableHardwareAcceleratedVideoDecoder};
+   const void* specValues[1];
+   if (gfx::gfxVars::CanUseHardwareVideoDecoding()) {
+     specValues[0] = kCFBooleanTrue;
+   } else {
+     // This GPU is blacklisted for hardware decoding.
+     specValues[0] = kCFBooleanFalse;
+   }
+   static_assert(std::size(specKeys) == std::size(specValues),
+                 "Non matching keys/values array size");
+ 
+   return CFDictionaryCreate(kCFAllocatorDefault, specKeys, specValues,
+                             std::size(specKeys), &kCFTypeDictionaryKeyCallBacks,
+                             &kCFTypeDictionaryValueCallBacks);
+ }
