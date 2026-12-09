@@ -1,0 +1,53 @@
+name: Validate Optimized Gecko Overlays
+
+on:
+  push:
+    branches: [implementation/gecko-low-resource]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-source-overlays:
+    name: Apply and validate source overlays (no compilation)
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - name: Check out optimization overlay
+        uses: actions/checkout@v4
+
+      - name: Clone pinned Reynard source
+        run: |
+          git clone --depth 1 --branch 0.24.3 https://github.com/minh-ton/reynard-browser.git upstream
+
+      - name: Initialize required source submodules
+        working-directory: upstream
+        run: |
+          git submodule sync --recursive
+          git submodule update --init --recursive support/idevice
+          git submodule update --init --depth 1 engine/firefox
+
+      - name: Stage app and Gecko overlays
+        run: |
+          bash tools/prepare-upstream-overrides.sh "$GITHUB_WORKSPACE/upstream"
+          bash tools/apply-app-overrides.sh "$GITHUB_WORKSPACE/upstream"
+          bash tools/set-bundle-id.sh "$GITHUB_WORKSPACE/upstream"
+
+      - name: Pin Gecko and apply complete patch series
+        working-directory: upstream
+        run: |
+          ./tools/development/update-gecko.sh
+          ./tools/development/apply-patches.sh
+
+      - name: Validate optimized source invariants
+        run: |
+          bash tools/validate-overrides.sh "$GITHUB_WORKSPACE/upstream"
+          git -C upstream/engine/firefox diff --check
+          git -C upstream diff --check
+
+      - name: Report applied Gecko patch set
+        working-directory: upstream/engine/firefox
+        run: |
+          git status --short
+          git diff --stat
