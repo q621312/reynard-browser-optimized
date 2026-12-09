@@ -1,7 +1,7 @@
 diff --git a/dom/media/platforms/apple/AppleVTDecoder.h b/dom/media/platforms/apple/AppleVTDecoder.h
 --- a/dom/media/platforms/apple/AppleVTDecoder.h
 +++ b/dom/media/platforms/apple/AppleVTDecoder.h
-@@ -49,8 +49,11 @@
+@@ -49,4 +49,7 @@
    nsCString GetDescriptionName() const override {
 +    if (!mHardwareAccelerationStateKnown) {
 +      return "apple VT decoder (hardware state unknown)"_ns;
@@ -9,7 +9,7 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.h b/dom/media/platforms/ap
      return mIsHardwareAccelerated ? "apple hardware VT decoder"_ns
                                    : "apple software VT decoder"_ns;
    }
-@@ -155,6 +158,11 @@
+@@ -155,4 +158,9 @@
    AutoCFTypeRef<VTDecompressionSessionRef> mSession;
    Atomic<bool> mIsHardwareAccelerated;
 +  // iOS 15/16 do not expose the per-session VideoToolbox property used to
@@ -21,20 +21,20 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.h b/dom/media/platforms/ap
 diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/apple/AppleVTDecoder.cpp
 --- a/dom/media/platforms/apple/AppleVTDecoder.cpp
 +++ b/dom/media/platforms/apple/AppleVTDecoder.cpp
-@@ -116,7 +116,8 @@
+@@ -116,4 +116,5 @@
        mFormat(nullptr),
        mSession(nullptr),
 -      mIsHardwareAccelerated(false) {
 +      mIsHardwareAccelerated(false),
 +      mHardwareAccelerationStateKnown(false) {
-@@ -190,8 +191,10 @@
+@@ -190,2 +191,4 @@
 -    flag |= (mIsHardwareAccelerated ? MediaInfoFlag::HardwareDecoding
 -                                    : MediaInfoFlag::SoftwareDecoding);
 +    if (mHardwareAccelerationStateKnown) {
 +      flag |= (mIsHardwareAccelerated ? MediaInfoFlag::HardwareDecoding
 +                                      : MediaInfoFlag::SoftwareDecoding);
 +    }
-@@ -787,6 +790,7 @@
+@@ -787,4 +790,5 @@
      if (rv == noErr) {
        mIsHardwareAccelerated = isUsingHW == kCFBooleanTrue;
 +      mHardwareAccelerationStateKnown = true;
