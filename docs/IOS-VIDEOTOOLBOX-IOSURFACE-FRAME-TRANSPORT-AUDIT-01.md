@@ -1286,3 +1286,65 @@ The existing `MacIOSurfaceTextureHostOGL::PushResourceUpdates()` provides a usef
 2. Inspect the existing IOSurface Mach-port helpers and determine whether they can replace the ID-only handoff without changing other macOS users.
 3. Verify whether `CVPixelBufferCreateWithIOSurface()` plus the returned pixel buffer can be safely used by `CVOpenGLESTextureCache` on iOS 15/16, including the required plane formats and attributes.
 4. Only then decide whether to extend the existing MacIOSurface path or add a separate UIKit descriptor. No patch or build yet.
+
+
+## 18. Existing IOSurface Mach-port transport and decoder-process selection
+
+The cross-process lifetime issue from section 16 has a concrete existing Gecko building block: `layers::IOSurfacePort`.
+
+### 18.1 IOSurfacePort already implements the safer Mach-port ownership model
+
+Pinned `gfx/layers/ipc/IOSurfacePort.h/.cpp` defines:
+
+- `IOSurfacePort::FromSurface()`, which creates an `IOSurfaceCreateMachPort()` send right and stores it in `UniqueMachSendRight`.
+- `IOSurfacePort::GetSurface()`, which calls `IOSurfaceLookupFromMachPort()` and wraps the returned IOSurface reference.
+- An explicit class contract: while the Mach port is alive, the IOSurface is automatically marked "in use", including while the port is in IPC transit.
+- IPC `ParamTraits` that serialize/deserialize the Mach send right.
+
+This is materially different from the existing `SurfaceDescriptorMacIOSurface`, which serializes a numeric `surfaceId` and the receiver calls `IOSurfaceLookup(surfaceId)`. It matches Apple's documented cross-process pool-safety distinction: the Mach-port route carries a lifetime-bearing right, whereas an IOSurface ID alone does not provide the same automatic pool-reuse protection.
+
+The helper is already used by the remote macOS native-layer command path (`NativeLayerRemoteMac::FlushDirtyLayerInfoToCommandQueue()`), where a surface is sent in a `CommandChangedSurface`. This proves Gecko has an established Mach-port transport abstraction, but it does not prove it is already wired into `SurfaceDescriptorMacIOSurface` or the UIKit video pipeline.
+
+### 18.2 A possible safer descriptor extension
+
+A candidate design is to add a Mach-port-backed IOSurface transport to the video descriptor path, or introduce a UIKit-specific descriptor carrying `IOSurfacePort`, rather than relying only on `surfaceId`. The receiving TextureHost would resolve the surface from the port and keep the port alive for the entire frame-use lifetime.
+
+Before reusing this helper, verify:
+- whether the current IPDL `LayersSurfaces.ipdlh` can carry the move-only `IOSurfacePort` type (the existing helper's shown `ParamTraits` is Chrome IPC serialization, not proof of IPDL support);
+- whether the port is transferred to the same process that owns the compositor's TextureHost;
+- whether the port remains alive through WebRender's render-completion hold, not merely through descriptor construction;
+- whether the source CVPixelBufferPool's reuse behavior is correctly constrained by the port's in-use lifetime on iOS 15/16;
+- how failure, process crash, decoder flush, and frame eviction release the send right.
+
+Do not change the existing shared macOS descriptor globally without compatibility analysis. A separate descriptor or an explicitly versioned field may be safer for a targeted UIKit implementation.
+
+### 18.3 Decoder process is configuration-dependent on UIKit
+
+Pinned `PDMFactory.cpp` and `StaticPrefList.yaml` show that:
+- `media.rdd-process.enabled` defaults to false on the UIKit target because the default is true only for the listed desktop/Android platforms.
+- `media.utility-process.enabled` also defaults to false on UIKit.
+- `PDMFactory::CreateContentPDMs()` may create remote decoder modules when those process prefs are enabled.
+- It starts the in-process `AppleDecoderModule` in the content PDM list only under the `media.allow-audio-non-utility` gate.
+- The RDD process separately starts `AppleDecoderModule` when `media.rdd-applemedia.enabled` is true, but that does not override the default-disabled RDD process itself.
+
+Thus the source does not justify an unconditional claim that iOS AppleVTDecoder always runs in the RDD process. For this iOS embedder, the actual process is determined by the app's effective prefs and decoder factory configuration. The next implementation audit must read the built app's effective prefs or trace process IDs at runtime before deciding whether the IOSurface descriptor crosses Content→GPU, Content→RDD, or stays in one process.
+
+### Evidence status
+
+- IOSurfacePort Mach-port create/lookup implementation: **Source-audited**
+- IOSurfacePort lifetime contract while port exists/in transit: **Explicitly documented in Gecko source**
+- Existing use in NativeLayerRemoteMac command transport: **Source-audited**
+- SurfaceDescriptorMacIOSurface uses Mach port: **No; still numeric IOSurface ID**
+- IOSurfacePort currently wired into UIKit VideoToolbox frame transport: **Not established**
+- IPDL compatibility for IOSurfacePort: **Not established**
+- iOS decoder process: **Configuration-dependent; effective Reynard prefs/runtime process not yet inspected**
+- Source patches: **None**
+- Full build: **Not started**
+- Device A/B and measured thermal improvement: **Not performed**
+
+## 19. Next audit
+
+1. Trace how the Reynard build sets `media.rdd-process.enabled`, `media.utility-process.enabled`, and `media.allow-audio-non-utility`; establish the actual decoder process.
+2. Inspect the IPDL/Chrome IPC serialization constraints for `IOSurfacePort` and whether a move-only send right can be added to a new descriptor.
+3. Determine whether the IOSurface Mach-port lifetime also prevents VideoToolbox's source pool from reusing the underlying CVPixelBuffer on the supported iOS versions; do not infer this from the class comment alone.
+4. If those conditions hold, update the proposed UIKit descriptor/TextureHost design. No patch or build yet.
