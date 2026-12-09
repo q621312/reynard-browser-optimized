@@ -546,3 +546,66 @@ A safe next diagnostic must record the selected Image subclass and descriptor ty
 - Source patches: **None**
 - Full build: **Not started**
 - Device A/B and measured thermal improvement: **Not performed**
+
+## 17. Native HTMLMediaElement → AppleVTDecoder ImageContainer mode is asynchronous
+
+The previously open question about the normal HTMLMediaElement video path can now be narrowed.
+
+### 17.1 Exact construction chain
+
+In pinned Gecko:
+
+1. HTMLMediaElement::GetVideoFrameContainer() lazily creates a VideoFrameContainer.
+2. It constructs the backing ImageContainer with:
+   ImageUsageType::VideoFrameContainer, ImageContainer::ASYNCHRONOUS.
+3. MediaDecoder::MediaDecoder() obtains that VideoFrameContainer from its MediaDecoderOwner.
+4. MediaDecoder::GetImageContainer() returns the VideoFrameContainer's ImageContainer.
+5. MediaFormatReader::DecoderFactory passes mOwner->GetImageContainer() to PlatformDecoderModule::CreateDecoder().
+6. AppleDecoderModule::AsyncCreateDecoder() passes aParams.mImageContainer to AppleVTDecoder's constructor.
+7. AppleVTDecoder::OutputFrame() uses this container in VideoData::CreateAndCopyData() on the UIKit software-image branch.
+
+Therefore, for the ordinary HTMLMediaElement native AppleVTDecoder route, the ImageContainer is constructed in ASYNCHRONOUS mode by source design. This is not an assumption based on GeckoView or simulator configuration.
+
+### 17.2 What ASYNCHRONOUS mode does and does not guarantee
+
+ImageContainer's constructor calls EnsureImageClient() for ASYNCHRONOUS mode. EnsureImageClient() attempts to obtain ImageBridgeChild::GetSingleton() and create an ImageClient. If ImageBridgeChild is unavailable or CreateImageClient() fails, mImageClient remains null.
+
+CreatePlanarYCbCrImage() then selects SharedPlanarYCbCrImage only if:
+- mImageClient exists and AsImageClientSingle() is true; or
+- a recycle allocator has been installed.
+
+If neither condition holds, it falls back to ImageFactory::CreatePlanarYCbCrImage(), which returns RecyclingPlanarYCbCrImage.
+
+Thus:
+- HTMLMediaElement's native video ImageContainer is definitely ASYNCHRONOUS.
+- The existence of a functioning ImageBridge/ImageClient is runtime/process configuration dependent.
+- ASYNCHRONOUS alone does not prove that every frame is SharedPlanarYCbCrImage.
+- The actual target iOS build must verify ImageBridge singleton and ImageClient creation.
+
+### 17.3 Scope: this does not identify the user's canvas live-stream path
+
+The user's observed player element was a WebGL2 canvas. That observation does not establish that the page uses HTMLMediaElement's native video pipeline; it may be drawing frames from HTMLMediaElement, WebCodecs, a worker/WASM decoder, or another transport.
+
+This section resolves the container mode only for the native HTMLMediaElement/AppleVTDecoder path. It does not assign that path to the user's live page.
+
+### 17.4 Next highest-value trace
+
+Continue by tracing the iOS ImageBridgeChild initialization and ImageClient creation lifecycle in the GeckoView process, including:
+- when ImageBridgeChild::GetSingleton() is initialized on UIKit;
+- whether it is available before the first video frame;
+- whether CreateImageClient(CompositableType::IMAGE) succeeds for the video container;
+- whether mImageClient->AsImageClientSingle() is true on this target;
+- how process/compositor restart and actor shutdown affect the container fallback.
+
+Do not force ASYNCHRONOUS mode or bypass ImageBridge failure handling. The fallback is a correctness path.
+
+## 18. Revised status
+
+- HTMLMediaElement video ImageContainer mode: **Audited — ASYNCHRONOUS**
+- MediaDecoder → MediaFormatReader → AppleDecoderModule → AppleVTDecoder container propagation: **Audited**
+- ImageBridgeChild/ImageClient availability on the target iOS GeckoView runtime: **Not verified**
+- SharedPlanarYCbCrImage selection in the target runtime: **Conditional; not verified**
+- User's WebGL2 live page media source path: **Unknown**
+- Source patches: **None**
+- Full build: **Not started**
+- Device A/B and measured thermal improvement: **Not performed**
