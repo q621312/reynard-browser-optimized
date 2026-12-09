@@ -1054,3 +1054,65 @@ A real iOS implementation would need, at minimum, a UIKit implementation of IOSu
 - AppleVTDecoder UIKit producer selects IOSurface output: **No; software-image branch forced**
 - End-to-end iOS IOSurface decode import: **Unavailable in the pinned source path**
 - Source patch/build/device test/thermal A-B: **Not performed**
+
+## 13. iOS alternative candidate: CoreVideo CVOpenGLESTextureCache, not MacIOSurface::BindTexImage
+
+The iOS MacIOSurface::BindTexImage() path is unimplemented, but Apple exposes a separate CoreVideo API specifically for wrapping an existing CVImageBuffer as OpenGL ES textures:
+
+- CVOpenGLESTextureCacheCreate() creates a cache associated with an EAGL context.
+- CVOpenGLESTextureCacheCreateTextureFromImage() creates a CVOpenGLESTexture from an existing CVImageBuffer.
+- The resulting texture name can be used by the corresponding GL ES context. Apple describes this as a texture-cache path for buffers such as 420v or BGRA without an application-managed full-frame copy.
+- Apple documents that the source pixel buffer must be IOSurface-backed for this route; CVPixelBufferCreateWithBytes/PlanarBytes buffers are not eligible. See Apple QA1781.
+- Apple's current documentation marks the OpenGL ES texture-cache API deprecated, so this is a legacy iOS 15/16 compatibility candidate, not a future-proof rendering architecture. Deprecation does not by itself mean it is unavailable on the project's iOS 15/16 targets.
+
+### Existing Gecko source makes the candidate more concrete
+
+The pinned AppleVTDecoder already has two output modes:
+
+- UIKit currently forces mUseSoftwareImages(true), selecting planar YUV output and the CPU copy path.
+- The alternate output configuration requests an IOSurface-backed bi-planar 4:2:0 pixel buffer and sets kCVPixelBufferOpenGLCompatibilityKey. Its output branch obtains CVPixelBufferGetIOSurface() and wraps the IOSurface in MacIOSurfaceImage.
+
+This means the producer-side IOSurface output mode is not wholly hypothetical. However, it is not currently selected on UIKit, and its existing compatibility key is kCVPixelBufferOpenGLCompatibilityKey; Apple separately documents kCVPixelBufferOpenGLESCompatibilityKey. A UIKit implementation must verify the correct CoreVideo attributes and actual VideoToolbox output on iOS rather than assuming the macOS-oriented configuration is sufficient.
+
+### Potential integration shape
+
+A safer prototype should not try to make the iOS EAGL path call MacIOSurface::BindTexImage(). Instead, it should investigate a dedicated UIKit texture host / RenderTextureHost implementation that:
+
+1. Retains the originating CVPixelBufferRef (or an owning wrapper) for the entire GPU-use lifetime.
+2. Creates plane textures from the same CVPixelBuffer using a compositor-thread-owned CVOpenGLESTextureCache bound to the correct EAGL context.
+3. Exposes the resulting GL texture handles through WebRender's external-image mechanism.
+4. Preserves YUV matrix, range, transfer function, color primaries, visible rect, and per-plane dimensions.
+5. Uses explicit synchronization and delays releasing CVPixelBuffer / CVOpenGLESTexture refs until WebRender has finished using the external image.
+6. Handles context loss, cache flush, format/size changes, and decoder shutdown without use-after-free or cross-context GL calls.
+
+A dedicated host is a significant integration project. Reusing the existing macOS MacIOSurface host by simply changing platform guards is unsafe: that host's critical bind call is explicitly unimplemented on iOS, and its descriptor factory is macOS-gated.
+
+### Important unresolved constraints
+
+- The existing AppleVTDecoder::CreateOutputConfiguration() uses kCVPixelBufferOpenGLCompatibilityKey; iOS may require kCVPixelBufferOpenGLESCompatibilityKey or both. This must be verified against real iOS VideoToolbox output.
+- The actual pixel format returned by VideoToolbox must be queried and checked; do not assume all H.264/HEVC profiles return the same bi-planar format.
+- The current EAGL/WebRender context ownership and RenderThread threading model must be respected. CVOpenGLESTextureCache and the EAGL context must not be used from arbitrary decoder callback threads.
+- CoreVideo's texture wrapper avoids an explicit application-level CPU frame copy, but it does not prove zero GPU bandwidth, no driver-internal conversion, or lower device temperature.
+- OpenGL ES texture-cache APIs are deprecated in current Apple documentation. For the strict iOS 15/16 target they remain a plausible compatibility path to test; a Metal path may be a separate future architecture, not a drop-in replacement for this Gecko EAGL renderer.
+
+### Recommended next experiment (not yet implemented)
+
+Before touching the decoder's default path, build a diagnostic-only iOS prototype behind an opt-in pref:
+
+- At VideoToolbox output, record pixel format, plane count, IOSurface presence, dimensions, and compatibility attributes once per format change (not every frame).
+- On the compositor GL thread, attempt CVOpenGLESTextureCache creation and texture creation for each plane, checking return codes and GL errors.
+- Render a short controlled clip and compare color/range/orientation with the current YUV path.
+- Track texture creation failures, frame drops, retained CVPixelBuffer count, GPU wait time, CPU time, memory, and thermal state.
+- Keep the existing software YUV path as an immediate fallback.
+
+Do not switch UIKit's default mUseSoftwareImages value yet. The candidate is source/API-supported but not yet proven in this Gecko embedder.
+
+### Evidence status
+
+- Apple CVOpenGLESTextureCache wraps existing CVImageBuffer into GL ES textures: Apple API documented
+- IOSurface backing requirement: Apple QA documented
+- Existing Gecko alternate VT output config requests IOSurface-backed bi-planar output: Source-verified
+- Existing UIKit path selects that mode: No
+- CVOpenGLESTextureCache integration with Gecko WebRender external images: Not implemented / not verified
+- iOS 15/16 device compatibility and thermal benefit: Not tested
+- No source patch or build in this section.
