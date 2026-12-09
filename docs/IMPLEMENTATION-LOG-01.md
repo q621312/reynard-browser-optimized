@@ -32,6 +32,8 @@ decode, change VideoToolbox output pixel formats, or claim a thermal win.
 
 ## Validation changes
 
+Added a source-only GitHub Actions workflow, mirrored on the default branch so GitHub can recognize it, to clone the pinned Reynard/Gecko sources, apply the complete overlay stack, and run source invariants without compiling Gecko.
+
 Extended `tools/validate-overrides.sh` to require the new state member,
 successful-query assignment, unknown description, and conditional performance
 flagging in the applied Gecko source.
