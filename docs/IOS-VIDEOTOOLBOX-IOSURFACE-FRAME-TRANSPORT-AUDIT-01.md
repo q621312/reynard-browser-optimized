@@ -1917,3 +1917,22 @@ Do not treat the Mach port as a substitute for a GPU fence, or add a GPU wait as
 3. Trace how `mUseSoftwareImages` is selected and whether it can safely become a per-frame fallback decision without changing decoder selection or color fidelity.
 4. Inspect the precise iOS ImageBridge topology selection and confirm the endpoint receiving these descriptors.
 5. No code changes or build until a complete frame-preserving failure design is proven.
+
+
+### 31.7 Exact propagation if Serialize() is changed to fail
+
+The pinned `TextureClient::InitIPDLActor(CompositableForwarder*)` calls `ToSurfaceDescriptor()` before creating the Texture actor. `ToSurfaceDescriptor()` returns the result of `TextureData::Serialize()`. `CompositableClient::AddTextureClient()` returns the result of `InitIPDLActor()`.
+
+In `ImageClientSingle::UpdateImage()`, a false `AddTextureClient(texture)` immediately returns false. The caller `ImageBridgeChild::UpdateImageClient()` invokes `client->UpdateImage(aContainer)` but does not inspect or propagate its boolean result. Therefore, changing the MacIOSurface serializer to return false on an invalid Mach port would stop the texture from being forwarded, but it does not route the frame back through AppleVTDecoder's earlier software-image branch. The failure would be an ImageBridge image-update failure (likely a missing/stale frame until a later successful update), not a proven CPU-copy fallback.
+
+This confirms that the frame-preserving fallback must be decided before ImageClientSingle serializes the texture, or the media/ImageContainer API must be deliberately extended to replace the failed IOSurfaceImage with a copied image. The former is the smaller architectural change if the sender can create and retain a single valid Mach port early enough; however, it still requires a precise ownership handoff from decoder output through MacIOSurfaceImage to TextureData serialization.
+
+### 31.8 Failure-path status refined
+
+- Serialize false → TextureClient::InitIPDLActor returns false: **Pinned-source audited**
+- AddTextureClient returns false to ImageClientSingle: **Pinned-source audited**
+- ImageClientSingle::UpdateImage returns false: **Pinned-source audited**
+- ImageBridgeChild::UpdateImageClient ignores the UpdateImage boolean result: **Pinned-source audited**
+- Serializer failure triggers CPU-copy decoder fallback: **Not present**
+- Serializer failure is guaranteed to reject the media frame visibly: **Not established; the update result is not propagated here**
+- Correct fix needs early port validation/ownership transfer or explicit image replacement: **Confirmed design requirement**
