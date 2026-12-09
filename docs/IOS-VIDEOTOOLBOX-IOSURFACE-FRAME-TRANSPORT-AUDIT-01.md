@@ -1646,3 +1646,76 @@ A safer first experiment would be aggregate counters for per-frame TextureHost c
 3. Determine whether the current pipeline already amortizes GL texture creation through a lower-level driver/IOSurface cache despite per-host GL texture names.
 4. Audit whether the native IOSurface import path has a valid GPU synchronization primitive for VideoToolbox writes before sampling; the current descriptor's optional fencesHolderId is usually Nothing in MacIOSurfaceTextureData::Serialize().
 5. Keep this as an audit-only candidate until counters and physical-device A/B data show allocation churn is material. No build yet.
+
+
+## 28. Frame retirement, RenderThread destruction, and synchronization audit
+
+This section traces the pinned Gecko source at `33d569888c777e03a147c8318550602589eca55d`, then accounts for the Reynard 0.24.3 overlay where it changes the IOSurface path. It narrows several lifetime questions, but does not establish the actual ImageContainer mode selected by every iOS playback instance.
+
+### 28.1 ImageBridge is asynchronous only when the supplied ImageContainer is constructed that way
+
+The pinned `ImageContainer` constructor sets `mIsAsync` from `Mode::ASYNCHRONOUS` and immediately calls `EnsureImageClient()`. `EnsureImageClient()` creates an ImageClient through ImageBridge. `SetCurrentImages()` calls `ImageBridgeChild::UpdateImageClient()` only when `mIsAsync` is true. The IMAGE compositable factory creates `ImageClientSingle`, whose `UpdateImage()` forwards the current image TextureClient and removes textures belonging to images no longer in the current set.
+
+The AppleVTDecoder receives an ImageContainer from its caller; it does not itself choose the ImageContainer mode. VideoFrameContainer also receives an already-created ImageContainer. The source trace therefore proves the asynchronous behavior and its ImageClientSingle implementation, but does not yet prove that every Reynard iOS HTML video playback constructs that container as ASYNCHRONOUS. That remaining embedder construction callsite must be traced before describing this as unconditional production behavior.
+
+### 28.2 Removing a texture from ImageClient does not directly destroy the WebRender frame
+
+The pinned parent-side `OpRemoveTexture` handler obtains a strong `RefPtr<TextureHost>` and calls `CompositableHost::RemoveTextureHost()`. This removes the texture from that compositable's active set; it is not itself a command to immediately free the host or its RenderTextureHost.
+
+For WebRender async-image pipelines, `AsyncImagePipelineManager::UpdateImageKeys()` retains the current `TextureHost`. When a new texture replaces it, the previous current texture is released from that slot, but the image-pipeline lifetime holder retains the texture according to its deferred-deletion policy. `TextureHost::NeedsDeferredDeletion()` defaults to true. `WebRenderTextureHost::NeedsDeferredDeletion()` delegates to the wrapped host, so the MacIOSurface host follows the default true behavior.
+
+The manager places such hosts in `mTextureHostsUntilRenderCompleted`. On pipeline render notification, it moves eligible hosts to `mTexturesInUseByGPU` paired with the corresponding rendered-frame ID. `CheckForTextureHostsNotUsedByGPU()` releases them only after `mLastCompletedFrameId` has reached that frame ID. This is a real render-completion lifetime barrier, not merely a next-frame or Lock/Unlock assumption.
+
+### 28.3 RenderTextureHost destruction is deferred to the RenderThread
+
+The MacIOSurface host creates and registers a `RenderMacIOSurfaceTextureHost` with a unique external-image ID. When the TextureHost is finalized, `TextureHost::Finalize()` calls `MaybeDestroyRenderTexture()`, which unregisters that external image.
+
+If unregistering happens off the RenderThread, `RenderThread::UnregisterExternalImage()` removes the map entry, stores a strong reference in `mRenderTexturesDeferred`, and posts `DeferredRenderTextureHostDestroy` to the RenderThread. The RenderMacIOSurfaceTextureHost destructor then deletes its GL texture handles and releases its retained `MacIOSurface`.
+
+Consequently, the intended normal async-image path has two distinct lifetime protections:
+- AsyncImagePipelineManager keeps the TextureHost alive until WebRender reports the corresponding frame completed.
+- RenderThread defers RenderTextureHost destruction to its own thread, where GL texture deletion and final MacIOSurface release occur.
+
+The IOSurface Mach send right is held by the SurfaceDescriptor stored in MacIOSurfaceTextureHost. The RenderMacIOSurfaceTextureHost separately owns a retained MacIOSurface reference. Therefore, when the TextureHost is finally released, the descriptor's port may be dropped while the RenderTextureHost's IOSurface reference still remains until its own deferred destruction. This is materially safer than assuming that RemoveTexture immediately releases the port or GL object.
+
+### 28.4 The GL texture-name churn hypothesis is strengthened, but still conditional on runtime topology
+
+Each MacIOSurfaceTextureHost creates its own RenderMacIOSurfaceTextureHost and registers it under a new external-image ID. The RenderMacIOSurfaceTextureHost starts with zero texture handles, lazily creates plane texture names on its first Lock(), retains them for that host's lifetime, and deletes them in its destructor or when the GL context changes. No reusable GL texture-name pool was found in this path.
+
+Combined with the prior source trace (a new MacIOSurfaceImage and per-image TextureClient for each direct AppleVTDecoder output), this makes per-frame GL texture-name allocation/destruction a strong source-based inference when the asynchronous ImageClientSingle route is used. It is not a runtime count: repeated images, a different ImageContainer mode, alternate compositor topology, or other frame paths can change the observed cadence. Instrument aggregate host creations, GL names generated/deleted, and in-flight host count before implementing a pool.
+
+### 28.5 The current Reynard descriptor explicitly carries no producer/consumer fence
+
+The 0.24.3 patch to `MacIOSurfaceTextureClientOGL.cpp` serializes `IOSurfacePort::FromSurface(...)` but passes `Nothing()` for `fencesHolderId`. It also sets `TextureData::Info::hasSynchronization = false`. The receiving host therefore does not register a fences-holder reference. `RenderMacIOSurfaceTextureHost::GetGpuFence()` returns null when the descriptor has no holder ID, and its Lock() path skips `GpuFence::ServerWait()`.
+
+This is a confirmed absence of an explicit Gecko-carried GPU write fence on this path. It is not, by itself, proof of a race: VideoToolbox's output callback may already guarantee that decoding/writing of the returned CVPixelBuffer has completed before Gecko consumes it. That producer-side guarantee, and whether any platform-specific synchronization is implicit in the EAGL IOSurface import, still need authoritative source/API confirmation and device stress testing. Do not add an arbitrary wait or fence without proving the producer contract; that could add latency and power cost.
+
+### 28.6 Port lookup fallback remains a fail-open correctness risk, not yet a proven defect
+
+The Reynard receiver first calls `IOSurfacePort::GetSurface()`, but falls back to `MacIOSurface::LookupSurface(surfaceId,...)` when the port lookup fails. The descriptor producer retains the numeric ID for this fallback. Thus the port is preferred, not mandatory. If the receiver is cross-process and the port is invalid, the path can revert to ID-based lookup without the Mach-send-right lifetime semantics intended by the overlay.
+
+The actual process topology for the user's iOS playback path is not yet established, and there is no runtime evidence that port creation or lookup fails. Keep this as a candidate for fail-closed behavior on the cross-process iOS path; do not change it until the same-process/GPU-process/CompositorBridge routing and fallback consequences are fully traced.
+
+### 28.7 Updated evidence status
+
+- ImageContainer ASYNCHRONOUS mode creates ImageClient and routes SetCurrentImages through ImageBridge: **Pinned-source audited**
+- IMAGE compositable selects ImageClientSingle: **Pinned-source audited**
+- Whether the actual Reynard iOS HTML-video ImageContainer is ASYNCHRONOUS: **Not yet established**
+- RemoveTexture parent operation removes compositable ownership, not immediate host destruction: **Pinned-source audited**
+- AsyncImagePipelineManager holds deferred TextureHosts until rendered-frame completion: **Pinned-source audited**
+- MacIOSurface host inherits deferred-deletion behavior through WebRenderTextureHost: **Pinned-source audited**
+- RenderThread defers external RenderTextureHost destruction to RenderThread: **Pinned-source audited**
+- RenderMacIOSurfaceTextureHost retains MacIOSurface and deletes GL names at destruction/context change: **Pinned-source audited**
+- One/two GL texture names allocated per decoded frame in the normal async route: **Strong conditional inference; not runtime-instrumented**
+- Reynard serializer passes no fencesHolderId and declares no synchronization: **Overlay-patch audited**
+- VideoToolbox callback's producer-write completion guarantee: **Not yet established**
+- Mach-port failure fallback to numeric IOSurface ID: **Overlay-patch audited; process-specific risk not yet proven**
+- Any source fix, patch application, build, device test, or thermal measurement from this audit: **None**
+
+### 28.8 Next audit
+
+1. Trace the iOS embedder callsite that constructs the ImageContainer supplied to VideoFrameContainer/AppleVTDecoder, and determine whether the user's HTML-video path is asynchronous.
+2. Trace Reynard's ImageBridge/compositor startup to determine same-process versus GPU-process transport for the actual iOS configuration.
+3. Verify the VideoToolbox callback contract for completed output buffers and the IOSurface/CVPixelBufferPool reuse guarantee when Gecko retains IOSurface rather than CVPixelBuffer.
+4. Audit the EAGL IOSurface import's synchronization and format behavior, especially P010 plane 0.
+5. Only then decide whether fail-closed port handling, a synchronization change, or a bounded GL texture reuse experiment is justified. No build yet.
