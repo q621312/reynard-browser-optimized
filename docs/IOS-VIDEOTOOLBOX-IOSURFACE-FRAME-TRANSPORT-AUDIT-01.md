@@ -669,3 +669,69 @@ The next source check is therefore the concrete ImageClient type returned for Co
 - Source patches: **None**
 - Full build: **Not started**
 - Device A/B and measured thermal improvement: **Not performed**
+
+## 21. Concrete ImageClient type resolves the primary HTML video factory branch
+
+The final factory-type check resolves the remaining static uncertainty for the normal HTMLMediaElement path.
+
+### 21.1 CompositableType::IMAGE always constructs ImageClientSingle
+
+In ImageClient::CreateImageClient(), the switch for CompositableType::IMAGE directly constructs:
+ImageClientSingle(aForwarder, aFlags, CompositableType::IMAGE, aUsageType).
+
+ImageClientSingle overrides AsImageClientSingle() and returns this. The base ImageClient implementation returns nullptr.
+
+ImageBridgeChild::CreateImageClientNow() calls ImageClient::CreateImageClient(CompositableType::IMAGE, aImageContainer->mUsageType, this, TextureFlags::NO_FLAGS), then connects the client to the ImageContainer if non-null.
+
+### 21.2 Consequence for HTMLMediaElement + normal compositor startup
+
+Combine the confirmed call chain:
+
+1. HTMLMediaElement creates ImageContainer::ASYNCHRONOUS.
+2. Normal GPUProcessManager top-level compositor setup calls EnsureProtocolsReady(), which initializes ImageBridgeChild.
+3. EnsureImageClient() obtains ImageBridgeChild and calls CreateImageClient(CompositableType::IMAGE).
+4. That factory creates ImageClientSingle.
+5. ImageClientSingle::AsImageClientSingle() returns this.
+6. ImageContainer::CreatePlanarYCbCrImage() therefore selects SharedPlanarYCbCrImage(mImageClient), provided ImageClient creation succeeds.
+
+This means the normal native HTMLMediaElement/AppleVTDecoder path does not merely have a theoretical SharedPlanarYCbCrImage branch: **when ImageBridge is initialized and the ImageClient is successfully connected, the factory deterministically selects SharedPlanarYCbCrImage.**
+
+The fallback to RecyclingPlanarYCbCrImage is limited to cases where ImageClient is absent/creation fails and no recycle allocator exists. It is not the normal successful async IMAGE-client path.
+
+### 21.3 Updated confidence and remaining runtime questions
+
+Source-level confidence:
+- ASYNCHRONOUS ImageContainer: **Confirmed**
+- ImageBridge initialized by normal top-level compositor setup: **Confirmed**
+- CompositableType::IMAGE factory type: **ImageClientSingle — Confirmed**
+- AsImageClientSingle() result: **non-null — Confirmed**
+- SharedPlanarYCbCrImage selected after successful ImageClient creation: **Confirmed by deterministic branch logic**
+
+Still runtime dependent:
+- Whether the installed Reynard target creates the normal top-level compositor before the first video frame;
+- whether ImageBridge IPC is connected/CanSend at that moment;
+- whether a compositor/GPU process crash or restart triggers fallback;
+- whether the user's actual canvas stream uses this HTMLMediaElement/AppleVTDecoder pipeline at all.
+
+### 21.4 Practical optimization implication
+
+For a normal native HTMLMediaElement video on the pinned iOS GeckoView path, focus the next implementation audit on:
+- SharedPlanarYCbCrImage's TextureClient allocation and recycling;
+- per-frame UpdateYCbCrTextureClient plane copies;
+- ImageClientSingle::UpdateImage() and TextureClient forwarding/recycling;
+- the later WebRender YUV texture upload path.
+
+Do not spend effort optimizing RecyclingPlanarYCbCrImage as the default path unless runtime evidence shows ImageBridge/ImageClient creation failure.
+
+## 22. Revised status
+
+- HTMLMediaElement async ImageContainer: **Audited**
+- ImageBridge initialization via top-level compositor setup: **Audited**
+- CompositableType::IMAGE -> ImageClientSingle: **Audited**
+- AsImageClientSingle() returns non-null for this client: **Audited**
+- Successful normal async HTML video path -> SharedPlanarYCbCrImage: **Source-confirmed**
+- ImageBridge failure/restart fallback behavior: **Audited; runtime frequency unknown**
+- User's WebGL2 live page source path: **Unknown**
+- Source patches: **None**
+- Full build: **Not started**
+- Device A/B and measured thermal improvement: **Not performed**
