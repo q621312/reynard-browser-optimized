@@ -181,3 +181,89 @@ The first practical investigation is no longer "turn off software images." It is
 4. If SharedPlanarYCbCrImage is used, investigate whether the VideoToolbox-to-TextureClient copy is the only CPU copy and whether a safe UIKit-compatible IOSurface/RemoteDecoder texture import can be implemented without changing color, frame cadence, or resource lifetime.
 5. Keep any IOSurface zero-copy proposal as a separate architecture project, not a quick toggle.
 
+
+
+## 8. WebCodecs VideoFrame → WebGL: exact readback decision points
+
+A deeper trace of the pinned Gecko implementation identifies two materially different upload paths.
+
+### 8.1 The WebGL caller does not opt into uncropped/unscaled VideoFrame input
+
+In `dom/canvas/WebGLTextureUpload.cpp`, `kDefaultSurfaceFromElementFlags` includes:
+
+- `SFE_WANT_FIRST_FRAME_IF_IMAGE`
+- `SFE_USE_ELEMENT_SIZE_IF_VECTOR`
+- `SFE_EXACT_SIZE_SURFACE`
+- `SFE_ALLOW_NON_PREMULT`
+
+It does **not** include `SFE_ALLOW_UNCROPPED_UNSCALED`.
+
+Consequently, `FromVideoFrame()` calls `nsLayoutUtils::SurfaceFromVideoFrame()` with flags that require Gecko to materialize a surface whenever the VideoFrame has a non-full visible rect or a display size different from its coded size.
+
+The relevant branch calls `layersImage->GetAsSourceSurface()`, allocates a display-size `B8G8R8A8` DrawTarget, draws the visible rect into it, and snapshots the result. This is an explicit readback/materialization boundary for GPU-backed images, and an explicit YUV-to-RGB conversion boundary for planar YCbCr images.
+
+This is a strong source-level candidate for avoidable CPU/GPU transfer when the page repeatedly uploads VideoFrames with crop/padding or display-aspect metadata. It is not proof that the user's player produces such frames.
+
+### 8.2 Exact-size VideoFrames preserve the Image and its descriptor
+
+If:
+
+- `visibleRect` exactly equals the coded rectangle; and
+- `displaySize == codedSize`;
+
+then `SurfaceFromVideoFrame()` retains the original `layers::Image` in `SurfaceFromElementResult::mLayersImage`.
+
+`FromSurfaceFromElementResult()` then tries `layersImage->GetDesc()` before asking for a source surface. If a descriptor is available, it carries the descriptor to `TexUnpackSurface`.
+
+For `GPUVideoImage`, `GetDesc()` returns its `SurfaceDescriptorGPUVideo`. Its `GetAsSourceSurface()` implementation instead calls the GPU video surface manager's `Readback()`, caching the result weakly. Thus the descriptor path can avoid this readback; the surface path explicitly requests it.
+
+### 8.3 GPUVideoImage is represented to WebCodecs as BGRX
+
+Pinned `dom/media/ImagePixelFormat.cpp` maps `ImageFormat::GPU_VIDEO` to `ImagePixelFormat::BGRX`, with the source comment explaining that this process reads a remote image back as RGB. `GPUVideoTextureData::FillInfo()` likewise reports `B8G8R8X8`.
+
+This format reporting is metadata for the WebCodecs VideoFrame API; it does not mean the GPU-resident frame was already copied to CPU memory. The actual readback occurs only when a consumer calls `GetAsSourceSurface()` / the manager's `Readback()`.
+
+### 8.4 Descriptor handling has distinct direct-upload and readback branches
+
+In `TexUnpackBlob.cpp`:
+
+- A `SurfaceDescriptorGPUVideo` carrying a RemoteDecoder descriptor can be recognized as a direct-upload descriptor. The direct branch looks up the texture through `VideoBridgeParent`, obtains the host's actual descriptor, checks `IsUploadableSdType()` and `AllowBlitSd()`, then calls `BlitSd()`. If all gates pass, it returns without entering the CPU surface mapping/upload code.
+- The ordinary RemoteDecoderBuffer branch instead calls `TextureHost::GetAsSurface()`, then proceeds through DataSourceSurface mapping and GL upload. This is a readback-oriented path.
+- The generic descriptor fast path similarly requires the WebGL context to accept the descriptor type and all blit constraints. Otherwise a backup source surface or data surface is used.
+
+The remote WebGL context's uploadable descriptor list is platform/backend-specific. In the pinned source, MacIOSurface is enabled only for `kIsMacOS`; that does not establish an iOS IOSurface upload path. The actual iOS GL backend and descriptor type must be checked at runtime/build configuration. Do not assume that a GPUVideo descriptor automatically reaches the direct-upload branch on iOS.
+
+### 8.5 What this means for the live-video investigation
+
+The page's WebGL2 canvas alone still does not establish its producer. If it uses WebCodecs, the most useful page/runtime facts are:
+
+- whether `VideoFrame.codedWidth/codedHeight`, `visibleRect`, and `displayWidth/displayHeight` differ;
+- whether the decoder returns a GPUVideoImage or a CPU-backed PlanarYCbCrImage;
+- whether each `texImage2D(frame)` / `texSubImage2D(frame)` reaches the descriptor direct-upload path, the RemoteDecoderBuffer readback path, or the cropped/scaled SourceSurface path;
+- whether the same WebGL texture is reused with `texSubImage2D`, or new storage is repeatedly allocated with `texImage2D`.
+
+The browser cannot safely change a page's texture allocation policy or close VideoFrames on its behalf. Frame ownership and page queue behavior remain application responsibilities.
+
+### 8.6 Safe optimization candidate—not yet a patch
+
+A future narrowly scoped optimization could preserve GPUVideo descriptors and pass the VideoFrame visible/crop rectangle into the WebGL blit operation, avoiding a full readback solely to crop/scale. This requires proving:
+
+- the iOS target's actual descriptor type is importable by its WebGL backend;
+- the GPU blit supports the required source rectangle, scaling, target format, color range/space, HDR and alpha semantics;
+- texture state and WebGL unpack rules remain correct;
+- the descriptor and VideoFrame remain alive until the asynchronous GPU upload completes;
+- unsupported formats and backends retain the existing safe fallback.
+
+The current code does not justify adding `SFE_ALLOW_UNCROPPED_UNSCALED` alone: the downstream WebGL upload code must correctly honor `mCropRect` and display scaling, or it could upload padded/incorrect pixels.
+
+## 9. Updated status
+
+- VideoFrame crop/scale readback boundary: **Audited**
+- GPUVideoImage descriptor vs Readback behavior: **Audited**
+- GPUVideo WebCodecs format reporting: **Audited**
+- RemoteDecoder direct-upload vs readback branches: **Audited**
+- iOS direct-upload backend availability: **Not yet proven**
+- User's actual player producer and descriptor path: **Unknown**
+- Source patches: **None**
+- Full build: **Not started**
+- Device A/B and measured thermal improvement: **Not performed**
