@@ -14,6 +14,7 @@ require() {
 
 for file in \
   "browser/Reynard/Client/Preferences/BrowserPreferences.swift" \
+  "browser/Reynard/Client/Preferences/RuntimePreferences.swift" \
   "browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift" \
   "browser/Reynard/SceneDelegate.swift" \
   "browser/Reynard/Client/TabManagement/TabManager.swift" \
@@ -21,6 +22,7 @@ for file in \
   "browser/Reynard/Client/Interface/Library/Settings/Sections/General/Homepage/HomepagePreferencesViewController.swift" \
   "browser/GeckoView/Session/GeckoSession.swift" \
   "browser/Reynard/Client/SessionManagement/SessionManager.swift" \
+  "browser/Reynard/Client/Stores/FaviconStore.swift" \
   "browser/Reynard.xcodeproj/project.pbxproj" \
   "tools/release/create-ipa.sh" \
   "browser/Reynard/Entitlements/Reynard.private.entitlements" \
@@ -28,25 +30,51 @@ for file in \
   "browser/Reynard/Resources/Info.plist" \
   "browser/Extensions/OpenIn/OpenInViewController.swift" \
   ".github/source.json" \
-  "patches/ipc/glue/NSExtensionProcessPriority.mm.patch"; do
+  "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" \
+  "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.h" \
+  "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp"; do
   [[ -f "$SOURCE_ROOT/$file" ]] || { echo "Missing expected source file: $file" >&2; exit 1; }
 done
 
+# App-level preferences and settings UI.
 require "browser/Reynard/Client/Preferences/BrowserPreferences.swift" 'return .lastTab'
 require "browser/Reynard/Client/Preferences/BrowserPreferences.swift" 'HomepageOpeningScreen.lastTab.rawValue'
 require "browser/Reynard/Client/Preferences/BrowserPreferences.swift" 'key("ScreenAwakeSettings", "enabled"): true'
-require "browser/Reynard/Client/Preferences/BrowserPreferences.swift" 'UIApplication.shared.isIdleTimerDisabled = newValue'
+require "browser/Reynard/Client/Preferences/BrowserPreferences.swift" 'key("VideoDecoderSettings", "forceHardware"): true'
+require "browser/Reynard/Client/Preferences/BrowserPreferences.swift" 'media.apple.hardware-video-decoding.force'
 require "browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift" 'case screenAwake'
 require "browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift" 'ScreenAwakeSettingsCell()'
+require "browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift" 'case videoDecoding'
+require "browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift" 'VideoDecoderSettingsCell()'
+require "browser/Reynard/Client/Preferences/RuntimePreferences.swift" 'media.apple.hardware-video-decoding.force'
 require "browser/Reynard/SceneDelegate.swift" 'UIApplication.shared.isIdleTimerDisabled = Prefs.ScreenAwakeSettings.isEnabled'
 require "browser/Reynard/SceneDelegate.swift" 'UIApplication.shared.isIdleTimerDisabled = false'
+
+# Existing startup/session behavior and background flush coalescing.
 require "browser/Reynard/Client/TabManagement/TabManager.swift" 'switch HomepageOpeningScreen.lastTab'
 require "browser/Reynard/Client/Interface/Library/Settings/Sections/General/Homepage/HomepagePreferencesViewController.swift" 'let openingScreen = HomepageOpeningScreen.lastTab'
-require "browser/Reynard/Client/Interface/Settings/Sections/General/Homepage/HomepagePreferencesViewController.swift" 'cell.selectionStyle = .none'
+require "browser/Reynard/Client/Interface/Library/Settings/Sections/General/Homepage/HomepagePreferencesViewController.swift" 'cell.selectionStyle = .none'
 require "browser/GeckoView/Session/GeckoSession.swift" 'flushOnDeactivation: Bool = true'
 require "browser/GeckoView/Session/GeckoSession.swift" 'if !active && flushOnDeactivation'
-require "browser/Reynard/Client/SessionManagement/SessionManager.swift" 'flushOnDeactivation: isForeground || isApplicationActive'
+require "browser/Reynard/Client/SessionManagement/SessionManager.swift" 'didPersistSessionStateForBackground'
+require "browser/Reynard/Client/SessionManagement/SessionManager.swift" 'flushOnDeactivation: isForeground || !didPersistSessionStateForBackground'
+
+# Favicon cache maintenance must not run a full expiry sweep on every read.
+require "browser/Reynard/Client/Stores/FaviconStore.swift" 'private static let pruneInterval: TimeInterval = 24 * 60 * 60'
+require "browser/Reynard/Client/Stores/FaviconStore.swift" 'private var lastPruneAt: Date?'
+require "browser/Reynard/Client/Stores/FaviconStore.swift" 'Self.pruneInterval'
+
+# Gecko-side patches must be present in the Firefox submodule after apply-patches.sh.
 require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'dispatch_async(ProcessPriorityQueue(), ^{'
+require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.h" 'CreateDecoderSpecification(bool aRequireHardware)'
+require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'media.apple.hardware-video-decoding.force'
+require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'kVTVideoDecoderSpecification_RequireHardwareAcceleratedVideoDecoder'
+require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'retrying with Gecko default selection'
+
+if [[ -e "$SOURCE_ROOT/patches/dom/media/platforms/apple/AppleVTDecoder.zz-video-diagnostics.patch" ]]; then
+  echo "Redundant per-frame decoder diagnostics patch must not be installed." >&2
+  exit 1
+fi
 
 for identifier in 'com.r2' 'com.r2.Helper' 'com.r2.OpenIn'; do
   grep -Fq "PRODUCT_BUNDLE_IDENTIFIER = \"$identifier\";" "$SOURCE_ROOT/browser/Reynard.xcodeproj/project.pbxproj" || {
@@ -60,4 +88,4 @@ if grep -Fq '        fetchUpdates()' "$SOURCE_ROOT/browser/Reynard/Client/Startu
   exit 1
 fi
 
-echo "All optimized-source and bundle-identifier checks passed."
+echo "All optimized app and Gecko source checks passed."
