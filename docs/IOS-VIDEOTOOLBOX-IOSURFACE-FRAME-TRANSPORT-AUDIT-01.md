@@ -1489,3 +1489,106 @@ The next audit should inspect Reynard's actual iOS compositor startup and the Kn
 2. Trace KnowsCompositor::GetTextureForwarder() for the AppleVTDecoder-produced MacIOSurfaceImage to identify the exact allocator and receiver.
 3. Inspect TextureHost actor lifetime and the existing TextureClient hold/release notifications to connect IOSurfacePort release to renderer frame retirement.
 4. Only after receiver topology and ownership are proven, design the unified UIKit descriptor/host patch set. Keep it opt-in and do not build yet.
+
+
+## 24. Critical correction: Reynard 0.24.3 overlay already implements the UIKit IOSurface route
+
+The earlier sections 11–16 and 22 described the **unpatched upstream Gecko baseline**. They did not account for the platform patches shipped in Reynard 0.24.3. That distinction changes the conclusion substantially. The build workflow clones the 0.24.3 tag and calls its apply-patches.sh; that script applies every patch under patches/ recursively to the pinned Gecko submodule. The relevant patch index blobs match the audited Gecko source files.
+
+The previous statements that UIKit always uses software images, that the MacIOSurface descriptor is rejected on iOS, and that BindTexImage necessarily crashes on UIKit are therefore **not true of the effective Reynard source after its overlay patches apply**. They remain true of the raw upstream Gecko files before those patches.
+
+### 24.1 The overlay enables the direct IOSurface path on physical iOS devices
+
+The Reynard AppleVTDecoder.cpp patch changes the UIKit constructor:
+
+- Simulator: keep mUseSoftwareImages=true.
+- Physical device: set mUseSoftwareImages=false when aKnowsCompositor exists and its WebRender compositor type is not SOFTWARE.
+- Missing compositor or SOFTWARE compositor: retain the copied-image fallback.
+
+The same patch changes the VideoToolbox output compatibility key to kCVPixelBufferOpenGLESCompatibilityKey on UIKit. The upstream alternate output branch already requests IOSurface-backed NV12/P010 buffers, wraps CVPixelBufferGetIOSurface(aImage) in MacIOSurface, and creates MacIOSurfaceImage.
+
+Reynard also patches RenderCompositorNative::CompositorType() so the iOS native WebRender compositor reports CORE_ANIMATION when UseWebRenderCompositor is enabled. That is not SOFTWARE, so the AppleVTDecoder condition permits the IOSurface route for that compositor.
+
+This is an image-transport choice, not proof that VideoToolbox selected a hardware decoder. Hardware acceleration status remains a separate question.
+
+### 24.2 The overlay supplies the previously missing descriptor and receiver cases
+
+The 0.24.3 overlay contains these exact platform changes:
+
+- LayersSurfaces.ipdlh adds IOSurfacePort to SurfaceDescriptorMacIOSurface.
+- IOSurfacePort.h/.cpp patches add retained copy semantics and const-reference IPC serialization.
+- MacIOSurfaceTextureClientOGL.cpp creates IOSurfacePort::FromSurface() when serializing the descriptor, while retaining surfaceId as a fallback.
+- MacIOSurfaceTextureHostOGL.cpp first resolves the surface through surfacePort.GetSurface(), then falls back to numeric IOSurface ID only if the port lookup fails.
+- ImageBridgeParent.cpp broadens the accepted MacIOSurface descriptor case from XP_MACOSX to XP_MACOSX || XP_IOS.
+- TextureHostOGL.cpp includes MacIOSurfaceTextureHostOGL and constructs it for XP_IOS as well as XP_MACOSX.
+
+This means the previous section 22 finding that ImageBridgeParent and TextureHostOGL reject UIKit descriptors is superseded for the Reynard patched tree. The generic upstream Gecko baseline still has those guards, but the overlay changes both.
+
+### 24.3 The overlay implements EAGL IOSurface import; CVOpenGLESTextureCache is not the active design
+
+Reynard's MacIOSurface.cpp patch adds an XP_IOS BindTexImage path. For non-EGL GL contexts it selects the IOSurface pixel format and plane format, then calls a new MacIOSurfaceBindTexImageIOSurface() helper. The added MacIOSurfaceIOS.mm uses GLContextEAGL and calls EAGLContext's texImageIOSurface:target:internalFormat:width:height:format:type:plane: method.
+
+The RenderMacIOSurfaceTextureHost.cpp patch changes the iOS texture target to GL_TEXTURE_2D and checks every CreateTextureForPlane() result. On import failure it deletes the partially created texture handles and returns InvalidToWrExternalImage instead of silently proceeding.
+
+The 0.24.3 gfx/2d/moz.build patch includes MacIOSurfaceIOS.mm for the UIKit target. Therefore, the previously proposed CVOpenGLESTextureCache importer is an alternative research path, not a missing prerequisite for the current Reynard implementation. The current implementation uses the EAGL IOSurface import method.
+
+Apple's EAGLContext documentation lists texImageIOSurface among its instance methods. Apple also marks EAGL/OpenGL ES deprecated, but that alone does not establish that the API is unavailable on iOS 15/16. The exact import formats and behavior still require physical-device validation.
+
+### 24.4 Revised effective data path
+
+For a physical iOS device with a non-SOFTWARE WebRender compositor, the patched source intends this path:
+
+`VideoToolbox CVPixelBuffer`
+→ `CVPixelBufferGetIOSurface()`
+→ `MacIOSurface`
+→ `MacIOSurfaceImage`
+→ `MacIOSurfaceTextureData::Serialize()` + `IOSurfacePort`
+→ `SurfaceDescriptorMacIOSurface`
+→ UIKit `MacIOSurfaceTextureHostOGL`
+→ `RenderMacIOSurfaceTextureHost`
+→ RenderThread GL context
+→ EAGL `texImageIOSurface` for each IOSurface plane
+→ WebRender external texture sampling.
+
+The current software-copy path remains the fallback for simulator, absent compositor, SOFTWARE compositor, and import/configuration cases that do not select the direct route.
+
+### 24.5 Remaining correctness and performance questions in the existing implementation
+
+The overlay provides an end-to-end source route, but the following points still need deeper audit and device validation:
+
+1. **Mach-port failure fallback:** MacIOSurfaceTextureHostOGL falls back to IOSurfaceLookup(surfaceId) if surfacePort.GetSurface() fails. For a new iOS VideoToolbox frame, this can silently fall back to the ID-only sharing mode that Apple warns does not provide the same CVPixelBufferPool cross-process reuse protection. The iOS direct path should fail closed to copied YUV when the port is missing/invalid, rather than silently using the numeric ID.
+2. **Pre-serialization frame lifetime:** AppleVTDecoder's alternate OutputFrame branch wraps CVPixelBufferGetIOSurface(aImage) in an IOSurfaceRef and constructs MacIOSurfaceImage; it does not retain the CVPixelBufferRef itself in that branch. MacIOSurface increments the IOSurface use count, and the port is created later by TextureData::Serialize(). Verify the VideoToolbox pool cannot recycle the frame between callback return and successful port creation/transfer.
+3. **10-bit Y-plane import:** the iOS BindTexImage patch uses GL_LUMINANCE for plane 0 for both 8-bit NV12 and 10-bit P010, while the WebRender resource descriptor for P010 declares R16. The chroma plane uses RG16. Verify the EAGL IOSurface import's actual internal format and shader sampling on device; do not assume this mapping is correct solely because the source compiles.
+4. **Frame-specific GL texture churn:** RenderMacIOSurfaceTextureHost lazily creates one or two GL texture handles per RenderTextureHost and retains them until host destruction or GL-context change. Determine whether the video pipeline reuses TextureHost/RenderTextureHost objects across frames or creates/destroys them per frame; the latter could cause repeated glGenTextures/glDeleteTextures and add compositor overhead.
+5. **GPU completion and port lifetime:** confirm the descriptor's port and the RenderTextureHost's MacIOSurface reference remain alive through the renderer's final use of the frame, including asynchronous GPU work after Unlock().
+6. **Format coverage:** the decoder output configuration requests NV12/P010, but validate actual output OSType, IOSurface plane count, plane dimensions, range, YUV matrix, primaries, transfer function, and HDR attachments on supported devices.
+7. **Hardware decode reporting:** the existing AppleVTDecoder patch still skips VTSessionCopyProperty on iOS versions before 17, leaving mIsHardwareAccelerated at its default false value. That is an unknown/false-negative reporting risk, not proof that the decoder is software.
+8. **Workload applicability:** this route only applies when the page uses Gecko's native Apple VideoToolbox decoder path. A live stream rendered by JavaScript/WASM into WebGL Canvas may bypass AppleVTDecoder entirely; the user's earlier canvas observation is not enough to identify the source decoder.
+
+### 24.6 Corrected evidence status
+
+- Reynard 0.24.3 includes a physical-device UIKit IOSurface output selection: **Patch-audited**
+- UIKit IOSurface Mach-port descriptor transport: **Patch-audited**
+- ImageBridgeParent UIKit descriptor acceptance: **Patch-audited**
+- TextureHostOGL UIKit factory route: **Patch-audited**
+- EAGL IOSurface import via EAGLContext::texImageIOSurface: **Patch-audited**
+- RenderMacIOSurfaceTextureHost iOS Texture2D and import-failure handling: **Patch-audited**
+- Build script applies all overlay patches recursively: **Source-audited**
+- Overlay patch base indices match the pinned Gecko source for the core files inspected: **Verified for the inspected patch set**
+- Patch application in a fresh complete checkout: **Not yet executed in this audit**
+- Successful compile/link: **Not verified**
+- Runtime selection on an actual iPhone: **Not verified**
+- NV12/P010 visual correctness and stability: **Not device-verified**
+- Reduced CPU copies / lower thermal load: **Not measured**
+- User's specific WebGL Canvas live stream uses AppleVTDecoder: **Unknown**
+
+## 25. Revised next audit priority
+
+Do not design a second parallel CVOpenGLESTextureCache importer yet. First audit the implementation already present in the Reynard overlay:
+
+1. Verify the 0.24.3 patch series against the exact Gecko pin and inspect all relevant patch hunks as one combined diff.
+2. Trace VideoData/ImageContainer/TextureClient frame ownership from AppleVTDecoder callback through TextureHost finalization and RenderThread deferred destruction.
+3. Determine whether the IOSurfacePort failure fallback to surfaceId is safe or must fail closed on iOS.
+4. Verify EAGL import format correctness, especially P010 luma plane and OpenGL ES context version.
+5. Determine per-frame TextureHost/GL texture allocation and recycling behavior.
+6. Only after these audits, decide whether small targeted source fixes are justified. Keep direct IOSurface mode opt-in and preserve copied-YUV fallback. No build yet.
