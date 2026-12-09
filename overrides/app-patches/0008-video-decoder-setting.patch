@@ -1,0 +1,100 @@
+diff --git a/browser/Reynard/Client/Preferences/BrowserPreferences.swift b/browser/Reynard/Client/Preferences/BrowserPreferences.swift
+--- a/browser/Reynard/Client/Preferences/BrowserPreferences.swift
++++ b/browser/Reynard/Client/Preferences/BrowserPreferences.swift
+@@ -7,2 +7,3 @@
+ import Foundation
+ import UIKit
++import GeckoView
+@@ -53,5 +54,8 @@
+             // Experimental
+             
++            // Video decoding
++            key("VideoDecoderSettings", "forceHardware"): true,
++
+             // Compatibility
+             key("CompatibilitySettings", "androidUserAgentDomains"): [],
+             key("CompatibilitySettings", "useAndroidUserAgent"): true,
+@@ -1121,1 +1125,16 @@
+-    // MARK: - JIT
++    // MARK: - Video Decoding
++    struct VideoDecoderSettings {
++        static var forceHardware: Bool {
++            get {
++                prefs.bool(forSetting: "VideoDecoderSettings", key: "forceHardware")
++            }
++            set {
++                prefs.set(newValue, forSetting: "VideoDecoderSettings", key: "forceHardware")
++                GeckoRuntime.setDefaultPrefs([
++                    "media.apple.hardware-video-decoding.force": newValue
++                ])
++            }
++        }
++    }
++
++    // MARK: - JIT
+diff --git a/browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift b/browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift
+--- a/browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift
++++ b/browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift
+@@ -25,6 +25,27 @@
+     @objc private func screenAwakeSwitchChanged(_ sender: UISwitch) {
+         Prefs.ScreenAwakeSettings.isEnabled = sender.isOn
+     }
+ }
+ 
++private final class VideoDecoderSettingsCell: UITableViewCell {
++    private let hardwareSwitch = UISwitch()
++
++    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
++        super.init(style: .default, reuseIdentifier: reuseIdentifier)
++        textLabel?.text = NSLocalizedString("Force Hardware Video Decoding", comment: "Requests Apple VideoToolbox hardware decoding.")
++        selectionStyle = .none
++        hardwareSwitch.isOn = Prefs.VideoDecoderSettings.forceHardware
++        hardwareSwitch.addTarget(self, action: #selector(hardwareSwitchChanged(_:)), for: .valueChanged)
++        accessoryView = hardwareSwitch
++    }
++
++    required init?(coder: NSCoder) {
++        fatalError("init(coder:) has not been implemented")
++    }
++
++    @objc private func hardwareSwitchChanged(_ sender: UISwitch) {
++        Prefs.VideoDecoderSettings.forceHardware = sender.isOn
++    }
++}
++
+ struct GeneralSettingsSection {
+@@ -36,4 +57,5 @@
+         case homepage
+         case languages
+         case appearance
+         case screenAwake
++        case videoDecoding
+@@ -64,4 +86,6 @@
+         case .appearance:
+             return SettingsViewUtils.disclosureCell(title: NSLocalizedString("Appearance", comment: ""))
+         case .screenAwake:
+             return ScreenAwakeSettingsCell()
++        case .videoDecoding:
++            return VideoDecoderSettingsCell()
+@@ -90,4 +114,6 @@
+         case .appearance:
+             destination = AppearancePreferencesViewController()
+         case .screenAwake:
+             return
++        case .videoDecoding:
++            return
+diff --git a/browser/Reynard/Client/Preferences/RuntimePreferences.swift b/browser/Reynard/Client/Preferences/RuntimePreferences.swift
+--- a/browser/Reynard/Client/Preferences/RuntimePreferences.swift
++++ b/browser/Reynard/Client/Preferences/RuntimePreferences.swift
+@@ -15,6 +15,11 @@
+         guard !isApplied else {
+             return
+         }
+         isApplied = true
++
++        // Apply the selected VideoToolbox policy before creating browser tabs.
++        GeckoRuntime.setDefaultPrefs([
++            "media.apple.hardware-video-decoding.force": Prefs.VideoDecoderSettings.forceHardware
++        ])
+         
+         // On sites with heavy graphics, the GPU process would crash

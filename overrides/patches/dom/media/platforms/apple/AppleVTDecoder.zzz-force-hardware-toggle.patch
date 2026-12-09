@@ -1,0 +1,95 @@
+diff --git a/dom/media/platforms/apple/AppleVTDecoder.h b/dom/media/platforms/apple/AppleVTDecoder.h
+--- a/dom/media/platforms/apple/AppleVTDecoder.h
++++ b/dom/media/platforms/apple/AppleVTDecoder.h
+@@ -127,4 +127,4 @@
+   MediaResult InitializeSession();
+   nsresult WaitForAsynchronousFrames();
+-  CFDictionaryRef CreateDecoderSpecification();
++  CFDictionaryRef CreateDecoderSpecification(bool aRequireHardware);
+   CFDictionaryRef CreateDecoderExtensions();
+diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/apple/AppleVTDecoder.cpp
+--- a/dom/media/platforms/apple/AppleVTDecoder.cpp
++++ b/dom/media/platforms/apple/AppleVTDecoder.cpp
+@@ -25,3 +25,4 @@
+ #include "mozilla/Logging.h"
++#include "mozilla/Preferences.h"
+ #include "mozilla/TaskQueue.h"
+ #include "mozilla/gfx/gfxVars.h"
+@@ -762,4 +762,7 @@ MediaResult AppleVTDecoder::InitializeSession() {
+   // Contruct video decoder selection spec.
+-  AutoCFTypeRef<CFDictionaryRef> spec(CreateDecoderSpecification());
++  const bool forceHardware = Preferences::GetBool(
++      "media.apple.hardware-video-decoding.force", false);
++  LOG("AppleVTDecoder: force hardware decoding preference {}", forceHardware);
++  AutoCFTypeRef<CFDictionaryRef> spec(CreateDecoderSpecification(forceHardware));
+ 
+   // Contruct output configuration.
+@@ -771,6 +774,20 @@
+       VTDecompressionSessionCreate(kCFAllocatorDefault, mFormat,
+                                    spec,  // Video decoder selection.
+                                    outputConfiguration,  // Output video format.
+                                    &cb, mSession.Receive());
+ 
++  if (rv != noErr && forceHardware) {
++    // A strict hardware request can fail on unsupported codecs or devices.
++    // Retry with Gecko's normal selection policy rather than leaving playback
++    // broken merely because the forced request is unsupported.
++    LOG("AppleVTDecoder: forced hardware decoder creation failed: {}; retrying with Gecko default selection",
++        rv);
++    mSession.Reset();
++    AutoCFTypeRef<CFDictionaryRef> fallbackSpec(CreateDecoderSpecification(false));
++    rv = VTDecompressionSessionCreate(kCFAllocatorDefault, mFormat,
++                                     fallbackSpec,  // Fallback decoder selection.
++                                     outputConfiguration,  // Output video format.
++                                     &cb, mSession.Receive());
++  }
++
+   if (rv != noErr) {
+@@ -843,17 +861,30 @@
+-CFDictionaryRef AppleVTDecoder::CreateDecoderSpecification() {
+-  const void* specKeys[] = {
+-      kVTVideoDecoderSpecification_EnableHardwareAcceleratedVideoDecoder};
+-  const void* specValues[1];
+-  if (gfx::gfxVars::CanUseHardwareVideoDecoding()) {
+-    specValues[0] = kCFBooleanTrue;
+-  } else {
+-    // This GPU is blacklisted for hardware decoding.
+-    specValues[0] = kCFBooleanFalse;
+-  }
+-  static_assert(std::size(specKeys) == std::size(specValues),
+-                "Non matching keys/values array size");
+-
+-  return CFDictionaryCreate(kCFAllocatorDefault, specKeys, specValues,
+-                            std::size(specKeys), &kCFTypeDictionaryKeyCallBacks,
+-                            &kCFTypeDictionaryValueCallBacks);
+-}
++CFDictionaryRef AppleVTDecoder::CreateDecoderSpecification(bool aRequireHardware) {
++  if (aRequireHardware) {
++    const void* specKeys[] = {
++        kVTVideoDecoderSpecification_EnableHardwareAcceleratedVideoDecoder,
++        kVTVideoDecoderSpecification_RequireHardwareAcceleratedVideoDecoder};
++    const void* specValues[] = {kCFBooleanTrue, kCFBooleanTrue};
++    static_assert(std::size(specKeys) == std::size(specValues),
++                  "Non matching keys/values array size");
++    return CFDictionaryCreate(kCFAllocatorDefault, specKeys, specValues,
++                              std::size(specKeys),
++                              &kCFTypeDictionaryKeyCallBacks,
++                              &kCFTypeDictionaryValueCallBacks);
++  }
++
++  const void* specKeys[] = {
++      kVTVideoDecoderSpecification_EnableHardwareAcceleratedVideoDecoder};
++  const void* specValues[1];
++  if (gfx::gfxVars::CanUseHardwareVideoDecoding()) {
++    specValues[0] = kCFBooleanTrue;
++  } else {
++    // This GPU is blacklisted for hardware decoding.
++    specValues[0] = kCFBooleanFalse;
++  }
++  static_assert(std::size(specKeys) == std::size(specValues),
++                "Non matching keys/values array size");
++
++  return CFDictionaryCreate(kCFAllocatorDefault, specKeys, specValues,
++                            std::size(specKeys), &kCFTypeDictionaryKeyCallBacks,
++                            &kCFTypeDictionaryValueCallBacks);
++}
