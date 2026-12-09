@@ -2,42 +2,50 @@
 
 ## Target
 
-Reynard 0.24.3 / Gecko FIREFOX_161_0_1_RELEASE; intended for iPhone 12 mini / iOS 16.2 and the `com.r2` TrollStore build.
+Reynard 0.24.3 / Gecko `FIREFOX_161_0_1_RELEASE`; intended for iPhone 7 / iOS 15 and iPhone 12 mini / iOS 16.2, using the `com.r2` TrollStore build.
 
 ## Switch behavior
 
 - Adds a General Settings switch named **Force Hardware Video Decoding**.
-- Defaults to ON, matching the requested hardware-first test.
-- When ON, Gecko's Apple VideoToolbox decoder requests hardware decoding with Apple's strict hardware-decoder requirement.
-- If strict hardware decoder session creation fails, Gecko retries using its original decoder-selection policy.
-- When OFF, Gecko uses the original `CanUseHardwareVideoDecoding()` policy.
-- Gecko already queries VideoToolbox's actual `UsingHardwareAcceleratedVideoDecoder` property once when each decoder session is initialized and logs whether hardware acceleration is in use. The switch also logs the requested policy once per decoder session.
-
-## Scope limitation
-
-The switch affects Gecko's native Apple VideoToolbox decoder path. It does not force WebCodecs, WASM decoders, or third-party JavaScript FLV decoders to use hardware. The inspected LiveSDK Canvas player may bypass this path if it decodes compressed video inside WASM or another custom decoder.
+- Defaults to ON for the hardware-first experiment.
+- On OS versions where Apple's strict hardware requirement key is available, ON requests hardware decoding.
+- If strict hardware session creation fails, Gecko retries with its normal decoder-selection policy.
+- On iOS 15/16, the strict-require key is unavailable and the implementation returns no strict decoder specification. VideoToolbox therefore retains its default selection policy; this is **not** proof that hardware decoding is disabled or enabled.
+- OFF uses Gecko's normal `CanUseHardwareVideoDecoding()` policy.
 
 A setting change applies to subsequently created decoder sessions. Reload the page or restart playback before comparing ON and OFF.
 
+## Hardware-state reporting: important OS distinction
+
+Gecko's `mIsHardwareAccelerated` field is a Boolean, but the underlying evidence is not always Boolean.
+
+- On OS versions where `VTSessionCopyProperty(...UsingHardwareAcceleratedVideoDecoder...)` is available and the query succeeds, the session can be classified as hardware or software according to the returned property.
+- On iOS 15/16, the availability guard skips that query. The default false field value is **unknown**, not confirmed software decoding.
+- A failed property query is also unknown; it must not be silently converted into software.
+- Codec capability, requested decoder policy, and actual per-session hardware selection are separate facts.
+
+Consequently, any telemetry, performance flags, or capability probe that interprets `mIsHardwareAccelerated == false` as confirmed software is unsafe on iOS 15/16. In particular, HEVC capability probing must not reject hardware support solely because the session property cannot be queried on those OS versions.
+
+The next engine change should introduce an explicit tri-state result (hardware confirmed / software confirmed / unknown), while preserving the iOS availability guard and Gecko's normal VideoToolbox fallback. Do not call an unavailable property, and do not use `VTIsHardwareDecodeSupported()` as proof of the active session's hardware state.
+
+## Scope limitation
+
+The switch affects Gecko's native Apple VideoToolbox decoder path. It does not force WebCodecs, WASM decoders, or third-party JavaScript FLV decoders to use hardware. A Canvas-based live player may bypass this path entirely.
+
+The setting cannot by itself establish that a particular live stream uses VideoToolbox. Identify the page's actual decode path before attributing heat to the native decoder.
+
 ## Diagnostics policy
 
-The previous first-output diagnostic patch was removed. It performed an atomic check inside `OutputFrame()`, which runs for every decoded frame, even though the log itself occurred only once. The baseline Gecko decoder already reports the actual VideoToolbox hardware state once during decoder initialization, so the extra per-frame check was redundant.
-
-No periodic DOM, Canvas, WebGL, or decoder polling is added. Detailed browser-console probes remain manual, temporary troubleshooting commands rather than background plugin tasks.
-
-## Background/UI work retained
-
-- Keep the existing guarded background session-flush coalescing: skip only a duplicate flush after the awaited persistence path has completed successfully; retain fallback flushing if persistence is pending or fails.
-- Keep the existing favicon store I/O reduction: avoid a full expiry sweep on every favicon read and remove the ordinary cache-hit SQLite timestamp write.
-- Do not globally throttle JavaScript, media, audio, networking, frame rendering, or foreground UI. UIKit suspends background apps; Gecko's existing session lifecycle handles inactive tabs. Avoid speculative timers or polling because the source audit found no repeating app-side polling loop in the inspected paths.
+No periodic DOM, Canvas, WebGL, or decoder polling is added. No per-frame logging is added to production playback. Diagnostics should be opt-in, sampled, and performed at decoder/session initialization or through a user-invoked page probe.
 
 ## Validation required
 
-1. Cleanly apply all app and Gecko patches against the pinned 0.24.3 source.
+1. Apply all app and Gecko patches cleanly against the pinned source.
 2. Build the TrollStore TIPA.
 3. Confirm the switch appears and persists after relaunch.
-4. Test ON and OFF with the same H.264 sample, checking the actual VideoToolbox property log.
-5. Repeat on the target LiveSDK Canvas/FLV page and determine whether it reaches Gecko's Apple VideoToolbox decoder.
-6. Compare temperature, frame pacing, and stability on-device.
+4. Test ON and OFF with the same native H.264 and HEVC samples.
+5. On iOS 15/16, verify that unknown is not counted as software and that capability probing does not produce false negatives.
+6. Test the target Canvas/FLV live page separately to establish whether it reaches Gecko's Apple VideoToolbox decoder.
+7. Compare temperature, frame pacing, dropped frames, and stability on-device under matched conditions.
 
-No thermal improvement or successful build is claimed until those tests pass.
+A successful CI build proves compilation only. No thermal improvement or actual hardware selection is claimed until the corresponding device tests pass.
