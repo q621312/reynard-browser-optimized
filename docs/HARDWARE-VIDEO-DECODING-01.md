@@ -26,7 +26,7 @@ Gecko's `mIsHardwareAccelerated` field is a Boolean, but the underlying evidence
 
 Consequently, any telemetry, performance flags, or capability probe that interprets `mIsHardwareAccelerated == false` as confirmed software is unsafe on iOS 15/16. In particular, HEVC capability probing must not reject hardware support solely because the session property cannot be queried on those OS versions.
 
-The next engine change should introduce an explicit tri-state result (hardware confirmed / software confirmed / unknown), while preserving the iOS availability guard and Gecko's normal VideoToolbox fallback. Do not call an unavailable property, and do not use `VTIsHardwareDecodeSupported()` as proof of the active session's hardware state.
+The codec capability probe now has a targeted iOS 15/16 correction: when `VTIsHardwareDecodeSupported()` succeeds and VideoToolbox successfully creates the probe session, the unavailable per-session property is no longer treated as a negative capability result. This does not establish the active session's actual hardware state. A complete tri-state runtime-reporting API would require a separate cross-process interface migration; do not implement a local enum that is silently collapsed by existing Boolean IPC consumers.
 
 ## Scope limitation
 
@@ -37,6 +37,10 @@ The setting cannot by itself establish that a particular live stream uses VideoT
 ## Diagnostics policy
 
 No periodic DOM, Canvas, WebGL, or decoder polling is added. No per-frame logging is added to production playback. Diagnostics should be opt-in, sampled, and performed at decoder/session initialization or through a user-invoked page probe.
+
+## Current code change
+
+The new overlay patch `AppleDecoderModule.zzz-ios15-hardware-capability-unknown.patch` corrects the old-OS capability false-negative. The patch hunk was checked against the exact pinned Gecko source excerpt. Full patch application, CI compilation, and device validation remain pending.
 
 ## Validation required
 
