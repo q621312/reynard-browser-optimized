@@ -1022,3 +1022,35 @@ This correction supersedes any earlier blanket statement that an EAGL consumer i
 - AppleVTDecoder UIKit forces software-image output: **Source-verified**
 - End-to-end iOS AppleVTDecoder IOSurface delivery: **Not established; current producer branch does not select it**
 - No source patch, no build, no device test, no measured thermal improvement.
+
+
+## 12. Final reachability correction: the EAGL wrapper calls an unimplemented iOS BindTexImage
+
+The previous section established that a WebRender wrapper class is compiled for UIKit and has a non-macOS EAGL branch. A final check of the actual callee changes the conclusion again:
+
+- `gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp` calls `MacIOSurface::BindTexImage()` from `CreateTextureForPlane()`.
+- `gfx/2d/MacIOSurface.cpp` implements the body of `MacIOSurface::BindTexImage()` only inside `#ifdef XP_MACOSX`.
+- The non-`XP_MACOSX` branch ends in `MOZ_CRASH("unimplemented")`.
+- Therefore, although the WebRender wrapper includes EAGL types and is compiled for UIKit, its attempt to bind a MacIOSurface plane through this function is not implemented for iOS and would hit the crash path if invoked.
+- Separately, the normal `SurfaceDescriptorMacIOSurface` → `CreateTextureHostOGL()` case is also guarded by `XP_MACOSX`, so the normal UIKit descriptor route is not enabled either.
+
+This is the definitive current source-level conclusion:
+
+1. UIKit build contains a MacIOSurface WebRender wrapper with EAGL-shaped code.
+2. The underlying `MacIOSurface::BindTexImage()` operation is explicitly unimplemented outside `XP_MACOSX`.
+3. The ordinary descriptor factory does not create the MacIOSurface TextureHost on UIKit.
+4. AppleVTDecoder itself forces `mUseSoftwareImages=true` on UIKit and therefore does not select its IOSurface output branch.
+
+So there is **no demonstrated functional end-to-end AppleVTDecoder → MacIOSurfaceImage → EAGL/WebRender IOSurface import path in this pinned iOS build**. The earlier wording that the class provides an available EAGL consumer was too strong; it is a compiled wrapper/scaffold whose critical bind operation is unimplemented on iOS.
+
+A real iOS implementation would need, at minimum, a UIKit implementation of IOSurface-to-EAGL texture binding (or a different supported import mechanism), a reachable TextureHost factory/descriptor path, and validation of synchronization, plane formats, color/HDR metadata, and lifetime. Do not simply remove `mUseSoftwareImages(true)`.
+
+### Final evidence status
+
+- WebRender wrapper class compiled for UIKit: **Source-verified**
+- Wrapper contains EAGL branch: **Source-verified**
+- `MacIOSurface::BindTexImage()` iOS branch: **Explicitly unimplemented / MOZ_CRASH**
+- Standard MacIOSurface TextureHost factory on UIKit: **Not compiled**
+- AppleVTDecoder UIKit producer selects IOSurface output: **No; software-image branch forced**
+- End-to-end iOS IOSurface decode import: **Unavailable in the pinned source path**
+- Source patch/build/device test/thermal A-B: **Not performed**
