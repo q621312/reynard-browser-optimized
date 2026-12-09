@@ -1,7 +1,7 @@
 diff --git a/dom/media/platforms/apple/AppleDecoderModule.cpp b/dom/media/platforms/apple/AppleDecoderModule.cpp
 --- a/dom/media/platforms/apple/AppleDecoderModule.cpp
 +++ b/dom/media/platforms/apple/AppleDecoderModule.cpp
-@@ -275,6 +275,19 @@ bool AppleDecoderModule::CanCreateHWDecoder(const MediaCodec& aCodec) {
+@@ -273,9 +273,26 @@ bool AppleDecoderModule::CanCreateHWDecoder(const MediaCodec& aCodec) {
    }
    nsAutoCString failureReason;
    bool hwSupport = decoder->IsHardwareAccelerated(failureReason);
