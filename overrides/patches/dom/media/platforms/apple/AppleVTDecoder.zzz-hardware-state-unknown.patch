@@ -9,7 +9,7 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.h b/dom/media/platforms/ap
      return mIsHardwareAccelerated ? "apple hardware VT decoder"_ns
                                    : "apple software VT decoder"_ns;
    }
-@@ -155,4 +158,9 @@
+@@ -155,4 +158,8 @@
    AutoCFTypeRef<VTDecompressionSessionRef> mSession;
    Atomic<bool> mIsHardwareAccelerated;
 +  // iOS 15/16 do not expose the per-session VideoToolbox property used to
