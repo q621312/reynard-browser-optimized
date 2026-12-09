@@ -121,3 +121,63 @@ Do not change `mUseSoftwareImages`, force IOSurface image output, alter pixel fo
 - `gfx/layers/opengl/TextureHostOGL.cpp`
 - `overrides/patches/dom/media/platforms/apple/AppleVTDecoder.zzz-force-hardware-toggle.patch`
 - `overrides/app-patches/0008-video-decoder-setting.patch`
+
+
+## 6. Where the copied YUV planes go on the UIKit path
+
+A follow-up trace of `VideoData::CreateAndCopyData()`, `ImageContainer`, `SharedPlanarYCbCrImage`, and WebRender's buffer texture host clarifies that the CPU copy is not necessarily followed by a CPU RGB conversion.
+
+### Image allocation choice
+
+In `dom/media/MediaData.cpp`, the special `MacIOSurfaceImage::SetData()` path inside `VideoData::CreateAndCopyData()` is guarded by `#if XP_MACOSX`, not `MOZ_WIDGET_UIKIT`. It is therefore not selected for the iOS/UIKit target.
+
+UIKit falls through to `ImageContainer::CreatePlanarYCbCrImage()`. That factory:
+
+- creates `SharedPlanarYCbCrImage` when an `ImageClientSingle` is available;
+- also creates `SharedPlanarYCbCrImage` when a recycle allocator is available;
+- otherwise creates a `RecyclingPlanarYCbCrImage` backed by the image factory and `BufferRecycleBin`.
+
+The exact choice depends on the runtime ImageContainer configuration. Do not assume every iOS playback session uses the same branch without runtime confirmation.
+
+### SharedPlanarYCbCrImage branch
+
+When the shared-image branch is used:
+
+1. `VideoData::CreateAndCopyData()` calls `PlanarYCbCrImage::CopyData()`.
+2. `SharedPlanarYCbCrImage::CopyData()` creates/reuses a YCbCr TextureClient buffer.
+3. `UpdateYCbCrTextureClient()` copies the decoded Y, Cb, and Cr plane data into that texture buffer.
+4. The image retains the TextureClient and its mapped plane pointers; it does not first create a separate full-size RGB surface.
+
+This is still a real CPU-side copy from the VideoToolbox pixel-buffer planes into Gecko's TextureClient storage. It is not zero-copy, but it can avoid a second full RGB materialization.
+
+### WebRender consumption
+
+For a YCbCr BufferDescriptor:
+
+- `BufferTextureHost::NumSubTextures()` returns 3.
+- `BufferTextureHost::PushResourceUpdates()` registers separate Y, Cb, and Cr image descriptors/keys.
+- `RenderBufferTextureHost` wraps the underlying Y/Cb/Cr planes as data surfaces and exposes them as three planes.
+- WebRender can consume the planes as external image data and perform color conversion during GPU composition, rather than requiring an intermediate CPU RGBA conversion in this path.
+
+The RenderBufferTextureHost wrapping/mapping operations do not themselves prove an extra pixel copy; they can expose views over the existing backing buffer. GPU upload/composition still consumes memory bandwidth and synchronization.
+
+### Alternative RecyclingPlanarYCbCrImage branch
+
+If the ImageContainer does not use the shared/recycle-allocator TextureClient path, `RecyclingPlanarYCbCrImage::CopyData()` allocates/reuses a CPU buffer and copies the Y, Cb, and Cr planes into it. A later compositor handoff may then need its own TextureClient/shmem upload. Whether this branch is reached in the user's iOS runtime must be measured or traced from the actual ImageContainer configuration.
+
+### Updated interpretation
+
+For the native UIKit AppleVTDecoder path, the proven cost is at least one CPU-visible copy of decoded YUV planes into Gecko-owned storage. The downstream shared YCbCr path can preserve planar YUV and avoid CPU RGB conversion, but the precise backing allocation path is runtime-dependent.
+
+Do not describe the entire pipeline as "two CPU copies" or "YUV-to-RGB on CPU" without evidence that the fallback RecyclingPlanarYCbCrImage or `GetAsSourceSurface()` conversion path is actually used. The WebGL VideoFrame upload route can independently call `PlanarYCbCrImage::GetAsSourceSurface()`, which performs YCbCr→RGB conversion into a new DataSourceSurface; that is a separate consumer path and should not be conflated with ordinary video composition.
+
+## 7. Updated implementation priority
+
+The first practical investigation is no longer "turn off software images." It is:
+
+1. Identify whether the user's live playback is native HTMLMediaElement or WebCodecs.
+2. For native HTMLMediaElement, confirm the ImageContainer branch (SharedPlanarYCbCrImage vs RecyclingPlanarYCbCrImage) and WebRender compositor backend.
+3. Check whether the live page also reads the decoded frames through WebGL/VideoFrame APIs, which may trigger a separate YUV→RGB surface conversion.
+4. If SharedPlanarYCbCrImage is used, investigate whether the VideoToolbox-to-TextureClient copy is the only CPU copy and whether a safe UIKit-compatible IOSurface/RemoteDecoder texture import can be implemented without changing color, frame cadence, or resource lifetime.
+5. Keep any IOSurface zero-copy proposal as a separate architecture project, not a quick toggle.
+
