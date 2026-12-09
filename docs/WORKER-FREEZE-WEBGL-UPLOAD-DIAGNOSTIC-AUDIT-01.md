@@ -123,3 +123,44 @@ Do not globally disable GPU blits, force CPU upload, alter pixel formats, or mod
 - `dom/canvas/WebGLContext.cpp`
 - `dom/canvas/WebGLContext.h`
 - `modules/libpref/init/StaticPrefList.yaml`
+
+
+## 4. Exact GPU-copy fast-path rejection conditions
+
+A follow-up read of pinned `dom/canvas/TexUnpackBlob.cpp` and the full `ClientWebGLContext::TexImage()` fallback block narrows the interpretation of the diagnostic.
+
+### Eligibility constraints in `BlitPreventReason()`
+
+The function can reject the GPU blit path for these concrete reasons:
+
+- source depth is not 1, or destination `zOffset` is not 0;
+- non-zero `UNPACK_SKIP_PIXELS`, `UNPACK_SKIP_ROWS`, or `UNPACK_SKIP_IMAGES`;
+- source alpha type and `UNPACK_PREMULTIPLY_ALPHA_WEBGL` disagree when conversion is not allowed;
+- source and destination color spaces differ;
+- unpack type is not `UNSIGNED_BYTE`;
+- unpack format is neither `RGBA` nor an eligible `RGB` case;
+- RGB/RGB8 or sRGB/SRGB8 destination renderability capability is unavailable for the required blit;
+- sRGB internal formats are disallowed for the current call;
+- the texture target is not 2D when the caller does not permit 3D targets.
+
+The higher-level ClientWebGLContext path can also reject a descriptor before blitting when its descriptor type is not marked uploadable, a SurfaceDescriptorBuffer is not backed by Shmem, a GPUVideo descriptor is not a RemoteDecoder descriptor, a remote decoder video type is `TypeNone`, or `webgl.disable-DOM-blit-uploads` is enabled.
+
+### Critical diagnostic scope limitation
+
+The `Missed GPU-copy fast-path: ...` warning in `ClientWebGLContext::TexImage()` is inside the `if (desc->sd)` branch. It therefore diagnoses descriptor-backed upload attempts that reach this branch. It does **not** cover every possible CPU upload:
+
+- an upload arriving without a `SurfaceDescriptor` may already be on the source-surface / inline-upload path;
+- a WebGL upload path may use other conversion or copy paths without producing this particular warning;
+- no warning does not establish that the user's stream avoids CPU copies.
+
+When a fallback warning is observed, its reason should be interpreted as an eligibility failure for this specific GPU descriptor blit route, not as proof that the whole video decode/render pipeline is software-based.
+
+### Recommended test interpretation
+
+For a controlled run, record:
+1. whether the warning appears at all;
+2. the exact reason string(s);
+3. whether the reason repeats during the same stream;
+4. whether the page is uploading `VideoFrame`, `HTMLVideoElement`, `ImageBitmap`, or another source, if the page can be identified without modifying it.
+
+Do not change source alpha behavior, color space, unpack parameters, texture format, or target merely to make the warning disappear. Such changes can alter page-visible color correctness or WebGL semantics. First establish the exact producer type and page-side upload parameters.
