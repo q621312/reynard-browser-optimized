@@ -6,7 +6,7 @@ diff --git a/media/libcubeb/src/cubeb_audiounit_ios.mm b/media/libcubeb/src/cube
      NSString* category = AVAudioSessionCategoryPlayback;
      NSString* mode = AVAudioSessionModeMoviePlayback;
 -    AVAudioSessionCategoryOptions options = 0;
-+    // Keep audio from other apps playing while Gecko plays web media.
++    // Allow Gecko web playback to mix with audio already playing in other apps.
 +    AVAudioSessionCategoryOptions options =
 +        AVAudioSessionCategoryOptionMixWithOthers;
  
