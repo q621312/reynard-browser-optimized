@@ -62,6 +62,9 @@ jobs:
         working-directory: upstream
         run: ./tools/development/apply-patches.sh
 
+      - name: Validate all optimized source overrides
+        run: bash tools/validate-overrides.sh "$GITHUB_WORKSPACE/upstream"
+
       - name: Verify source patch cleanliness
         working-directory: upstream
         run: |
