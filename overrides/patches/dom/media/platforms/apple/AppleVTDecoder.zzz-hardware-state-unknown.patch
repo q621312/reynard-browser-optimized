@@ -1,0 +1,42 @@
+diff --git a/dom/media/platforms/apple/AppleVTDecoder.h b/dom/media/platforms/apple/AppleVTDecoder.h
+--- a/dom/media/platforms/apple/AppleVTDecoder.h
++++ b/dom/media/platforms/apple/AppleVTDecoder.h
+@@ -49,8 +49,11 @@
+   nsCString GetDescriptionName() const override {
++    if (!mHardwareAccelerationStateKnown) {
++      return "apple VT decoder (hardware state unknown)"_ns;
++    }
+     return mIsHardwareAccelerated ? "apple hardware VT decoder"_ns
+                                   : "apple software VT decoder"_ns;
+   }
+@@ -155,6 +158,11 @@
+   AutoCFTypeRef<VTDecompressionSessionRef> mSession;
+   Atomic<bool> mIsHardwareAccelerated;
++  // iOS 15/16 do not expose the per-session VideoToolbox property used to
++  // confirm hardware selection. Keep that state distinct from confirmed
++  // software decoding so diagnostics never misclassify an unknown session.
++  Atomic<bool> mHardwareAccelerationStateKnown;
+   PerformanceRecorderMulti<DecodeStage> mPerformanceRecorder;
+ };
+diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/apple/AppleVTDecoder.cpp
+--- a/dom/media/platforms/apple/AppleVTDecoder.cpp
++++ b/dom/media/platforms/apple/AppleVTDecoder.cpp
+@@ -116,7 +116,8 @@
+       mFormat(nullptr),
+       mSession(nullptr),
+-      mIsHardwareAccelerated(false) {
++      mIsHardwareAccelerated(false),
++      mHardwareAccelerationStateKnown(false) {
+@@ -190,8 +191,10 @@
+-    flag |= (mIsHardwareAccelerated ? MediaInfoFlag::HardwareDecoding
+-                                    : MediaInfoFlag::SoftwareDecoding);
++    if (mHardwareAccelerationStateKnown) {
++      flag |= (mIsHardwareAccelerated ? MediaInfoFlag::HardwareDecoding
++                                      : MediaInfoFlag::SoftwareDecoding);
++    }
+@@ -787,6 +790,7 @@
+     if (rv == noErr) {
+       mIsHardwareAccelerated = isUsingHW == kCFBooleanTrue;
++      mHardwareAccelerationStateKnown = true;
+       LOG("AppleVTDecoder: {} hardware accelerated decoding",
+           mIsHardwareAccelerated ? "using" : "not using");
