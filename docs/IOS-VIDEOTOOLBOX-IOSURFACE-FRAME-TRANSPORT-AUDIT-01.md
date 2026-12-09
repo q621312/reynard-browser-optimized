@@ -1936,3 +1936,76 @@ This confirms that the frame-preserving fallback must be decided before ImageCli
 - Serializer failure triggers CPU-copy decoder fallback: **Not present**
 - Serializer failure is guaranteed to reject the media frame visibly: **Not established; the update result is not propagated here**
 - Correct fix needs early port validation/ownership transfer or explicit image replacement: **Confirmed design requirement**
+
+
+## 32. Early Mach-port ownership handoff and the hidden format constraint on per-frame fallback
+
+### 32.1 The current port is created too late and too often at the wrong layer
+
+The Reynard overlay currently calls `IOSurfacePort::FromSurface(mSurface->GetIOSurfaceRef())` inside `MacIOSurfaceTextureData::Serialize()`. This means:
+- The VideoData and MacIOSurfaceImage have already been committed to the IOSurface path before port creation is attempted.
+- Port creation is deferred until ImageClient asks the image for its TextureClient and TextureClient serializes its TextureData.
+- The TextureData currently stores only `RefPtr<MacIOSurface> mSurface`; it has no retained port member.
+- Every serialization call creates a new send right. The common first-serialization path is likely once per image, but actor recreation/re-serialization may create another one; this is not yet runtime-counted.
+
+The clean ownership chain to investigate is:
+`AppleVTDecoder::OutputFrame()` creates one IOSurfacePort → `MacIOSurfaceImage` retains it → `MacIOSurfaceTextureData` receives/retains it → descriptor serialization retains/transfers that same capability. This avoids creating a throwaway probe port and a second port in Serialize(). It also makes the early failure decision possible.
+
+### 32.2 The pinned UniqueMachSendRight supports an explicit validity check
+
+Pinned `mfbt/UniquePtrExtensions.h` defines `UniqueMachSendRight` as a `UniquePtr<mach_port_t, MachSendRightDeleter>`. Its `MachPortHelper` treats `MACH_PORT_NULL` as the null value; `UniquePtr` therefore supports checking the wrapped send right against null. `IOSurfacePort` currently exposes no `IsValid()` helper, but a narrow helper can be added without changing ownership semantics.
+
+`IOSurfacePort::FromSurface()` currently wraps `IOSurfaceCreateMachPort()` directly and does not check for `MACH_PORT_NULL`. `GetSurface()` then calls `IOSurfaceLookupFromMachPort(mPort.get())`; it returns an empty CFTypeRefPtr if lookup fails. A null/invalid send right therefore has a detectable state; the current overlay simply does not expose or act on it.
+
+### 32.3 MacIOSurfaceImage is the natural capability handoff point
+
+Pinned `MacIOSurfaceImage` already owns both:
+- `RefPtr<MacIOSurface> mSurface`
+- lazily-created `RefPtr<TextureClient> mTextureClient`
+
+Its `GetTextureClient()` creates `MacIOSurfaceTextureData` from the surface. The overlay can be extended so the image also retains the already-created IOSurfacePort and passes it to TextureData. The existing TextureData is a good place to retain the same port through descriptor serialization. Other MacIOSurfaceImage producers (for example MediaData's image creation and tests) must be handled explicitly; they cannot be silently left with an invalid default port.
+
+For the AppleVTDecoder direct-output route, the port must be created before `VideoData::CreateFromImage()` commits the frame to ImageContainer. If the port is invalid, the decoder can choose a safe copy representation for that output frame. The decoder is the narrowest layer that can make that decision while the original CVPixelBuffer is still available.
+
+### 32.4 Critical discovery: current CPU-copy branch is not a drop-in fallback for the zero-copy session
+
+The existing `AppleVTDecoder::CreateOutputConfiguration()` selects different VideoToolbox output formats depending on the decoder's immutable `mUseSoftwareImages` setting:
+- Software-image mode requests `kCVPixelFormatType_420YpCbCr8Planar` (three separate Y, Cb, Cr planes) and does not request the IOSurface/OpenGL output attributes.
+- Direct IOSurface mode requests bi-planar NV12 for 8-bit or bi-planar P010 for 10-bit, plus IOSurface properties and GL compatibility.
+
+The existing `OutputFrame()` software-copy branch assumes exactly three planes (`MOZ_ASSERT(planes == 3)`) and copies Y, Cb, and Cr separately into `VideoData::YCbCrBuffer`. It cannot simply be entered when a Mach-port creation failure occurs in a session configured for NV12/P010: that session returns two planes, with interleaved CbCr. The current fallback would read the wrong plane layout and may assert or produce invalid data.
+
+Therefore a real per-frame fallback requires a deliberate bi-planar copy/conversion path:
+- NV12: copy the Y plane and de-interleave interleaved CbCr into the planar Cb/Cr representation expected by `VideoData::CreateAndCopyData()`.
+- P010: preserve 10-bit sample alignment, byte stride, chroma order, range and bit depth while de-interleaving the interleaved 16-bit CbCr plane. Do not down-convert to 8-bit.
+- Validate odd dimensions, per-plane width/height/stride, full vs limited range, BT.601/709/2020 matrix, transfer function, primaries and HDR metadata.
+- Run the conversion only on the exceptional port-failure path; it is a correctness fallback, not the normal performance path.
+
+An alternative is to create a second software decoder session, but that would add substantial session and synchronization complexity and is not justified without evidence that port creation failures occur in practice.
+
+### 32.5 Recommended minimal design (not implemented)
+
+1. Add an explicit `IOSurfacePort::IsValid()` (or equivalent) check based on the owned send right not being `MACH_PORT_NULL`.
+2. Create the port exactly once in the AppleVTDecoder IOSurface output branch, while the original CVPixelBuffer and IOSurface are available.
+3. Carry that port through MacIOSurfaceImage into MacIOSurfaceTextureData; Serialize must serialize the retained port and must not create a new one.
+4. If port creation fails, route that frame through a new NV12/P010-to-planar copy helper. Keep the normal zero-copy path unchanged.
+5. If a valid port is created but the receiver cannot resolve it, record a controlled transport failure. Do not silently use numeric ID for a cross-process route. A late receiver failure still needs a separately designed recovery path; early sender validation cannot guarantee receiver lookup success.
+6. Retain numeric ID lookup only if runtime topology proves the relevant route is same-process and the policy explicitly allows it.
+
+### 32.6 Status
+
+- `UniqueMachSendRight` null validity representation: **Pinned-source audited**
+- Port creation currently occurs in `MacIOSurfaceTextureData::Serialize()`: **Overlay-patch audited**
+- MacIOSurfaceImage is the natural handoff object: **Pinned-source audited**
+- Current software branch expects three-plane planar 4:2:0: **Pinned-source audited**
+- Direct branch requests NV12/P010 bi-planar output: **Pinned-source audited**
+- Existing CPU-copy branch can safely consume the direct session's NV12/P010 buffers unchanged: **False**
+- Proposed NV12/P010 copy fallback: **Design only; not implemented or validated**
+- Any compile/device/performance/thermal verification: **None**
+
+### 32.7 Next audit
+
+1. Trace ImageBridge and compositor process selection on the actual iOS runtime path, including same-process vs GPU/content process routes and GPU process restart behavior.
+2. Inspect `VideoData::CreateAndCopyData()` and its planar image copy path for 10-bit P010 support, stride/alignment requirements, and metadata propagation; design the exceptional bi-planar conversion accordingly.
+3. Verify how IOSurfacePort is copied into the IPDL message and released on both successful send and send failure; confirm that a retained port remains alive for the full IPC transit and GPU-use lifetime.
+4. Only after these checks, decide whether to implement the narrow early-port handoff plus bi-planar fallback.
