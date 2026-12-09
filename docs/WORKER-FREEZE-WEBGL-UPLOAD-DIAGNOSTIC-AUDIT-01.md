@@ -164,3 +164,31 @@ For a controlled run, record:
 4. whether the page is uploading `VideoFrame`, `HTMLVideoElement`, `ImageBitmap`, or another source, if the page can be identified without modifying it.
 
 Do not change source alpha behavior, color space, unpack parameters, texture format, or target merely to make the warning disappear. Such changes can alter page-visible color correctness or WebGL semantics. First establish the exact producer type and page-side upload parameters.
+
+
+## 5. Worker background throttling is a third, separate state
+
+A further call-site trace found `nsGlobalWindowInner::UpdateBackgroundState()` invokes `UpdateWorkersBackgroundState(*this, IsBackgroundInternal())`. This is separate from `Freeze()` / `Thaw()` and from `SuspendWorkersForWindow()` / `ResumeWorkersForWindow()`.
+
+The worker path is:
+
+`nsGlobalWindowInner::UpdateBackgroundState()`
+→ `RuntimeService::UpdateWorkersBackgroundState()`
+→ `WorkerPrivate::SetIsRunningInBackground()`
+→ `ChangeBackgroundStateRunnable`
+→ `WorkerPrivate::ChangeBackgroundStateInternal(true)`.
+
+The worker-side implementation sets `mIsInBackground`. If `dom.workers.throttling.enabled` is enabled, it updates that worker's TimeoutManager background state. It also propagates the background flag to child workers. This does **not** call `FreezeInternal()`, does not set `mFrozen`, and does not itself terminate the worker event loop.
+
+The pinned `StaticPrefList.yaml` defines `dom.workers.throttling.enabled` as `@IS_NIGHTLY_BUILD@`, meaning the compiled default is build-channel dependent (enabled for Nightly, not a universal release default). Therefore the exact Gecko build's effective pref must be checked before attributing any timer throttling to this mechanism.
+
+### Revised worker state model
+
+| Mechanism | What it does | Is it a blanket worker freeze? |
+|---|---|---|
+| Window `Freeze()/Thaw()` | Freezes/thaws worker ClientSource, child workers, and worker TimeoutManager | Yes, for the window's dedicated workers |
+| Window `Suspend()/Resume()` | Parent-window pause/suspend propagation | No; separate pause state |
+| `UpdateBackgroundState()` | Marks worker background; optionally updates worker TimeoutManager throttling | No |
+| GeckoView `docShellIsActive=false` | Updates docshell/document activity and associated refresh/media/canvas policies | No direct Worker Freeze call found in the audited bridge |
+
+This confirms that the browser may have a background-worker throttling mechanism without having fully frozen the worker. It still does not prove that GeckoView's activity transition reaches `UpdateBackgroundState()` in Reynard's particular embedding lifecycle; that needs a direct embedder-to-window background-state trace or runtime observation.
