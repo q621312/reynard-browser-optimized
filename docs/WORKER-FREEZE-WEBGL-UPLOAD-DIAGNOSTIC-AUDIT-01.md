@@ -1,0 +1,125 @@
+# Worker Freeze Call-Path and WebGL Upload Diagnostic Audit 01
+
+Date: 2026-12-09  
+Repository under development: `q621312/reynard-browser-optimized`  
+Target Gecko source: `mozilla-firefox/firefox`  
+Pinned Gecko ref: `33d569888c777e03a147c8318550602589eca55d` (`FIREFOX_161_0_1_RELEASE`)
+
+## Scope
+
+Continue the live-video workload investigation by answering two questions:
+
+1. Does GeckoView's ordinary docshell activity transition freeze dedicated workers?
+2. Can the existing WebGL GPU-copy fallback warning be used as a bounded diagnostic, without introducing per-frame logging or a new hot-path counter?
+
+This is source audit only. No Gecko or Reynard source patch is proposed or applied. No build or device test was run.
+
+## 1. Worker freeze is not equivalent to docshell inactivity
+
+### Actual freeze/thaw path
+
+In `dom/base/nsGlobalWindowInner.cpp`:
+
+- `nsGlobalWindowInner::Freeze()` first calls `Suspend()`, then `FreezeInternal()`.
+- On the first effective freeze depth, `FreezeInternal()` calls `FreezeWorkersForWindow(*this)`.
+- It also freezes pinned SharedWorkers, the window TimeoutManager, and its ClientSource, then notifies global freeze observers.
+- `ThawInternal()` reverses the sequence and calls `ThawWorkersForWindow(*this)`.
+
+In `dom/workers/RuntimeService.cpp`:
+
+- `RuntimeService::FreezeWorkersForWindow()` iterates `GetWorkersForWindow(aWindow)` and calls `worker->Freeze(&aWindow)`.
+- `ThawWorkersForWindow()` calls `worker->Thaw(&aWindow)`.
+- Separate APIs exist for `UpdateWorkersBackgroundState()`, `SuspendWorkersForWindow()`, and `ResumeWorkersForWindow()`. These are not aliases for Freeze/Thaw.
+
+In `dom/workers/WorkerPrivate.cpp`:
+
+- `Freeze()` sets `mParentFrozen`, pauses the top-level worker debuggee event queue where applicable, disables debugger paths, and dispatches `FreezeRunnable`.
+- `FreezeInternal()` marks the worker frozen, freezes its ClientSource, recursively freezes child workers, and calls the worker TimeoutManager's `Suspend()` and `Freeze()`.
+- `ThawInternal()` reverses those operations: thaws TimeoutManager, resumes it, thaws children, and thaws ClientSource.
+- Child workers inherit a frozen parent state during construction; a newly created dedicated worker also checks whether its owning inner window is already frozen.
+
+### What this does not prove
+
+Reynard's previously audited bridge:
+
+`GeckoView:SetActive(false)` → `browser.docShellIsActive = false`
+
+updates document / PresShell activity. The audited path does not call `nsGlobalWindowInner::Freeze()`, `FreezeWorkersForWindow()`, or `WorkerPrivate::Freeze()`.
+
+Therefore:
+
+- A GeckoView inactive transition is not evidence that dedicated Workers have been frozen.
+- Inactive document / PresShell refresh throttling and Worker TimeoutManager background throttling are distinct from full Worker Freeze.
+- The existence of Freeze/Thaw does not justify calling it whenever Reynard backgrounds a tab.
+- BFCache/page lifecycle freezing may invoke the separate window Freeze path; it must not be generalized to every hidden tab or background app transition.
+
+### Engineering decision
+
+Do not add a host-level blanket Worker Freeze patch. It could halt a WebCodecs decode worker, a custom JS/WASM decode loop, audio processing, or a worker needed for playback continuity. Before considering selective pause policy, the actual page workload must identify worker roles and prove that a worker is visual-only and safely resumable. Preserve audio, WebRTC, MSE, WebCodecs, PiP, and foreground restoration semantics.
+
+## 2. Existing WebGL GPU-copy fallback warning is a bounded diagnostic
+
+### Source path
+
+In `dom/canvas/ClientWebGLContext.cpp`, the GPU-copy upload path computes a `fallbackReason`. When present, it calls:
+
+`EnqueuePerfWarning("Missed GPU-copy fast-path: %s", fallbackReason->c_str())`
+
+and then falls back to obtaining a data surface / CPU upload where possible.
+
+In `ClientWebGLContext.h`, `EnqueuePerfWarning()` routes the message through `EnqueueError(webgl::kErrorPerfWarning, ...)`, then `EnqueueErrorImpl()` dispatches `GenerateError` to the WebGL host.
+
+In `dom/canvas/WebGLContext.cpp`, `GenerateErrorImpl()` recognizes `kErrorPerfWarning`, checks `ShouldGeneratePerfWarnings()`, forwards a warning through `JsWarning()`, increments `mNumPerfWarnings`, and stops after the configured maximum.
+
+In `dom/canvas/WebGLContext.h`, the cap is `StaticPrefs::webgl_perf_max_warnings()`.
+
+Pinned `modules/libpref/init/StaticPrefList.yaml` defines:
+
+- `webgl.perf.max-warnings`: default **0**.
+- `webgl.perf.max-acceptable-fb-status-invals`: default **0**.
+- `webgl.perf.spew-frame-allocs`: default **true**.
+
+The first pref is the relevant cap for the GPU-copy fallback warning. With its default value of zero, performance warnings are suppressed. A controlled diagnostic run can temporarily set a small positive cap for the test profile, then inspect the Web Console output. This is bounded per WebGL context and uses an existing warning path; it does not require a new per-frame logger or an extra counter in the upload hot path.
+
+### Limitations
+
+- The warning is emitted per qualifying fallback until the per-context cap is reached; it is not an aggregate count or histogram.
+- It identifies a missed fast path and reason string, but does not measure the time spent in CPU conversion, shmem copy, or GPU upload.
+- The warning count is per WebGL context, not per stream or per page.
+- No warning does not prove the fast path was always used: the pref may be zero, the relevant code path may not have run, or another upload path may be in use.
+- Enabling warnings has a diagnostic cost. Keep the cap low and use a short, reproducible capture; do not enable verbose frame-allocation spew as a substitute for targeted measurement.
+
+### Engineering decision
+
+Prefer a temporary, low-cap WebGL performance-warning experiment over adding new instrumentation immediately. Capture the exact fallback reason strings during a short live-stream session, with the page and stream configuration held constant. If the same fallback reason repeats, inspect the exact descriptor type / format / state eligibility that produced it before proposing an optimization.
+
+Do not globally disable GPU blits, force CPU upload, alter pixel formats, or modify upload selection based on a warning alone.
+
+## 3. Next audit and validation steps
+
+1. Trace the full producer-to-consumer path for the user's live page and establish whether it uses HTMLMediaElement/MSE, WebCodecs, JS/WASM decode, Worker, ordinary WebGL canvas, or OffscreenCanvas.
+2. For WebGL fallback diagnostics, test a low positive `webgl.perf.max-warnings` cap in a controlled profile and collect only the first few reason strings per context.
+3. Correlate those reasons with frame rate, dropped frames, CPU load, and thermal behavior. A warning count alone is not a performance measurement.
+4. Continue network/socket wakeup audit separately; do not infer that Worker freezing or WebGL fallback is the dominant heat source.
+5. Keep all source changes deferred until the audit yields a narrow, testable patch with a rollback plan.
+
+## Status
+
+- Worker Freeze/Thaw call path: **Audited**
+- GeckoView docshell-inactive → Worker Freeze equivalence: **Not established; source paths are distinct**
+- Existing WebGL GPU-copy fallback warning path: **Audited**
+- Bounded diagnostic route: **Proposed; not runtime-tested**
+- Source patches: **None in this audit**
+- Full build: **Not started**
+- Device A/B and measured thermal improvement: **Not performed**
+
+## Pinned source files
+
+- `dom/base/nsGlobalWindowInner.cpp`
+- `dom/workers/RuntimeService.cpp`
+- `dom/workers/WorkerPrivate.cpp`
+- `dom/canvas/ClientWebGLContext.cpp`
+- `dom/canvas/ClientWebGLContext.h`
+- `dom/canvas/WebGLContext.cpp`
+- `dom/canvas/WebGLContext.h`
+- `modules/libpref/init/StaticPrefList.yaml`
