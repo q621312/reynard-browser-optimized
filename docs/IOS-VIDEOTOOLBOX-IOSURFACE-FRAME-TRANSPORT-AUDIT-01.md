@@ -1656,7 +1656,7 @@ This section traces the pinned Gecko source at `33d569888c777e03a147c83185506025
 
 The pinned `ImageContainer` constructor sets `mIsAsync` from `Mode::ASYNCHRONOUS` and immediately calls `EnsureImageClient()`. `EnsureImageClient()` creates an ImageClient through ImageBridge. `SetCurrentImages()` calls `ImageBridgeChild::UpdateImageClient()` only when `mIsAsync` is true. The IMAGE compositable factory creates `ImageClientSingle`, whose `UpdateImage()` forwards the current image TextureClient and removes textures belonging to images no longer in the current set.
 
-The AppleVTDecoder receives an ImageContainer from its caller; it does not itself choose the ImageContainer mode. VideoFrameContainer also receives an already-created ImageContainer. The source trace therefore proves the asynchronous behavior and its ImageClientSingle implementation, but does not yet prove that every Reynard iOS HTML video playback constructs that container as ASYNCHRONOUS. That remaining embedder construction callsite must be traced before describing this as unconditional production behavior.
+The AppleVTDecoder receives an ImageContainer from its caller; it does not itself choose the ImageContainer mode. The pinned `dom/media/mediaelement/HTMLMediaElement.cpp` callsite `HTMLMediaElement::GetVideoFrameContainer()` explicitly constructs the VideoFrameContainer with `ImageUsageType::VideoFrameContainer` and `ImageContainer::ASYNCHRONOUS`. Thus ordinary Gecko HTMLMediaElement video playback is source-confirmed to select the asynchronous ImageBridge/ImageClientSingle route on this pinned source. This conclusion does not automatically apply to the user's earlier WebGL Canvas live player, WebCodecs, JS/WASM decode, or custom app-specific rendering paths.
 
 ### 28.2 Removing a texture from ImageClient does not directly destroy the WebRender frame
 
@@ -1719,3 +1719,8 @@ The actual process topology for the user's iOS playback path is not yet establis
 3. Verify the VideoToolbox callback contract for completed output buffers and the IOSurface/CVPixelBufferPool reuse guarantee when Gecko retains IOSurface rather than CVPixelBuffer.
 4. Audit the EAGL IOSurface import's synchronization and format behavior, especially P010 plane 0.
 5. Only then decide whether fail-closed port handling, a synchronization change, or a bounded GL texture reuse experiment is justified. No build yet.
+
+
+### 28.9 Production HTMLMediaElement construction callsite confirmed
+
+The pinned `dom/media/mediaelement/HTMLMediaElement.cpp` implementation of `HTMLMediaElement::GetVideoFrameContainer()` explicitly constructs a `VideoFrameContainer` with `ImageUsageType::VideoFrameContainer` and `ImageContainer::ASYNCHRONOUS`. This closes the prior uncertainty for standard HTMLMediaElement video: it is not merely a test-only async configuration. Together with `ImageContainer::EnsureImageClient()` and the IMAGE → `ImageClientSingle` factory, the standard HTML video path is source-traced through ImageBridge. The conclusion remains conditional on the actual player using Gecko's HTMLMediaElement; a WebGL canvas element by itself does not establish that.
