@@ -1203,3 +1203,86 @@ No source patch is justified yet. The current evidence establishes an architectu
 2. Audit the existing `SurfaceDescriptorMacIOSurface`, IOSurface port/handle serialization, and remote decoder descriptor contracts; identify whether a UIKit-safe descriptor already exists or a new one is required.
 3. Audit WebRender's external-image plane-key/resource-update protocol for two-plane bi-planar YUV and its color-space conversion.
 4. Only after these are proven, write a detailed opt-in implementation plan. Do not change the default decoder path or start a full build.
+
+
+## 16. Existing UIKit MacIOSurface producer/descriptor path: closer than previously established, but still blocked at import and frame-pool safety
+
+A further pinned-source trace found that several pieces previously described as hypothetical already exist in the UIKit build. This narrows the work required, but does not make the path functional or safe yet.
+
+### 16.1 AppleVTDecoder already has an IOSurface-backed NV12/P010 output mode
+
+In `AppleVTDecoder::CreateOutputConfiguration()`, when `mUseSoftwareImages == false`, Gecko requests:
+
+- bi-planar 4:2:0 output: NV12 for 8-bit, P010 for 10-bit;
+- full-range or video-range pixel format according to the decoder's configured color range;
+- IOSurface-backed buffers via `kCVPixelBufferIOSurfacePropertiesKey` and `kIOSurfaceIsGlobal`;
+- `kCVPixelBufferOpenGLCompatibilityKey`.
+
+The UIKit constructor currently sets `mUseSoftwareImages(true)`, so this mode is not selected by default. The output callback's alternate branch obtains `CVPixelBufferGetIOSurface()`, wraps it in `MacIOSurface`, and creates `MacIOSurfaceImage`.
+
+### 16.2 MacIOSurface image, texture data, descriptor, and host code are compiled for UIKit
+
+The pinned build files show:
+
+- `MacIOSurfaceImage.cpp` and its public header are included for both `cocoa` and `uikit`.
+- `MacIOSurfaceTextureClientOGL.cpp` and `MacIOSurfaceTextureHostOGL.cpp` are also included for both `cocoa` and `uikit`.
+- `MacIOSurfaceImage::GetTextureClient()` creates `MacIOSurfaceTextureData`.
+- `MacIOSurfaceTextureData::Serialize()` serializes `SurfaceDescriptorMacIOSurface` using `mSurface->GetIOSurfaceID()`, opacity, YUV color space, transfer function, and optional fence holder ID.
+- `MacIOSurfaceTextureHostOGL` looks up the IOSurface using `MacIOSurface::LookupSurface()`.
+- `MacIOSurface::LookupSurface()` calls `IOSurfaceLookup()` without an `XP_MACOSX` guard.
+- `MacIOSurfaceTextureHostOGL::NumSubTextures()` already recognizes NV12 as two planes and P010 as two planes. Its `PushResourceUpdates()` emits the corresponding R8/RG8 or R16/RG16 plane descriptors and image keys.
+
+This is significant: UIKit already compiles a producer-side IOSurface image/TextureClient serializer and a compositor-side IOSurface TextureHost implementation with bi-planar YUV resource updates. The earlier description that the iOS producer/descriptor side was wholly absent was too broad.
+
+### 16.3 The current factory and render importer remain the two direct blockers
+
+Despite those compiled classes:
+
+- `TextureHostOGL.cpp` handles `SurfaceDescriptorMacIOSurface` only inside `#ifdef XP_MACOSX`; the UIKit factory does not instantiate `MacIOSurfaceTextureHostOGL`.
+- If that factory guard were merely broadened, `MacIOSurfaceTextureHostOGL::CreateRenderTexture()` currently creates `RenderMacIOSurfaceTextureHost`.
+- `RenderMacIOSurfaceTextureHost::Lock()` calls `MacIOSurface::BindTexImage()`.
+- The non-`XP_MACOSX` implementation of `MacIOSurface::BindTexImage()` ends in `MOZ_CRASH("unimplemented")`.
+
+Therefore, two concrete changes would still be needed before this existing path can render on UIKit: a UIKit descriptor-factory route and a UIKit-capable RenderTextureHost importer (for example, a CoreVideo EAGL texture-cache importer). Enabling only the factory case would expose a crash path, not enable video.
+
+### 16.4 Critical cross-process lifetime warning: the current descriptor transports an IOSurface ID
+
+The existing descriptor serializes `IOSurfaceGetID()`, and the receiver resolves it with `IOSurfaceLookup()`. Apple's current `CVPixelBufferCreateWithIOSurface` documentation explicitly warns that when CVPixelBuffers from a CVPixelBufferPool are shared across processes, the pool must not reuse a buffer while its IOSurface is still in use elsewhere. Apple states that CoreVideo/IOSurface handle this automatically when sharing with `IOSurfaceCreateMachPort` / `IOSurfaceLookupFromMachPort`, but **not** when passing IOSurface IDs.
+
+This matters directly to the proposed decoder path: VideoToolbox commonly manages output buffers through a pool, and the compositor may still be sampling a frame after the decoder has advanced. Retaining an IOSurface lookup wrapper in the receiving process is not, by itself, proof that the originating VideoToolbox pool will not recycle the same pixel buffer for a later frame.
+
+The current Gecko descriptor's ID-based transport therefore needs a specific pool-reuse/lifetime solution before it can be reused for asynchronous VideoToolbox frames. Candidate approaches to investigate include a Mach-port-based IOSurface handoff or an explicit cross-process release/acknowledgement protocol that keeps the originating CVPixelBuffer alive until compositor/GPU use is complete. Do not assume `IOSurfaceIncrementUseCount()` alone solves the CVPixelBufferPool contract without Apple documentation and a device test.
+
+### 16.5 Revised implementation map
+
+The narrowest plausible route is now:
+
+1. Keep the existing `MacIOSurfaceImage` → `MacIOSurfaceTextureData` → `SurfaceDescriptorMacIOSurface` producer path, subject to verifying that the actual iOS decoder and TextureForwarder topology uses it.
+2. Add a UIKit-specific factory branch for the existing descriptor, but route it to a new UIKit RenderTextureHost rather than the existing `RenderMacIOSurfaceTextureHost`.
+3. In that host, reconstruct/retain a CoreVideo image buffer from the IOSurface on the RenderThread, then create EAGL plane textures with `CVOpenGLESTextureCache`.
+4. Solve cross-process IOSurface transfer and VideoToolbox pool reuse before considering this production-safe.
+5. Keep a runtime fallback to the current copied three-plane YUV path for unsupported formats, missing IOSurface backing, import failures, or lifetime uncertainty.
+
+The existing `MacIOSurfaceTextureHostOGL::PushResourceUpdates()` provides a useful reference for NV12/P010 plane descriptors. Its current `CreateRenderTexture()` importer must not be reused unchanged on UIKit.
+
+### Evidence status
+
+- UIKit AppleVTDecoder alternate NV12/P010 IOSurface output config: **Source-audited; not selected by current UIKit default**
+- UIKit MacIOSurfaceImage/TextureData source inclusion: **Source-audited**
+- IOSurface ID descriptor serialization and lookup: **Source-audited**
+- UIKit MacIOSurfaceTextureHostOGL source inclusion and NV12/P010 plane descriptors: **Source-audited**
+- UIKit descriptor factory case: **Absent; XP_MACOSX-only**
+- Existing RenderMacIOSurfaceTextureHost EAGL bind path: **Unusable on UIKit; callee crashes as unimplemented**
+- Cross-process IOSurface ID / CVPixelBufferPool reuse safety: **Critical unresolved issue; Apple documentation warns IDs alone do not provide the same cross-process pool safety as Mach-port sharing**
+- Actual iOS decoder process and forwarding topology for this path: **Not yet verified**
+- UIKit CVOpenGLESTextureCache importer: **Not implemented**
+- Source patches: **None**
+- Full build: **Not started**
+- Device A/B and measured thermal improvement: **Not performed**
+
+## 17. Next audit
+
+1. Trace the actual iOS `AppleVTDecoder` process and the `ImageContainer` / `TextureForwarder` route used for its output.
+2. Inspect the existing IOSurface Mach-port helpers and determine whether they can replace the ID-only handoff without changing other macOS users.
+3. Verify whether `CVPixelBufferCreateWithIOSurface()` plus the returned pixel buffer can be safely used by `CVOpenGLESTextureCache` on iOS 15/16, including the required plane formats and attributes.
+4. Only then decide whether to extend the existing MacIOSurface path or add a separate UIKit descriptor. No patch or build yet.
