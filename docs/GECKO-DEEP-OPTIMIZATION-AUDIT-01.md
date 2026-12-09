@@ -7,6 +7,7 @@ Date: 2026-12-09
 - Browser base: `minh-ton/reynard-browser` tag `0.24.3`.
 - Reynard source commit: `7c091b9a7388bf3b7ae4a4809ce53cc02fb6d3d6`.
 - Gecko release selector in the pinned app source: `FIREFOX_161_0_1_RELEASE` (`engine/release.txt`).
+- Resolved immutable Gecko commit: `33d569888c777e03a147c8318550602589eca55d` (Firefox repository tag points directly to this commit).
 - Target: TrollStore on iOS 15 and iOS 16, including iPhone 7 / iPhone 12 mini class devices.
 - This repository is an overlay, not a complete Gecko source checkout. The actual Firefox source is fetched as a submodule during CI. Deep engine changes must therefore be developed against the exact pinned Gecko release and checked against its build configuration.
 
@@ -24,7 +25,7 @@ The favicon and background session-flush reductions are app-layer changes. They 
 
 ### 2. Critical compatibility finding: current forced-hardware preference does not reach iOS 15/16
 
-The current `AppleVTDecoder::CreateDecoderSpecification(bool)` patch retains this early guard:
+The current `AppleVTDecoder::CreateDecoderSpecification(bool)` overlay patch retains this early guard:
 
 ```cpp
 if (!__builtin_available(iOS 17.0, *)) {
@@ -32,9 +33,11 @@ if (!__builtin_available(iOS 17.0, *)) {
 }
 ```
 
-The new strict-hardware specification is constructed only after that guard. Therefore the added `media.apple.hardware-video-decoding.force` setting cannot create the strict hardware specification on iOS 15/16. The setting may appear in the UI, but it is not proof that the older target OS is being forced onto a hardware path.
+The new strict-hardware specification is constructed only after that guard. Therefore the added `media.apple.hardware-video-decoding.force` setting cannot create the strict hardware specification on iOS 15/16. The setting may appear in the UI, but it is not proof that the older target OS is being forced onto a hardware path. This does **not** prove that normal VideoToolbox hardware decoding is disabled: a null selection specification leaves VideoToolbox's default selection behavior in control.
 
-Action: inspect the exact VideoToolbox API availability and the pre-existing Gecko selection logic for iOS 15/16. Implement only an API-compatible path, retain normal fallback, and verify the actual `UsingHardwareAcceleratedVideoDecoder` session property on device. Do not claim this setting fixes software-decoded Canvas/WASM/third-party FLV playback.
+Additional verified issue: the base `AppleDecoderModule::CanCreateHWDecoder()` probes HEVC by creating an `AppleVTDecoder` and then reading `IsHardwareAccelerated()`. The Reynard iOS patch wraps the `VTSessionCopyProperty(...UsingHardwareAcceleratedVideoDecoder...)` query in an iOS 17 availability check. On iOS 15/16, `mIsHardwareAccelerated` therefore remains false for that probe, so HEVC hardware support can be incorrectly classified as unavailable. H.264 follows a separate capability path and is not affected in the same way. This is a stronger and more actionable compatibility issue than simply saying the force toggle is unavailable.
+
+Action: determine whether an older-OS-supported VideoToolbox capability query exists, or redesign the probe to avoid a false-negative while preserving safe fallback. Do not call an unavailable property or infer actual session hardware use from `VTIsHardwareDecodeSupported` alone. Do not claim this setting fixes software-decoded Canvas/WASM/third-party FLV playback.
 
 ### 3. Process-priority override is a targeted scheduling change, not a general power optimization
 
@@ -103,4 +106,4 @@ A successful CI build proves compilation only. Thermal and energy improvements r
 
 ## Current status
 
-This is an initial source-overlay audit, not a completed Gecko source profile. No speculative Gecko scheduling or rendering changes have been committed in this phase. The next task is to resolve and inspect the exact Firefox source revision and then build a focused media-pipeline audit before changing engine behavior.
+This is an initial source-overlay audit, not a completed Gecko source profile. The exact Gecko tag has now been resolved to commit `33d569888c777e03a147c8318550602589eca55d`. The source-level media path has been inspected, and a separate media-pipeline report records the first concrete findings. No speculative Gecko scheduling or rendering changes have been committed in this phase.
