@@ -850,3 +850,90 @@ The remaining platform-specific question is how the iOS WebRender render backend
 - Source patches: **None**
 - Full build: **Not started**
 - Device A/B and measured thermal improvement: **Not performed**
+
+## 27. UIKit WebRender compositor selection and native YCbCr consumption
+
+This section traces the two Apple/UIKit compositor branches and the external planar-buffer handling.
+
+### 27.1 UIKit build includes the native Apple compositor implementation
+
+gfx/webrender_bindings/moz.build compiles and exports RenderCompositorNative.cpp for MOZ_WIDGET_TOOLKIT in ("cocoa", "uikit"). The same conditional compiles MetalDeviceManager.mm and RenderMacIOSurfaceTextureHost.cpp. This establishes that the native Apple compositor implementation is part of the UIKit source build; it does not mean that the Mac-only IOSurface texture-host implementation is automatically an iOS import path.
+
+RenderCompositor::Create() has two relevant Apple branches:
+- When UseSoftwareWebRender() is true and XP_DARWIN is defined (non-headless), it selects RenderCompositorNativeSWGL::Create().
+- In the hardware path under XP_DARWIN, it selects RenderCompositorNativeOGL::Create() (or the layer-native OGL variant when enabled and creation succeeds).
+
+The concrete runtime choice still depends on the target build macros and compositor options. The pinned source does not prove which branch a particular Reynard installation selected; that must be checked in its build configuration/runtime about:support or profiler output.
+
+### 27.2 Hardware Native OGL path
+
+RenderCompositorNativeOGL::Create() first tries RenderThread::Get()->SingletonGL(); if unavailable, it calls GLContextProvider::CreateForCompositorWidget(..., hardware WebRender=true, forceAccelerated=true), then requires MakeCurrent() to succeed.
+
+Thus this path is GL-context based, not a direct Metal-native YCbCr import path. On UIKit, the actual GLContext provider and backend must still be resolved from the app's effective graphics configuration.
+
+The Native OGL compositor uses its GL context to render into NativeLayer framebuffers. Do not infer from the existence of MetalDeviceManager or RenderMacIOSurfaceTextureHost that YCbCr BufferTextureHost planes are imported as IOSurface/Metal textures.
+
+### 27.3 SWGL path reuses per-plane texture objects, but refreshes their buffer binding
+
+RenderTextureHostSWGL::UpdatePlanes():
+- allocates SWGL texture objects only while mPlanes.size() is smaller than GetPlaneCount();
+- keeps the resulting PlaneInfo entries in mPlanes;
+- maps each plane through RenderBufferTextureHost::MapPlane();
+- selects the internal format from source format and color depth (YUV420 8-bit uses R8; higher-depth variants use R16);
+- calls wr_swgl_set_texture_buffer() with each plane's data pointer, stride and dimensions;
+- sets linear min/mag filters only when texture objects are first initialized.
+
+For a stable three-plane YUV420 frame stream, this source shows reuse of the three SWGL texture objects rather than generating new texture IDs for every frame. It still remaps the plane memory and calls set_texture_buffer for each plane on each UpdatePlanes() invocation.
+
+The exact cost/semantics of wr_swgl_set_texture_buffer() must not be mislabeled as a full pixel copy without inspecting SWGL's implementation. The C++ call passes the mapped pointer; the source alone here does not quantify whether SWGL copies, references, or stages the bytes internally.
+
+LockSWGL() calls UpdatePlanes() once for a locked set, then returns either raw plane data or a native texture handle according to BackendNativeTexturePolicy(SOFTWARE). UnlockSWGL() clears the lock and calls UnmapPlanes(). This is a separate software-renderer route from GL RenderBufferTextureHost::Lock().
+
+### 27.4 Hardware GL external-image upload path
+
+For the normal hardware renderer, RenderBufferTextureHost::Lock(channel, GLContext*) maps the existing Y/Cb/Cr buffer and returns RawDataToWrExternalImage() for the requested plane. WebRender's renderer/upload.rs handles ExternalImageSource::RawData by passing the data pointer to TextureUploader::upload() for the target texture-cache rect, then unlocks the external image.
+
+The upload function uses the already-resolved texture-cache texture for the update. It also accumulates existing profile counters including:
+- TOTAL_UPLOAD_TIME
+- TEXTURE_UPLOADS
+- TEXTURE_UPLOADS_MEM
+- UPLOAD_TIME
+- UPLOAD_CPU_COPY_TIME
+- STAGING_TEXTURE_ALLOCATION_TIME
+- GPU_COPY_COMMANDS_TIME
+
+This confirms a CPU-visible external plane data → WebRender texture-cache upload step in the hardware GL path. It does not prove that a fresh destination GL texture is allocated every frame: texture-cache entries are addressed by existing CacheTextureId, and upload() updates the selected rectangle. Actual texture-cache eviction/reallocation frequency remains a runtime metric.
+
+The three planar channels produce independent external image updates. Therefore, for a native YCbCr video frame that is represented as three plane keys and updated each frame, expect three plane updates; measure bytes and upload time rather than assuming the cost from call count alone.
+
+### 27.5 Diagnostic/optimization decision
+
+Do not add a custom per-frame logger. Prefer existing WebRender profile counters and Gecko Profiler sampling to measure:
+- total upload time and bytes uploaded during a fixed live-video interval;
+- upload count and CPU-copy time;
+- staging texture allocation and GPU-copy command time;
+- RenderCompositor backend and WebRender software/hardware state;
+- dropped frames / frame pacing alongside thermal observations.
+
+For SWGL, separately measure whether the active path returns raw data or native texture handles under BackendNativeTexturePolicy and quantify UpdatePlanes/set_texture_buffer cost. Do not compare SWGL and Native OGL using the same assumptions.
+
+Potential optimization candidates remain conditional:
+- If hardware GL upload dominates, investigate texture-cache update/reuse and upload batching for YUV planes; do not bypass the cache or change color conversion.
+- If SWGL dominates, inspect set_texture_buffer implementation and mapping overhead before modifying it.
+- If decoder→TextureClient copy dominates, that requires an iOS-compatible producer-buffer import/ownership path; it cannot be removed by changing this compositor layer alone.
+
+## 28. Revised status
+
+- UIKit builds include RenderCompositorNative sources: **Audited**
+- Hardware Apple branch selects Native OGL under XP_DARWIN: **Audited; target runtime selection unverified**
+- Software Apple branch selects Native SWGL under XP_DARWIN: **Audited; target runtime selection unverified**
+- Native OGL uses a GLContext and NativeLayer framebuffer path: **Audited**
+- SWGL plane texture objects are reused and rebound to mapped plane buffers: **Audited**
+- Hardware GL external plane path reaches TextureUploader::upload(): **Audited**
+- Existing WebRender upload profiling counters: **Audited**
+- Per-frame texture-cache eviction/reallocation frequency: **Not runtime verified**
+- wr_swgl_set_texture_buffer internal copy/staging semantics: **Open**
+- User's actual WebGL2 live page media source path: **Unknown**
+- Source patches: **None**
+- Full build: **Not started**
+- Device A/B and measured thermal improvement: **Not performed**
