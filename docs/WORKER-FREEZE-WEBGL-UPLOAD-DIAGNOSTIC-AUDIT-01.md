@@ -192,3 +192,53 @@ The pinned `StaticPrefList.yaml` defines `dom.workers.throttling.enabled` as `@I
 | GeckoView `docShellIsActive=false` | Updates docshell/document activity and associated refresh/media/canvas policies | No direct Worker Freeze call found in the audited bridge |
 
 This confirms that the browser may have a background-worker throttling mechanism without having fully frozen the worker. It still does not prove that GeckoView's activity transition reaches `UpdateBackgroundState()` in Reynard's particular embedding lifecycle; that needs a direct embedder-to-window background-state trace or runtime observation.
+
+
+## 6. Correction and completed GeckoView → Worker background-state bridge
+
+A deeper trace through the pinned GeckoView and docshell sources resolves the previously open question: the bridge **does** propagate to the window's background state through an indirect BrowsingContext/DocShell path. The earlier statement that the connection was not established is superseded by this section.
+
+### Exact chain
+
+1. Reynard host sends `GeckoView:SetActive` with `active: false` for an inactive GeckoSession (the host-side lifecycle bridge is documented in `REYNARD-HOST-LIFECYCLE-GECKO-ACTIVITY-MEDIA-POLICY-AUDIT-01.md`).
+2. `mobile/shared/modules/geckoview/GeckoViewContent.sys.mjs` handles the message with:
+   `this.browser.docShellIsActive = !!aData.active`.
+3. `toolkit/content/widgets/browser-custom-element.mjs` implements the setter by assigning `this.browsingContext.isActive = val`. For a remote browser it also synchronizes `remoteTab.renderLayers`.
+4. `CanonicalBrowsingContext::SetIsActive()` / `SetIsActiveInternal()` updates explicit activeness. `BrowsingContext::DidSet(FieldIndex<IDX_ExplicitActive>)` detects an effective active-state transition and calls `ActivenessChanged(isActive)`.
+5. `BrowsingContext::ActivenessChanged()` walks the relevant BrowsingContext tree. For each live docshell it calls `nsDocShell::ActivenessMaybeChanged()` (and updates BrowserChild visibility where applicable).
+6. `nsDocShell::ActivenessMaybeChanged()` calls `mScriptGlobal->SetIsBackground(!isActive)`.
+7. `nsGlobalWindowOuter::SetIsBackground()` detects a state change and calls `nsGlobalWindowInner::UpdateBackgroundState()`.
+8. `nsGlobalWindowInner::UpdateBackgroundState()` calls `UpdateWorkersBackgroundState(*this, IsBackgroundInternal())`.
+9. `RuntimeService::UpdateWorkersBackgroundState()` marks each relevant worker via `WorkerPrivate::SetIsRunningInBackground()` or `SetIsRunningInForeground()`.
+10. `WorkerPrivate::ChangeBackgroundStateInternal()` sets `mIsInBackground`, updates the worker TimeoutManager background budget only when `dom.workers.throttling.enabled` is enabled, and propagates the state to child workers.
+
+This is a real indirect bridge, not merely a conceptual association. It is separate from Worker Freeze/Thaw: the background-state change does not call `FreezeInternal()`, set the worker frozen flag, or stop the Worker event loop.
+
+### Scope and caveats
+
+- `BrowsingContext::ActivenessChanged()` walks the relevant context tree and calls `ActivenessMaybeChanged()` for docshells. This is how subdocuments receive the window background-state update; it is not limited to the top-level document's own Window.
+- The active-state update only triggers the background update when the effective background value changes. Repeated SetActive messages that do not change effective activeness do not imply repeated Worker state transitions.
+- The worker timer-budget behavior is conditional on `dom.workers.throttling.enabled`.
+- Pinned `StaticPrefList.yaml` sets that pref to `@IS_NIGHTLY_BUILD@`. Thus a Nightly build has it enabled by default, while a normal Release build's compiled default is false unless the embedding profile overrides it. The exact Reynard Gecko build channel and runtime pref must be inspected before claiming Worker timer throttling is active in the user's installed build.
+- Even when enabled, this is TimeoutManager budget throttling, not blanket Worker suspension. Worker message events, WebCodecs decoding, WASM work, GPU commands, and native callbacks are not automatically stopped just because the worker is marked background.
+- This chain proves the source-level activity-to-background-state bridge. It does not establish that a particular streaming site's worker is timer-driven, that its workload is reduced materially, or that device heat is improved.
+
+### Revised conclusion and implementation decision
+
+Do not add a duplicate host-side Worker background flag: Gecko already has an indirect propagation path from GeckoView session activity to window background state and then Worker background state.
+
+Do not force Worker Freeze, change the global worker throttling pref, or modify timeout budgets yet. First verify the exact build-channel/runtime pref in the target app and classify the live page's worker workload. If the target is a Release build with worker throttling disabled, that is a distinct, evidence-based optimization candidate—but enabling it globally could break real-time decode, audio, WebRTC, and other timer-sensitive workloads. Any future experiment should be opt-in, reversible, and tested against audio continuity, video cadence, WebRTC, WebCodecs, and foreground restoration.
+
+### Source locations for the corrected path
+
+- `mobile/shared/modules/geckoview/GeckoViewContent.sys.mjs`
+- `toolkit/content/widgets/browser-custom-element.mjs`
+- `docshell/base/CanonicalBrowsingContext.h`
+- `docshell/base/CanonicalBrowsingContext.cpp`
+- `docshell/base/BrowsingContext.cpp`
+- `docshell/base/nsDocShell.cpp`
+- `dom/base/nsGlobalWindowOuter.cpp`
+- `dom/base/nsGlobalWindowInner.cpp`
+- `dom/workers/RuntimeService.cpp`
+- `dom/workers/WorkerPrivate.cpp`
+- `modules/libpref/init/StaticPrefList.yaml`
