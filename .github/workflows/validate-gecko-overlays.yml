@@ -11,7 +11,7 @@ permissions:
 jobs:
   validate-source-overlays:
     name: Apply and validate source overlays (no compilation)
-    runs-on: macos-26
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - name: Check out optimization overlay
