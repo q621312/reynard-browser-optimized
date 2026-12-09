@@ -2110,3 +2110,45 @@ Add one-time aggregate diagnostics for process type/PID and ImageBridge peer top
 2. Trace how `TextureClient::InitIPDLActor()` chooses `GetTextureForwarder()` and how `CreateTexture()` sends the SurfaceDescriptor across the selected channel.
 3. Trace GPU-process restart/reconnect and texture actor recreation to confirm when a new serialization occurs and whether the MacIOSurfaceImage/TextureClient can survive the old channel.
 4. Continue the IOSurfacePort IPC serialization/destruction audit before any change to numeric-ID fallback.
+
+
+## 35. Content-process ImageBridge endpoint is cross-process even without a GPU process
+
+### 35.1 Exact parent-side endpoint construction
+
+Pinned `ContentParent` calls `GPUProcessManager::CreateContentBridges(OtherEndpointProcInfo(), ...)` and sends the returned ImageBridge child endpoint to the content process through `SendInitRendering()`.
+
+Pinned `GPUProcessManager::CreateContentImageBridge()` chooses:
+- `parentInfo = mGPUChild->OtherEndpointProcInfo()` when a GPU child exists, then sends the parent endpoint to that GPU child with `SendNewContentImageBridge()`.
+- `parentInfo = EndpointProcInfo::Current()` when no GPU child exists, then creates `ImageBridgeParent::CreateForContent()` in the browser parent process.
+
+In both cases, the other endpoint is `aOtherProcess`, supplied by `ContentParent::OtherEndpointProcInfo()`. Thus a content-process ImageBridgeChild connects across a process boundary either to the GPU process or to the browser parent process. Disabling the GPU process does not turn the content-process ImageBridge into a same-PID route.
+
+### 35.2 TextureClient uses the selected ImageBridge channel
+
+The pinned `ImageClientSingle::UpdateImage()` calls `CompositableClient::AddTextureClient()`. For its ImageBridge forwarder, `TextureClient::InitIPDLActor(CompositableForwarder*)` obtains `aForwarder->GetTextureForwarder()`, serializes the SurfaceDescriptor, then calls `textureFwd->CreateTexture(...)`. The actor is associated with that forwarder/channel.
+
+Therefore, when HTMLMediaElement decoding and its ImageContainer live in a content process, the IOSurface descriptor is serialized for the content→parent or content→GPU channel. This is a cross-process handoff even if GPUProcessManager falls back to in-process compositing in the browser parent.
+
+### 35.3 Revised ID-fallback policy
+
+The policy must distinguish the origin process of the TextureClient, not merely whether a GPU process is running:
+- Content process → browser parent: cross-process; require a valid Mach send right.
+- Content process → GPU process: cross-process; require a valid Mach send right.
+- Browser parent → same-process ImageBridgeParent: same PID, but only for textures created in the browser parent process.
+- Browser parent → GPU process: cross-process; require a valid Mach send right.
+
+A content process must not use numeric IOSurface ID lookup as a fallback simply because the GPU process is disabled. This is a key refinement to the previous topology section.
+
+### 35.4 Remaining runtime question
+
+The source proves the topology once the media ImageContainer is owned by a content process. It does not yet prove which process owns the user's actual GeckoView page/session on a particular iOS device, whether the page's HTMLMediaElement decoder is instantiated in that process, or whether the live player bypasses this native media path entirely. Those remain runtime questions; one-time process PID/type diagnostics are still required.
+
+### 35.5 Status
+
+- ContentParent supplies the content-process endpoint info to CreateContentBridges: **Pinned-source audited**
+- No-GPU path creates the ImageBridgeParent in browser parent process: **Pinned-source audited**
+- GPU path creates the ImageBridgeParent in GPU process: **Pinned-source audited**
+- Content-process ImageBridge descriptor handoff is cross-process in either configuration: **Pinned-source audited**
+- Content-process numeric ID fallback is safe when GPU process is disabled: **False**
+- Actual live-video decoder process and runtime path: **Not device-verified**
