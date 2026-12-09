@@ -342,3 +342,79 @@ This is a multi-layer architecture change, not a safe one-line performance toggl
 - Source patches: **None**
 - Full build: **Not started**
 - Device A/B and measured thermal improvement: **Not performed**
+
+## 12. YCbCr VideoFrame → WebGL: iOS-compatible buffer upload path
+
+The next trace identifies an important alternative to the unavailable iOS MacIOSurface direct-import route. A PlanarYCbCrImage can expose a SurfaceDescriptorBuffer, and Gecko has a dedicated GPU shader upload path for that descriptor.
+
+### 12.1 How the image exposes its TextureClient descriptor
+
+- Image::GetDesc() delegates to GetDescFromTexClient().
+- GetDescFromTexClient() calls TextureClient::ToSurfaceDescriptor().
+- SharedPlanarYCbCrImage::GetTextureClient() returns its retained mTextureClient.
+- SharedPlanarYCbCrImage::CopyData() writes the Y/Cb/Cr plane data into that TextureClient using UpdateYCbCrTextureClient().
+
+The image descriptor is therefore backed by the YCbCr TextureClient storage. The copy from the decoder's source planes into this TextureClient remains a CPU-visible copy on the native UIKit software-image route.
+
+### 12.2 WebGL recognizes SurfaceDescriptorBuffer and routes it through BlitSd
+
+The WebGL remote-context uploadable descriptor mask allows SurfaceDescriptorBuffer on all platforms.
+
+In TexUnpackSurface::TexOrSubImage(), a non-RGB Buffer descriptor can reach the generic AllowBlitSd() + BlitSd() branch. BlitSd() attaches the destination WebGL texture to a framebuffer and calls GLBlitHelper::BlitSdToFramebuffer().
+
+For SurfaceDescriptorBuffer, BlitSdToFramebuffer() calls PlanarYCbCrData::From(), then BlitPlanarYCbCr().
+
+This is materially different from GPUVideoImage::GetAsSourceSurface() readback: the YCbCr buffer is consumed as planar data by a GPU shader path, not first converted to a CPU RGB DataSourceSurface.
+
+### 12.3 Per-frame GPU upload cost and texture reuse
+
+GLBlitHelper::BlitPlanarYCbCr():
+
+- lazily creates three GL texture names in mYuvUploads[3];
+- retains/reuses those textures across calls;
+- reallocates texture storage with glTexImage2D only when the Y and UV plane dimensions change;
+- uploads Y, Cb, and Cr separately with three glTexSubImage2D calls;
+- draws a shader using kFragConvert_ColorMatrix to perform YUV color conversion on the GPU.
+
+Consequences:
+
+- This path does not imply a per-frame CPU YUV→RGB conversion.
+- It does still perform per-frame CPU-memory-to-GPU texture uploads for the three planes.
+- It does not allocate three new GL texture objects every frame; the texture objects and storage are reused while dimensions remain stable.
+- Upload bandwidth and synchronization may still be substantial for high-resolution/high-frame-rate streams.
+
+### 12.4 Updated likely iOS cost model (conditional on actual source image type)
+
+If a WebGL-uploaded VideoFrame is backed by a SharedPlanarYCbCrImage whose descriptor is SurfaceDescriptorBuffer, the source-level path is:
+
+1. VideoToolbox output Y/Cb/Cr planes are copied into the Gecko TextureClient by SharedPlanarYCbCrImage::CopyData().
+2. The VideoFrame exposes that image/descriptor to FromSurfaceFromElementResult().
+3. TexUnpackSurface routes the Buffer descriptor to BlitSd().
+4. GLBlitHelper uploads Y/Cb/Cr into three reusable GL textures.
+5. A GPU shader converts/composites those planes into the destination WebGL texture.
+
+This is a CPU plane copy plus three GPU plane uploads, but not necessarily an intermediate CPU RGB readback. The exact source image type, descriptor, and runtime GL helper instance must be confirmed for the user's page before assigning this cost model to their live stream.
+
+If the VideoFrame instead wraps a GPUVideoImage, the earlier GPUVideo descriptor/readback/direct-upload analysis applies; the two paths must not be conflated.
+
+### 12.5 Narrow optimization opportunities
+
+Potential future work, only after runtime confirmation:
+
+- Avoid repeated CPU plane copies by reusing or directly sharing the producer's YCbCr storage where ownership and mutability permit. SharedPlanarYCbCrImage::AdoptData() explicitly asserts and returns NS_ERROR_NOT_IMPLEMENTED, so a safe adoption path does not currently exist there.
+- Investigate whether the producer can supply a GPU-importable IOSurface in a format the iOS EAGL/WebRender path can consume. This is the larger missing architecture described in section 10.
+- Preserve the existing three GL texture reuse behavior; do not replace it with per-frame allocation.
+- Do not add a custom CPU YUV→RGB conversion or force the VideoFrame readback path.
+- Measure bytes uploaded per frame, plane dimensions/strides, blit duration, and frame cadence using bounded profiling rather than per-frame logging.
+
+## 13. Final revised status
+
+- iOS EAGL vs EGL/ANGLE: **Audited**
+- iOS MacIOSurface direct import for pinned target: **Not implemented in the relevant EAGL/WebGL path**
+- SharedPlanarYCbCrImage → SurfaceDescriptorBuffer: **Audited**
+- SurfaceDescriptorBuffer → GLBlitHelper YCbCr shader path: **Audited**
+- Per-frame Y/Cb/Cr uploads and GL texture reuse: **Audited**
+- Whether the user's live page uses this exact image/descriptor path: **Unknown**
+- Source patches: **None**
+- Full build: **Not started**
+- Device A/B and measured thermal improvement: **Not performed**
