@@ -1796,3 +1796,69 @@ Keep P010 as a targeted device-validation item: test 10-bit limited/full-range p
 3. Trace the iOS decoder's actual VideoToolbox output pixel formats and determine whether P010 is reachable in the user's playback workload.
 4. Design a device test that rapidly reuses decoder output surfaces while the compositor intentionally lags; compare port-based transport with the existing copy fallback and verify frame integrity.
 5. Keep the current patch set unchanged until these conditions are known. No build yet.
+
+
+## 30. iOS child-process and ImageBridge topology audit
+
+### 30.1 The Reynard iOS build explicitly enables content-process prelaunch
+
+The 0.24.3 overlay patch to `mobile/ios/app/mobile.js` adds:
+
+`pref("dom.ipc.processPrelaunch.enabled", true);`
+
+It also retains the content-process sandbox preference. The app's Swift `GeckoRuntimeImpl.childProcessDidStart(withPID:processType:)` callback receives the child PID and process type and posts a notification. The runtime API exposes both `main(...)` and `childMain(xpcConnection:process:)`, and the app's Gecko child-process launcher patch uses `NSExtensionProcess::StartProcess(isContent, ...)` for iOS child processes. The iOS build therefore is not accurately described as inherently single-process.
+
+### 30.2 ImageBridge explicitly supports three distinct topologies
+
+The pinned `ImageBridgeParent.cpp` provides:
+- `CreateSameProcess()`, creating the parent endpoint in the current process;
+- `CreateForContent()`, binding an ImageBridge endpoint from a content process;
+- `CreateForGPUProcess()`, binding an ImageBridge endpoint in the GPU process.
+
+The Reynard overlay also changes `ImageBridgeParent::AllocPTextureParent()` to accept `SurfaceDescriptorMacIOSurface` under `XP_IOS`. This is a concrete indication that the iOS IPC receiver path is intentionally supported, not an accidental uncompiled code branch.
+
+The overlay's iOS `GPUProcessManager` changes also add UIKit support to the remote compositor/controller route, and the iOS child launcher distinguishes content child processes from other child types. Thus both content→parent-compositor and content→GPU-compositor routes are architecturally supported. The exact route active in a given run still depends on runtime process selection and GPU-process availability.
+
+### 30.3 Consequence for Mach-port fallback
+
+Combining:
+- iOS content-process prelaunch enabled in mobile.js;
+- iOS child processes launched through NSExtension;
+- ImageBridge's explicit `CreateForContent()` endpoint;
+- iOS acceptance of `SurfaceDescriptorMacIOSurface` in ImageBridgeParent;
+- Apple's documented CVPixelBufferPool cross-process rule for Mach ports versus numeric IOSurface IDs;
+
+the numeric-ID fallback must be treated as a real cross-process correctness risk, not a generic portability concern. The normal Mach-port path is the intended safe path. If port creation or lookup fails, silently switching to numeric ID may expose the decoder's IOSurface to pool reuse while the compositor still has it in flight.
+
+The exact runtime topology is not proven solely by build configuration. Reynard already has a child-process-start callback with PID/processType; use that existing event plus a minimal one-time diagnostic of the ImageBridge endpoint process IDs to establish the actual route. Avoid per-frame logging.
+
+### 30.4 Proposed fix direction, not yet implemented
+
+Once runtime verification confirms that the direct IOSurface descriptor is crossing from content to compositor/GPU process, the safe policy should be:
+1. Validate the Mach send right at serialization time; if creation failed, do not emit a descriptor that claims successful direct IOSurface transport.
+2. On the receiving process, require `IOSurfaceLookupFromMachPort` success for the cross-process path.
+3. If the port is absent or lookup fails, reject this direct frame and use a safe copied-YUV fallback (or propagate a controlled frame failure that triggers that fallback).
+4. Keep numeric IOSurface ID lookup only for a separately proven same-process path, if that path still needs it.
+5. Count port creation/lookup failures in aggregate diagnostics; do not log each frame.
+
+Do not yet apply this change: first verify whether the actual iOS runtime sends this descriptor through a cross-process ImageBridge and determine how to route a rejected MacIOSurface frame back into the existing software-copy fallback without destabilizing playback.
+
+### 30.5 Updated evidence status
+
+- iOS mobile.js enables content-process prelaunch: **Overlay-patch audited**
+- iOS runtime exposes child process startup and reports PID/process type: **Application source audited**
+- iOS child launch uses NSExtensionProcess and distinguishes content process: **Overlay-patch audited**
+- ImageBridge has same-process, content-process, and GPU-process parent creation paths: **Pinned-source audited**
+- Reynard allows MacIOSurface descriptors in iOS ImageBridgeParent: **Overlay-patch audited**
+- Actual process IDs and active compositor endpoint for a particular playback session: **Not runtime-verified**
+- Numeric-ID fallback under cross-process pool reuse: **Apple-documented conditional correctness risk**
+- Fail-closed cross-process behavior: **Proposed, not implemented**
+- Any source patch, patch application, build, device test, or thermal measurement: **None**
+
+### 30.6 Next audit
+
+1. Trace how iOS content process selection and GPU-process enablement are set for Reynard's exact runtime preferences; correlate with the existing child-process callback.
+2. Trace the direct IOSurface failure route in `AppleVTDecoder::OutputFrame` and determine how a failed texture serialization can select copied YUV without losing the frame.
+3. Audit `IOSurfacePort` send-right validity, serialization, IPC copy/destruction and lookup failure behavior end-to-end.
+4. Finish EAGL P010 import validation and identify which 10-bit formats VideoToolbox actually emits on supported devices.
+5. Only after the remaining audits, implement the smallest fail-closed and diagnostic changes. No build yet.
