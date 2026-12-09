@@ -2,7 +2,7 @@ name: Build Optimized Reynard TIPA
 
 on:
   push:
-    branches: [main]
+    branches: [main, audit/gecko-deep-optimization]
   workflow_dispatch:
 
 concurrency:
