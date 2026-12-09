@@ -1862,3 +1862,58 @@ Do not yet apply this change: first verify whether the actual iOS runtime sends 
 3. Audit `IOSurfacePort` send-right validity, serialization, IPC copy/destruction and lookup failure behavior end-to-end.
 4. Finish EAGL P010 import validation and identify which 10-bit formats VideoToolbox actually emits on supported devices.
 5. Only after the remaining audits, implement the smallest fail-closed and diagnostic changes. No build yet.
+
+
+## 31. Mach-port failure propagation and the real CPU-copy fallback boundary
+
+### 31.1 The sender currently reports serialization success unconditionally
+
+The 0.24.3 `MacIOSurfaceTextureClientOGL.cpp.patch` changes `MacIOSurfaceTextureData::Serialize()` to embed `IOSurfacePort::FromSurface(mSurface->GetIOSurfaceRef())`, but still unconditionally returns `true`. `IOSurfacePort::FromSurface()` wraps the raw `IOSurfaceCreateMachPort()` result in `UniqueMachSendRight`; the overlay does not test whether the resulting send right is valid before reporting success.
+
+The `IOSurfacePort.cpp.patch` itself only adds constructors/copy semantics and retains the existing `GetSurface()` behavior. It does not add a validity predicate, creation error, or serialization failure handling. The `ParamTraits::Write()` patch retains and writes the send right, but does not reject a null right. Therefore an invalid/null port can be carried in a descriptor that the sender has declared successfully serialized.
+
+### 31.2 Receiver lookup failure is not converted into a CPU-copy frame
+
+The receiver overlay's helper first attempts `aDescriptor.surfacePort().GetSurface()`; if it fails, it falls back to `MacIOSurface::LookupSurface(surfaceId,...)`. If that fallback also fails, the TextureHost is still constructed with `mSurface == nullptr` and only emits a critical diagnostic. Its normal resource update path asserts `mSurface`; there is no conversion of that already-created VideoData frame into a copied YUV image at this point.
+
+This is an important architectural boundary: the CPU-copy alternative exists in `AppleVTDecoder::OutputFrame()` only in the earlier `mUseSoftwareImages` branch. That branch locks the CVPixelBuffer planes and calls `VideoData::CreateAndCopyData()`. The IOSurface branch instead constructs `MacIOSurfaceImage` and `VideoData::CreateFromImage()`. A failure much later during TextureData serialization or TextureHost lookup cannot simply jump back into the earlier decoder branch.
+
+### 31.3 What a correct fail-closed design must do
+
+A naive change from ID fallback to `return false` in `Serialize()` would prevent unsafe ID-only sharing, but it would not automatically produce a CPU-copied frame. It may instead make texture forwarding fail, causing a missing/dropped frame or an ImageClient update failure. That is safer than displaying a potentially recycled surface, but it is not a complete playback fallback.
+
+The correct design must make the transport capability decision before committing the frame to the zero-copy-only image route, or preserve a second safe representation:
+- At decoder output time, determine whether the IOSurface can be exported through a valid Mach send right for the selected compositor topology.
+- If export is unavailable, construct the copied-YUV VideoData through the existing CPU-copy branch for that frame.
+- If the selected process topology is same-process and ID lookup is deliberately retained, prove that path independently and do not let a failed cross-process port silently enter it.
+- If late receiver lookup still fails despite successful send-right creation, report a controlled frame/transport failure and ensure the media pipeline can request/reconstruct a safe copy; do not claim this recovery exists until traced end-to-end.
+
+Because creating a Mach port per frame has a cost and requires knowing the target IPC route, avoid adding a duplicate probe port and then creating a second serialization port. Prefer a single owned port object created once and passed with the frame/descriptor, with clear ownership and a tested fallback decision.
+
+### 31.4 No-fence status is independent from the Mach-port lifetime issue
+
+The port prevents premature cross-process CVPixelBufferPool reuse; it does not establish producer/consumer GPU execution ordering. The overlay still sets `hasSynchronization = false`, serializes `fencesHolderId = Nothing()`, and the RenderMacIOSurface host has no Gecko fence to wait on. Keep these as two separate correctness questions:
+- Port lifetime protects the IOSurface backing from unsafe pool reuse across processes.
+- A GPU fence or VideoToolbox callback completion contract protects read/write ordering.
+
+Do not treat the Mach port as a substitute for a GPU fence, or add a GPU wait as a substitute for the pool-lifetime guarantee.
+
+### 31.5 Updated evidence status
+
+- `IOSurfaceCreateMachPort()` result is wrapped but not validity-checked by the overlay: **Overlay-patch audited**
+- `MacIOSurfaceTextureData::Serialize()` returns true regardless of port validity: **Overlay-patch audited**
+- Receiver retries numeric ID lookup after port lookup failure: **Overlay-patch audited**
+- Failed ID lookup leaves TextureHost with null surface; no CPU conversion occurs in this receiver path: **Overlay-patch/source audited**
+- CPU-copy fallback is selected earlier by `mUseSoftwareImages` in AppleVTDecoder::OutputFrame: **Pinned-source audited**
+- Late serialization/receiver failure automatically reconstructs copied YUV: **Not present in the traced path**
+- Simply returning false from Serialize would guarantee a copied fallback: **False; not established and likely only fails texture forwarding**
+- Correct fail-closed implementation requires an earlier transport-capability decision or a preserved copy representation: **Design conclusion**
+- Any implementation, build, device test, or thermal measurement: **None**
+
+### 31.6 Next audit
+
+1. Trace `TextureClient::InitIPDLActor`, `CompositableClient::AddTextureClient`, and the ImageBridge send/receive failure path to identify exactly how a false Serialize result propagates.
+2. Determine whether a valid Mach send right can be created at decoder output time without duplicate per-frame export cost, and how it is transferred to the later TextureClient serialization stage.
+3. Trace how `mUseSoftwareImages` is selected and whether it can safely become a per-frame fallback decision without changing decoder selection or color fidelity.
+4. Inspect the precise iOS ImageBridge topology selection and confirm the endpoint receiving these descriptors.
+5. No code changes or build until a complete frame-preserving failure design is proven.
