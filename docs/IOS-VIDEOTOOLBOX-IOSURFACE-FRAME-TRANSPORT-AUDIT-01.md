@@ -1116,3 +1116,90 @@ Do not switch UIKit's default mUseSoftwareImages value yet. The candidate is sou
 - CVOpenGLESTextureCache integration with Gecko WebRender external images: Not implemented / not verified
 - iOS 15/16 device compatibility and thermal benefit: Not tested
 - No source patch or build in this section.
+
+## 14. WebRender external-image ownership and EAGL thread integration
+
+This section traces the pinned Gecko external-image registration and lifetime path needed by a future UIKit CoreVideo texture host. The findings below are source-audited at Gecko `33d569888c777e03a147c8318550602589eca55d`.
+
+### 14.1 The integration contract is a pair of hosts, not just a GL texture
+
+The existing architecture separates two responsibilities:
+
+- A compositor-side `layers::TextureHost` owns/represents the incoming texture descriptor, supplies size/format/color metadata, emits WebRender resource updates, and controls registration lifetime.
+- A render-thread-side `wr::RenderTextureHost` implements `Lock(channel, GLContext*)` / `Unlock()` and returns the external GL texture or raw plane data to WebRender.
+
+`TextureHost::EnsureRenderTexture()` allocates/accepts an ExternalImageId and invokes the subclass's `CreateRenderTexture()`. The corresponding host registers the render-side object through `RenderThread::RegisterExternalImage()`. `TextureHost::Finalize()` calls `MaybeDestroyRenderTexture()`, which unregisters that ID. A UIKit solution therefore needs a producer/descriptor path plus both host halves; implementing only a `RenderTextureHost` is insufficient.
+
+The ordinary `BufferTextureHost::CreateRenderTexture()` demonstrates the registration pattern, but its `RenderBufferTextureHost` wraps CPU/shared-memory planes. Android `SurfaceTextureHost::CreateRenderTexture()` demonstrates a platform-native producer host registering a platform-specific render host. These are architectural examples, not a ready iOS implementation.
+
+### 14.2 RenderThread is the required GL ownership boundary
+
+The pinned `RenderThread.h` explicitly documents that GL context(s) should be created and used on the Renderer thread only. `RenderThread::CreateSingletonGL()`, `SingletonGL()`, and device initialization assert `RenderThread::IsInRenderThread()`. `RenderTextureHost` destruction also release-asserts that it occurs on the RenderThread.
+
+By contrast, `RegisterExternalImage()` and `UnregisterExternalImage()` are documented as callable from any thread and protect the external-image maps with `mRenderTextureMapLock`. Registration is therefore not permission to create/use EAGL objects on the calling thread.
+
+**Design consequence:** create and use `CVOpenGLESTextureCacheRef`, `CVOpenGLESTextureRef`, and their GL texture names lazily from the render host's `Lock(..., aGL)` on the RenderThread, using the exact GL context passed by WebRender. The host must verify that context is an EAGL context and that the cache is bound to that context. Never create or bind these objects in the VideoToolbox output callback or on the decoder/RDD thread. Cache/context teardown and GL deletion must also occur on the owning render thread, including context-loss handling.
+
+### 14.3 Registration and unregistration are asynchronous with respect to host destruction
+
+`RegisterExternalImage()` inserts a ref-counted `RenderTextureHost` into `mRenderTextures` under a mutex. It release-asserts on an ExternalImageId collision. `UnregisterExternalImage()`, when called off the RenderThread, removes the map entry, retains the host in `mRenderTexturesDeferred`, and posts `DeferredRenderTextureHostDestroy()` to the Renderer thread. This ensures the host's destructor runs on the correct thread; it does not itself prove that the GPU has finished sampling the last submitted frame.
+
+The WebRender wrapper pattern adds another layer: `GPUVideoTextureHost` registers a `RenderTextureHostWrapper` that resolves/holds the wrapped render host, while `TextureHost::Finalize()` and `GPUVideoTextureHost::MaybeDestroyRenderTexture()` unregister the IDs they own. `WebRenderTextureHost` explicitly does not unregister the wrapped render host because it does not own its registration. A UIKit design must document which object owns each ID and ensure exactly one unregister for every successful registration.
+
+### 14.4 Frame retirement must be tied to WebRender's use of the image
+
+The existing `AsyncImagePipelineManager::HoldExternalImage()` keeps `TextureHost` objects either until submission or until rendering completes, depending on `NeedsDeferredDeletion()`. The pipeline's render-completion bookkeeping later releases those held references. This is the relevant lifetime model for decoder frames: a `CVPixelBufferRef` and every `CVOpenGLESTextureRef` derived from it must remain retained while WebRender can still access the external image, not merely until the decoder callback returns or the next frame arrives.
+
+A custom host must not interpret `Unlock()` as proof that the GPU has completed all queued sampling. `Unlock()` marks the end of WebRender's external-image lock interval; actual object/frame retirement must follow the existing TextureHost/AsyncImagePipelineManager hold and renderer completion protocol. If the chosen backend or frame route cannot establish that guarantee, retain the buffer conservatively or use the existing copied-YUV fallback. Do not recycle a CVPixelBuffer just because a new frame was decoded.
+
+### 14.5 Plane and metadata contract
+
+The existing MacIOSurface render host exposes per-plane GL handles and dimensions, reports plane count, and returns a combined YUV color-space value. A CoreVideo-backed UIKit host needs equivalent explicit behavior:
+
+- For bi-planar 4:2:0, expose Y and interleaved CbCr as two planes, with their own dimensions and compatible GL formats; do not pretend it is the three-plane `BufferTextureHost` layout.
+- Preserve pixel format, bit depth, full/limited range, matrix, primaries, transfer function/HDR metadata, visible rectangle, and orientation.
+- Return a correct external-image channel for each WebRender image key and ensure the descriptors/resource updates use the same plane count and layout.
+- Validate actual VideoToolbox output format and IOSurface backing at runtime; reject unsupported formats and fall back cleanly.
+
+The current `BufferTextureHost::NumSubTextures() == 3` and its Y/Cb/Cr descriptors cannot simply be copied for a bi-planar CVPixelBuffer. Plane mapping and WebRender's YUV sampling/color conversion must agree exactly.
+
+### 14.6 The GPUVideo wrapper is useful, but not the producer solution
+
+`GPUVideoTextureHost` shows how a WebRender external image can wrap another TextureHost's render image using a second external ID and `RenderTextureHostWrapper`. This can be useful if the new iOS TextureHost is first created and registered through an existing TextureHost lifecycle. However, the existing `GPUVideoTextureClient` is specifically backed by `IGPUVideoSurfaceManager` and a `SurfaceDescriptorGPUVideo`; it does not automatically transport an arbitrary `CVPixelBufferRef` from UIKit VideoToolbox output.
+
+The iOS AppleVTDecoder path currently produces copied planar images. To use a CVPixelBuffer-backed host, a complete producer-to-compositor handoff must be designed: retain/transfer an IOSurface-backed frame across the process boundary, serialize a valid descriptor/handle, create the UIKit TextureHost from it, and then register its RenderTextureHost. The existing MacIOSurface descriptor route remains unavailable on UIKit, and the current `GPUVideoTextureClient` is not a drop-in bridge.
+
+### 14.7 Safe prototype boundary
+
+The next implementation should remain opt-in and should not alter the default UIKit decoder path. Before implementation, the design must settle:
+
+1. The exact cross-process frame descriptor and ownership transfer from VideoToolbox/RDD to the compositor side.
+2. A UIKit-specific TextureHost creation route, including descriptor validation and fallback.
+3. A RenderTextureHost that lazily imports each CVPixelBuffer plane through a RenderThread-owned EAGL/CVOpenGLESTextureCache.
+4. Per-frame ref retention through the WebRender render-completion lifetime, including GPU work still in flight after `Unlock()`.
+5. Exact bi-planar format/color/HDR metadata mapping and context-loss cleanup.
+6. Failure behavior that returns to the existing copied YUV path without corrupting playback.
+
+No source patch is justified yet. The current evidence establishes an architectural insertion point, not a working iOS implementation or a proven reduction in thermal load.
+
+### Evidence status
+
+- TextureHost / RenderTextureHost two-sided architecture: **Source-audited**
+- Register/unregister ownership and ExternalImageId collision assertion: **Source-audited**
+- RenderThread-only GL context and RenderTextureHost destruction: **Source-audited**
+- Off-thread unregister deferred destruction: **Source-audited**
+- AsyncImagePipelineManager frame/reference hold until render completion: **Source-audited**
+- CoreVideo texture cache creation on the RenderThread: **Required design inference; not implemented**
+- CVPixelBuffer retention through actual GPU completion: **Required; not implemented**
+- UIKit-specific TextureHost/RenderTextureHost and cross-process descriptor: **Not implemented**
+- Correct bi-planar YUV/HDR mapping: **Not implemented**
+- Source patches: **None**
+- Full build: **Not started**
+- Device A/B and measured thermal improvement: **Not performed**
+
+## 15. Updated next steps
+
+1. Audit the exact VideoToolbox output process and ImageContainer/TextureClient handoff on iOS to determine where an IOSurface-backed frame can be retained and serialized without copying.
+2. Audit the existing `SurfaceDescriptorMacIOSurface`, IOSurface port/handle serialization, and remote decoder descriptor contracts; identify whether a UIKit-safe descriptor already exists or a new one is required.
+3. Audit WebRender's external-image plane-key/resource-update protocol for two-plane bi-planar YUV and its color-space conversion.
+4. Only after these are proven, write a detailed opt-in implementation plan. Do not change the default decoder path or start a full build.
