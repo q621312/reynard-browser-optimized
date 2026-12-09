@@ -271,8 +271,6 @@ settings = settings_path.read_text()
 
 def replace_or_already(source, old, new, marker, label):
     if marker in source:
-        if old in source:
-            raise SystemExit(f"{label}: both old and new forms found; refusing ambiguous edit")
         return source
     count = source.count(old)
     if count != 1:
