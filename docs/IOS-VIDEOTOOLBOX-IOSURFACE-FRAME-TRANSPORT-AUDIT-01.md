@@ -418,3 +418,87 @@ Potential future work, only after runtime confirmation:
 - Source patches: **None**
 - Full build: **Not started**
 - Device A/B and measured thermal improvement: **Not performed**
+
+## 14. YCbCr TextureClient allocation, copying and recycling: deeper call-chain result
+
+This section resolves whether the native AppleVTDecoder YCbCr path allocates a fresh backing buffer for every frame.
+
+### 14.1 Native AppleVTDecoder call chain
+
+In the UIKit software-image branch, AppleVTDecoder constructs a PlanarYCbCr buffer from the locked CVPixelBuffer Y/Cb/Cr planes and calls VideoData::CreateAndCopyData().
+
+In MediaData.cpp, that function:
+- creates the PlanarYCbCrImage through ImageContainer::CreatePlanarYCbCrImage();
+- calls VideoData::SetVideoDataToImage(..., true /* aCopyData */);
+- the copy path calls PlanarYCbCrImage::CopyData().
+
+For SharedPlanarYCbCrImage, CopyData() calls CreateEmptyBuffer() when the image does not yet own a TextureClient, then calls UpdateYCbCrTextureClient() to copy the source Y/Cb/Cr planes into the mapped TextureClient storage.
+
+The AppleVTDecoder path therefore does not use the FFmpeg-specific preallocation call site found in FFmpegVideoDecoder.cpp. It enters through VideoData::CreateAndCopyData() and the ImageContainer image factory. Do not cite the FFmpeg preallocation call as proof that AppleVTDecoder preallocates its YCbCr destination.
+
+### 14.2 TextureClient backing storage is recycled, not unconditionally reallocated per frame
+
+SharedPlanarYCbCrImage::RecycleAllocator() obtains the ImageClient's TextureClient recycler and sets its maximum pooled-video count to 5 when initializing that recycler.
+
+TextureClientRecycleAllocator::CreateOrRecycle():
+- pops a pooled TextureClient when one is available;
+- checks allocator IPC state and YCbCrTextureClientAllocationHelper::IsCompatible();
+- calls RecycleTexture() for a compatible buffer;
+- allocates a new TextureClient only when no compatible pooled client remains.
+
+RecycleTextureClient() returns a client to the pool only when WillRecycle() is true, the allocator is not destroyed, and the pool is below its configured maximum. Otherwise the holder is released.
+
+The allocator's compatibility check is strict. It compares:
+- picture rect;
+- Y and CbCr plane dimensions;
+- Y and CbCr strides;
+- YUV color space;
+- color depth;
+- stereo mode;
+- chroma subsampling;
+- transfer function.
+
+A resolution/stride/color metadata change can therefore invalidate a pooled buffer and cause a new allocation. This is correctness-preserving; do not weaken compatibility checks to increase reuse.
+
+### 14.3 Reuse does not eliminate the per-frame plane copy
+
+A recycled TextureClient reuses its destination allocation, but SharedPlanarYCbCrImage::CopyData() still calls UpdateYCbCrTextureClient() for each newly decoded image. That routine maps the destination YCbCr storage and calls MappedYCbCrChannelData::CopyInto() for the Y, Cb and Cr channels.
+
+Thus:
+- backing allocation can be reused across frames;
+- decoded Y/Cb/Cr bytes are still copied into the recycled backing storage each frame;
+- the later WebGL YUV upload still uploads the three planes to reusable GL textures;
+- these are distinct copy/upload stages, not evidence of duplicate full-frame RGB conversions.
+
+### 14.4 Lifetime is intentionally tied to compositor release
+
+The TextureClient recycler does not make a buffer reusable merely because the decoder has produced another frame. Reuse depends on the TextureClient's reference/notification lifecycle and WillRecycle state. The compositor may still be reading a frame; recycling it early would overwrite data still in use and corrupt rendering.
+
+The pool cap of 5 is a bound on pooled idle clients, not the total number of live/in-flight video frame buffers. In-flight buffers can exceed the idle pool cap while compositor/VideoFrame references remain outstanding.
+
+### 14.5 Optimization assessment
+
+The source already contains two important optimizations:
+- compatible YCbCr TextureClient backing allocations can be recycled (up to the configured idle pool limit);
+- the WebGL GL helper reuses its three plane textures while dimensions remain stable.
+
+The remaining confirmed work in this conditional path is the per-frame CPU copy from VideoToolbox's mapped planes into TextureClient storage, followed by the three per-frame GPU plane uploads.
+
+No safe one-line patch is established:
+- bypassing CopyData requires an ownership-transfer/adoption API; SharedPlanarYCbCrImage::AdoptData() currently asserts and returns NS_ERROR_NOT_IMPLEMENTED;
+- returning a producer-owned CVPixelBuffer/IOSurface requires a complete iOS-compatible import and lifetime/synchronization path, not just skipping the copy;
+- reusing a TextureClient before compositor release is unsafe;
+- weakening the allocator compatibility predicate risks stale dimensions/strides/color metadata and memory corruption or incorrect colors.
+
+### 14.6 Updated evidence status
+
+- AppleVTDecoder → VideoData::CreateAndCopyData → ImageContainer image factory → SetVideoDataToImage(copy=true): **Audited**
+- SharedPlanarYCbCrImage::CopyData → CreateEmptyBuffer → TextureClient recycler: **Audited**
+- YCbCr backing allocation reuse: **Implemented upstream in pinned Gecko**
+- Per-frame Y/Cb/Cr copy into TextureClient: **Confirmed by source**
+- Recycle compatibility gates and five-idle-client pool limit: **Audited**
+- Actual ImageContainer factory result and recycler hit rate in the user's target build: **Not runtime verified**
+- Whether the user's WebGL live stream uses this native AppleVTDecoder route: **Unknown**
+- Source patches: **None**
+- Full build: **Not started**
+- Device A/B and measured thermal improvement: **Not performed**
