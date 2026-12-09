@@ -1,0 +1,30 @@
+diff --git a/dom/media/platforms/apple/AppleDecoderModule.cpp b/dom/media/platforms/apple/AppleDecoderModule.cpp
+--- a/dom/media/platforms/apple/AppleDecoderModule.cpp
++++ b/dom/media/platforms/apple/AppleDecoderModule.cpp
+@@ -365,10 +365,23 @@ bool AppleDecoderModule::CanCreateHWDecoder(const MediaCodec& aCodec) {
+   }
+   nsAutoCString failureReason;
+   bool hwSupport = decoder->IsHardwareAccelerated(failureReason);
+   if (!hwSupport) {
++#ifdef MOZ_WIDGET_UIKIT
++    // Reynard's iOS 15/16 compatibility guard intentionally skips querying
++    // VTSessionCopyProperty(UsingHardwareAcceleratedVideoDecoder). In that
++    // case the decoder's Boolean state remains false because it is unknown,
++    // not because VideoToolbox selected software decoding.
++    //
++    // This is a codec-capability probe: VTIsHardwareDecodeSupported() already
++    // succeeded above and a real VideoToolbox session was created successfully.
++    // Do not turn the unavailable per-session property into a false-negative
++    // hardware capability result on iOS 15/16.
++    if (!__builtin_available(iOS 17.0, *)) {
++      MOZ_LOG_FMT(sPDMLog, LogLevel::Debug,
++                  "VT hardware session state is unavailable on this iOS version; "
++                  "retaining VideoToolbox hardware capability result");
++      return true;
++    }
++#endif
+     MOZ_LOG_FMT(sPDMLog, LogLevel::Debug, "VT decoder failed to use HW : '{}'",
+                 failureReason.get());
+   }
+   return hwSupport;
+ }
