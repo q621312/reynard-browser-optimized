@@ -382,7 +382,9 @@ settings = replace_or_already(
     "        case .screenAwake:\n            return\n",
     "        case .screenAwake:\n            return\n"
     "        case .videoDecoding:\n            return\n",
-    "case .videoDecoding:\n            return",
+    "        case .videoDecoding:\n            return\n"
+    "        }\n"
+    "        viewController.navigationController?.pushViewController(destination, animated: true)",
     "video decoder row selection",
 )
 
