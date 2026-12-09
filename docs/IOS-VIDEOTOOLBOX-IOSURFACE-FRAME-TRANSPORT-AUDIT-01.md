@@ -1435,3 +1435,57 @@ A UIKit-specific descriptor using `IOSurfacePort` now has a known IPDL precedent
 3. Inspect IPDL comparability rules and prototype only a compile-independent schema sketch for a MoveOnly IOSurfacePort descriptor; do not change source yet.
 4. Inspect the iOS app's generated/default preference packaging to confirm no runtime override changes the decoder process.
 5. Keep the current copied-YUV decoder path as the default until the full lifetime and fallback design is established.
+
+
+## 22. UIKit descriptor reception has two additional explicit rejection points
+
+A focused receiver-side trace confirms that the existing SurfaceDescriptorMacIOSurface route is not merely missing the WebRender importer. The descriptor is rejected before a usable host can be created on UIKit.
+
+### 22.1 ImageBridgeParent explicitly whitelists MacIOSurface only on macOS
+
+In ImageBridgeParent::AllocPTextureParent(), the accepted descriptor switch includes SurfaceDescriptorMacIOSurface only under the XP_MACOSX preprocessor branch. The UIKit target therefore reaches the default unsupported-descriptor branch and returns null (with an unreachable assertion) if this descriptor is sent through ImageBridge.
+
+### 22.2 The generic TextureHost path reaches an OGL factory that is also macOS-only
+
+TextureHost::Create routes TSurfaceDescriptorMacIOSurface to CreateTextureHostOGL(). Inside that factory, construction of MacIOSurfaceTextureHostOGL is guarded by #ifdef XP_MACOSX, not MOZ_WIDGET_TOOLKIT == "uikit".
+
+On UIKit, the descriptor falls through to the factory's unsupported-descriptor default and produces no TextureHost. Thus even a direct CompositorBridge TextureHost allocation cannot currently make this descriptor render on iOS.
+
+### 22.3 The iOS integration surface is larger than the two original blockers
+
+The current path has these independent gates:
+
+1. AppleVTDecoder UIKit constructor selects copied software images by default.
+2. The alternate output can produce a MacIOSurfaceImage, but only when the software-image mode is disabled.
+3. MacIOSurfaceTextureData::Serialize() emits the existing numeric-ID descriptor.
+4. ImageBridgeParent rejects this descriptor on UIKit.
+5. The generic TextureHost factory does not instantiate MacIOSurfaceTextureHostOGL on UIKit.
+6. If the factory were broadened alone, its current RenderTextureHost importer reaches MacIOSurface::BindTexImage(), which is unimplemented on UIKit and crashes.
+7. A new importer still needs the correct RenderThread EAGL context and the IOSurface Mach-port lifetime contract established in previous sections.
+
+A correct patch therefore needs a UIKit-specific descriptor receive case in ImageBridgeParent where applicable, a UIKit TextureHost factory route, and a distinct UIKit RenderTextureHost importer. These should be wired together as one opt-in feature with strict format validation and a copied-YUV fallback. Do not broaden the existing macOS cases without a platform-specific importer.
+
+### 22.4 What is known and what remains unknown about the receiving process
+
+ImageBridgeParent has both a same-process creation path and a GPU-process creation path. The current source therefore supports more than one receiver topology. The actual Reynard runtime path still depends on compositor/GPU process startup and the KnowsCompositor / TextureForwarder instance supplied to the image. The current audit does not claim that every iOS frame necessarily crosses a process boundary; it establishes that any route which sends the existing MacIOSurface descriptor to ImageBridge is rejected on UIKit, and that the generic OGL TextureHost factory also lacks the UIKit case.
+
+The next audit should inspect Reynard's actual iOS compositor startup and the KnowsCompositor forwarding path before choosing where the Mach-port descriptor is consumed.
+
+### Evidence status
+
+- ImageBridgeParent MacIOSurface descriptor case: **Explicitly XP_MACOSX-only**
+- TextureHostOGL MacIOSurface factory case: **Explicitly XP_MACOSX-only**
+- Generic TextureHost dispatch to OGL factory: **Source-audited**
+- Current UIKit descriptor receiver path: **Rejected / no usable host**
+- Actual Reynard receiver process and forwarder selection: **Not yet runtime-verified**
+- Required patch surface: **ImageBridgeParent (if ImageBridge route), TextureHostOGL factory, new UIKit RenderTextureHost, and descriptor/producer serialization**
+- Source patches: **None**
+- Full build: **Not started**
+- Device A/B and measured thermal improvement: **Not performed**
+
+## 23. Next audit
+
+1. Trace the app's iOS compositor startup and determine whether the video ImageContainer uses same-process ImageBridge, GPU-process ImageBridge, or CompositorBridge.
+2. Trace KnowsCompositor::GetTextureForwarder() for the AppleVTDecoder-produced MacIOSurfaceImage to identify the exact allocator and receiver.
+3. Inspect TextureHost actor lifetime and the existing TextureClient hold/release notifications to connect IOSurfacePort release to renderer frame retirement.
+4. Only after receiver topology and ownership are proven, design the unified UIKit descriptor/host patch set. Keep it opt-in and do not build yet.
