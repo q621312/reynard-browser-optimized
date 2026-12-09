@@ -609,3 +609,63 @@ Do not force ASYNCHRONOUS mode or bypass ImageBridge failure handling. The fallb
 - Source patches: **None**
 - Full build: **Not started**
 - Device A/B and measured thermal improvement: **Not performed**
+
+## 19. ImageBridgeChild initialization and the ImageClient availability gate
+
+The pinned source exposes the lifecycle that determines whether the asynchronous HTMLMediaElement ImageContainer can select SharedPlanarYCbCrImage.
+
+### 19.1 ImageBridgeChild is created as part of compositor protocol setup
+
+GPUProcessManager::CreateTopLevelCompositor() calls EnsureProtocolsReady() before creating the compositor session.
+
+EnsureProtocolsReady() calls:
+- EnsureCompositorManagerChild();
+- EnsureImageBridgeChild();
+- EnsureVRManager().
+
+EnsureImageBridgeChild():
+- returns immediately if ImageBridgeChild::GetSingleton() already exists;
+- calls ImageBridgeChild::InitSameProcess() when no GPU child process is used;
+- otherwise creates PImageBridge endpoints and calls ImageBridgeChild::InitWithGPUProcess().
+
+Both ImageBridge initialization methods create the named ImageBridgeChld thread and publish the singleton only after dispatching the IPDL bind operation to that thread. The same-process path creates ImageBridgeParent in the same process; the GPU-process path binds the child endpoint to the GPU process.
+
+This establishes that a compositor session created through GPUProcessManager's normal top-level path also establishes ImageBridgeChild before the session is returned.
+
+### 19.2 What this means for native HTMLMediaElement video
+
+Combining sections 17 and 19:
+
+1. HTMLMediaElement lazily creates an ASYNCHRONOUS VideoFrameContainer ImageContainer.
+2. A normal top-level compositor creation through GPUProcessManager first calls EnsureProtocolsReady().
+3. That setup initializes ImageBridgeChild, either same-process or with the GPU process.
+4. When the video ImageContainer is later created, EnsureImageClient() can obtain the singleton and call CreateImageClient().
+5. CreateImageClient() synchronously dispatches creation to the ImageBridge thread; CreateImageClientNow() checks CanSend(), creates the ImageClient, and connects it to the ImageContainer.
+
+For this normal lifecycle, ImageBridge availability is expected before the first HTML video frame. However, the source still has legitimate fallback cases: compositor setup not yet performed, ImageBridge teardown/restart, actor not sendable, or ImageClient creation failure.
+
+### 19.3 Remaining distinction: ImageClientSingle vs shared TextureClient recycler
+
+The existence of ImageClient does not by itself prove the factory chooses the first SharedPlanarYCbCrImage branch. The factory explicitly checks ImageClient::AsImageClientSingle(). If that returns false, it can still select the SharedPlanarYCbCrImage recycle-allocator branch only if a recycle allocator is installed; otherwise it falls back to RecyclingPlanarYCbCrImage.
+
+The next source check is therefore the concrete ImageClient type returned for CompositableType::IMAGE and the semantics of AsImageClientSingle() on the iOS WebRender compositor. Do not infer this from the existence of ImageBridgeChild alone.
+
+### 19.4 Scope and limitations
+
+- This is a source-level lifecycle result for the normal top-level compositor path, not a runtime trace of the user's installed Reynard build.
+- It does not prove that a specific page uses native HTMLMediaElement/AppleVTDecoder.
+- It does not establish which ImageClient subclass is returned or whether AsImageClientSingle() is true.
+- It does not establish GPU process enabled/disabled state for the user's exact build configuration.
+
+## 20. Revised status
+
+- HTMLMediaElement ImageContainer: **ASYNCHRONOUS — Audited**
+- GPUProcessManager top-level compositor → EnsureProtocolsReady → ImageBridgeChild: **Audited**
+- ImageBridge same-process and GPU-process initialization: **Audited**
+- ImageClient creation path and CanSend gate: **Audited**
+- Concrete ImageClient subclass / AsImageClientSingle() on iOS: **Open**
+- Actual ImageContainer factory result in target runtime: **Not runtime verified**
+- User's WebGL2 live page source path: **Unknown**
+- Source patches: **None**
+- Full build: **Not started**
+- Device A/B and measured thermal improvement: **Not performed**
