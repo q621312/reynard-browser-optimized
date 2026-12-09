@@ -24,7 +24,7 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/
 +  AutoCFTypeRef<CFDictionaryRef> spec(CreateDecoderSpecification(forceHardware));
  
    // Contruct output configuration.
-@@ -771,6 +774,20 @@
+@@ -771,6 +774,19 @@
        VTDecompressionSessionCreate(kCFAllocatorDefault, mFormat,
                                     spec,  // Video decoder selection.
                                     outputConfiguration,  // Output video format.
@@ -36,7 +36,7 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/
 +    // broken merely because the forced request is unsupported.
 +    LOG("AppleVTDecoder: forced hardware decoder creation failed: {}; retrying with Gecko default selection",
 +        rv);
-++    AutoCFTypeRef<CFDictionaryRef> fallbackSpec(CreateDecoderSpecification(false));
++    AutoCFTypeRef<CFDictionaryRef> fallbackSpec(CreateDecoderSpecification(false));
 +    rv = VTDecompressionSessionCreate(kCFAllocatorDefault, mFormat,
 +                                     fallbackSpec,  // Fallback decoder selection.
 +                                     outputConfiguration,  // Output video format.
