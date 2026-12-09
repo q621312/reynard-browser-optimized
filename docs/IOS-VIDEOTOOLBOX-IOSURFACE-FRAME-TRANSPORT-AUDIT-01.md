@@ -1724,3 +1724,75 @@ The actual process topology for the user's iOS playback path is not yet establis
 ### 28.9 Production HTMLMediaElement construction callsite confirmed
 
 The pinned `dom/media/mediaelement/HTMLMediaElement.cpp` implementation of `HTMLMediaElement::GetVideoFrameContainer()` explicitly constructs a `VideoFrameContainer` with `ImageUsageType::VideoFrameContainer` and `ImageContainer::ASYNCHRONOUS`. This closes the prior uncertainty for standard HTMLMediaElement video: it is not merely a test-only async configuration. Together with `ImageContainer::EnsureImageClient()` and the IMAGE → `ImageClientSingle` factory, the standard HTML video path is source-traced through ImageBridge. The conclusion remains conditional on the actual player using Gecko's HTMLMediaElement; a WebGL canvas element by itself does not establish that.
+
+
+## 29. Apple CoreVideo pool-reuse contract, Mach-port fallback, and P010 import
+
+### 29.1 The current decoder retains IOSurface, not CVPixelBuffer
+
+Pinned `AppleVTDecoder::OutputFrame()` obtains the backing surface with:
+
+`CFTypeRefPtr<IOSurfaceRef>::WrapUnderGetRule(CVPixelBufferGetIOSurface(aImage))`
+
+That retains the IOSurface reference according to the Core Foundation Get-rule. It then constructs `MacIOSurface`, whose constructor increments the IOSurface per-process use count and whose destructor decrements it. The MacIOSurface object is held by MacIOSurfaceImage and subsequently by the TextureClient/TextureHost path.
+
+The code does **not** retain the originating CVPixelBufferRef in the resulting VideoData/Image. The VideoToolbox callback forwards the callback's image directly to OutputFrame; no CVPixelBufferRetain is visible in this path.
+
+This alone is not enough to call it a bug. Apple's documented CoreVideo contract specifically describes how IOSurface sharing across processes prevents CVPixelBufferPool reuse: using `IOSurfaceCreateMachPort` and `IOSurfaceLookupFromMachPort` lets CoreVideo/IOSurface handle pool safety, while passing IOSurface IDs does not. This is directly relevant to the Reynard overlay's Mach-port descriptor addition.
+
+### 29.2 The Mach-port path is a correctness feature, not just a lifetime convenience
+
+Apple's `CVPixelBufferCreateWithIOSurface` documentation explicitly warns that a CVPixelBufferPool must not reuse a pixel buffer whose IOSurface is still in use by another process. It states that CoreVideo and IOSurface handle this when sharing with `IOSurfaceCreateMachPort` + `IOSurfaceLookupFromMachPort`, but not when passing IOSurface IDs.
+
+The Reynard overlay follows the safe documented mechanism in the normal case:
+- sender serializes an `IOSurfacePort` created with `IOSurfaceCreateMachPort`;
+- receiver first calls `IOSurfaceLookupFromMachPort` through `IOSurfacePort::GetSurface()`;
+- receiver creates a retained MacIOSurface from the returned IOSurfaceRef.
+
+However, the receiver helper explicitly falls back to `MacIOSurface::LookupSurface(surfaceId,...)` if the Mach-port lookup fails. The serializer also returns true without checking that `IOSurfaceCreateMachPort` produced a valid send right. Thus the ID fallback can bypass the exact pool-reuse protection Apple documents.
+
+This elevates the fallback from a theoretical ownership concern to a documented cross-process pool-safety risk **if this descriptor crosses process boundaries and the Mach-port path fails**. Whether the actual Reynard iOS topology crosses a process boundary on the relevant configuration remains to be confirmed. Do not remove the fallback blindly: first establish topology and define a safe failure mode. For a cross-process route, the preferred design is fail-closed (reject the IOSurface frame and use the existing copied-YUV path) when the required Mach port cannot be created or resolved; do not silently downgrade to ID-only sharing.
+
+### 29.3 CVPixelBuffer retention versus IOSurface port
+
+Retaining CVPixelBufferRef for the entire displayed-frame lifetime could also prevent its pool object from being returned while the frame is in use, but it adds another CoreVideo object reference and may extend pool occupancy. Apple's documented Mach-port mechanism is specifically intended to protect cross-process IOSurface-backed CVPixelBufferPool reuse without relying on a raw IOSurface ID. Before adding a CVPixelBufferRef field to every VideoData frame, test the current Mach-port path under a high-frame-rate pool-reuse stress test and confirm the process topology. Do not add both mechanisms without evidence; doing so can increase decoder pool pressure and memory residency.
+
+The VideoToolbox callback documentation says the decompressor may still reference the returned imageBuffer when `kVTDecodeInfo_ImageBufferModifiable` is not set. Gecko does not modify the returned buffer in the IOSurface branch; it only creates a retained IOSurface view for rendering. This callback note is not itself a guarantee of the buffer's lifetime after the callback returns, so the pool-reuse protection above remains important.
+
+### 29.4 P010 EAGL import: exact format mapping
+
+The Reynard 0.24.3 `MacIOSurface.cpp.patch` adds an iOS EAGL import path. For NV12 it selects:
+- Y plane: `GL_LUMINANCE`, `GL_UNSIGNED_BYTE`
+- UV plane: `GL_RG8` internal format, `GL_RG` format, `GL_UNSIGNED_BYTE`
+
+For P010 it selects:
+- Y plane: `GL_LUMINANCE`, `GL_UNSIGNED_SHORT`
+- UV plane: `GL_RG16` internal format, `GL_RG` format, `GL_UNSIGNED_SHORT`
+- `aOutReadFormat` reports `SurfaceFormat::P010`
+
+This is an intentional legacy-luminance representation for the Y plane, not an `R16` import. The 10-bit IOSurface itself is recognized by `MacIOSurface::SurfaceFormatForPixelFormat()` as P010, and the EAGL import uses 16-bit component types. The source does not establish that this is incorrect: EAGL's `texImageIOSurface` API is a platform-specific IOSurface import and should not be judged solely by generic WebGL texture format rules. Conversely, there is no device evidence here proving that all iOS 15/16 EAGL drivers accept this exact P010 mapping and sample it correctly.
+
+Keep P010 as a targeted device-validation item: test 10-bit limited/full-range patterns, neutral chroma, gradients, HDR transfer/primaries, plane dimensions/strides, and compare against the software-copy path. Do not change the format mapping based only on the apparent GL_LUMINANCE versus R16 difference.
+
+### 29.5 Updated evidence and proposed disposition
+
+- OutputFrame retains IOSurface via Get-rule, not CVPixelBufferRef: **Pinned-source audited**
+- MacIOSurface increments/decrements IOSurface use count: **Pinned-source audited**
+- Apple documents Mach-port sharing as the CVPixelBufferPool-safe cross-process path and explicitly excludes raw IOSurface IDs: **Apple API documentation confirmed**
+- Reynard serializes Mach port but does not check for an invalid port before returning success: **Overlay-patch audited**
+- Reynard receiver falls back to numeric IOSurface ID after port lookup failure: **Overlay-patch audited**
+- ID fallback can bypass documented cross-process pool-reuse safety: **Documented conditional risk**
+- Actual iOS process topology for this build: **Not yet established**
+- P010 mapping is GL_LUMINANCE/UNSIGNED_SHORT for Y and GL_RG16/UNSIGNED_SHORT for UV: **Overlay-patch audited**
+- P010 mapping is wrong or visually inaccurate: **Not established**
+- CVPixelBuffer retention patch justified now: **No; first validate Mach-port path and pool behavior**
+- Fail-closed cross-process fallback: **Strong candidate after process topology confirmation**
+- Any source code change, patch application, build, device test, or thermal measurement in this audit: **None**
+
+### 29.6 Next audit
+
+1. Establish the actual iOS ImageBridge/compositor process topology for Reynard's build configuration and confirm whether the IOSurface descriptor crosses a process boundary.
+2. Inspect the exact IOSurfacePort serialization/deserialization failure handling and add static validation for invalid send rights before deciding a fail-closed implementation.
+3. Trace the iOS decoder's actual VideoToolbox output pixel formats and determine whether P010 is reachable in the user's playback workload.
+4. Design a device test that rapidly reuses decoder output surfaces while the compositor intentionally lags; compare port-based transport with the existing copy fallback and verify frame integrity.
+5. Keep the current patch set unchanged until these conditions are known. No build yet.
