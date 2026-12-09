@@ -1348,3 +1348,90 @@ Thus the source does not justify an unconditional claim that iOS AppleVTDecoder 
 2. Inspect the IPDL/Chrome IPC serialization constraints for `IOSurfacePort` and whether a move-only send right can be added to a new descriptor.
 3. Determine whether the IOSurface Mach-port lifetime also prevents VideoToolbox's source pool from reusing the underlying CVPixelBuffer on the supported iOS versions; do not infer this from the class comment alone.
 4. If those conditions hold, update the proposed UIKit descriptor/TextureHost design. No patch or build yet.
+
+
+## 20. IPDL MoveOnly precedent and the default iOS decoder process
+
+This audit resolves two important unknowns from section 18.
+
+### 20.1 Gecko already transports IOSurfacePort as a MoveOnly IPDL field
+
+The pinned `gfx/layers/ipc/PNativeLayerRemote.ipdl` contains the exact declaration pattern:
+
+```ipdl
+[MoveOnly] using mozilla::layers::IOSurfacePort from "mozilla/layers/IOSurfacePort.h";
+```
+
+It then embeds that type directly in an IPDL struct:
+
+```ipdl
+struct SurfaceTransferMacOS {
+  IOSurfacePort Surface;
+};
+```
+
+The protocol sends this struct in an asynchronous command array. This proves that Gecko's IPDL generator and IPC layer already support a move-only `IOSurfacePort` member in a transmitted struct. The existing helper is not limited to Chrome IPC `ParamTraits`; the same type is already used through generated IPDL serialization.
+
+**Design consequence:** a separate UIKit IOSurface descriptor carrying `IOSurfacePort` is technically plausible without inventing a new Mach-port wrapper. A targeted descriptor can follow the same `[MoveOnly] using` pattern in `LayersSurfaces.ipdlh`. Whether it can safely be added to the existing `[Comparable] SurfaceDescriptor` union without changing its comparability contract still needs an IPDL-generation check. A new descriptor variant should not silently change existing macOS serialization.
+
+The source also confirms `IOSurfacePort.cpp` is part of the common layers source list and the MacIOSurface texture client/host source files are compiled for both `cocoa` and `uikit`.
+
+### 20.2 Default Gecko iOS configuration selects AppleMedia in the Content process
+
+The pinned `StaticPrefList.yaml` gives the following defaults for UIKit/iOS:
+
+| Preference | iOS default | Consequence |
+|---|---:|---|
+| `media.gpu-process-decoder` | false | No default GPU-process remote decoder module |
+| `media.rdd-process.enabled` | false | No default RDD remote decoder module |
+| `media.utility-process.enabled` | false | No default Utility remote decoder module |
+| `media.allow-audio-non-utility` | `@IS_IOS@` = true | Enables in-process non-Utility PDM initialization |
+
+In `PDMFactory::CreateContentPDMs()`, the remote GPU/RDD/Utility decoder modules are only added when their corresponding prefs are true. The `media.allow-audio-non-utility` gate then allows `AppleDecoderModule::Create()` to be started in the current Content process.
+
+Therefore, for the pinned Gecko defaults, the expected Apple VideoToolbox decoder route on iOS is **in the Content process**, not RDD or Utility. This corrects the earlier uncertainty: a Content→GPU descriptor hop is not the default AppleVTDecoder path. It may still be changed by app prefs or a future build configuration, and the actual installed Reynard runtime prefs have not yet been inspected.
+
+The current optimized workflow clones Reynard 0.24.3, applies the overlay, updates the pinned Gecko source, applies Gecko patches, and builds the iOS app. The workflow itself contains no explicit media-process preference override. A targeted search of the overlay branch found no direct assignments for the four process prefs, but this is not a substitute for reading the final packaged app's effective prefs at runtime.
+
+### 20.3 Revised transport topology
+
+Under the default pinned iOS configuration, the most likely direct frame route is:
+
+`AppleVTDecoder (Content process)`
+→ `VideoData / MacIOSurfaceImage`
+→ `MacIOSurfaceTextureData::Serialize()`
+→ `SurfaceDescriptorMacIOSurface`
+→ `TextureHost` in the receiving compositor process.
+
+The exact receiving process depends on the iOS compositor architecture and must still be traced. The important correction is that the producer is not presumed to be in RDD. The frame descriptor still uses a numeric IOSurface ID today, so the cross-process CVPixelBufferPool reuse issue remains if this route crosses a process boundary.
+
+A UIKit-specific descriptor using `IOSurfacePort` now has a known IPDL precedent. It still needs:
+- a descriptor/union representation compatible with IPDL comparability and move-only semantics;
+- producer-side serialization that creates the port while the originating CVPixelBuffer remains retained;
+- receiver-side IOSurface lookup and port retention until WebRender frame retirement;
+- proof that this prevents VideoToolbox pool reuse for the complete GPU sampling lifetime on iOS 15/16;
+- a clean fallback to copied YUV when any step fails.
+
+### Evidence status
+
+- MoveOnly IOSurfacePort in a transmitted IPDL struct: **Source-audited precedent**
+- IOSurfacePort common source inclusion: **Source-audited**
+- MacIOSurface texture client/host compilation for UIKit: **Source-audited**
+- Default iOS GPU/RDD/Utility decoder prefs: **Source-audited**
+- Default iOS in-process AppleDecoderModule gate: **Source-audited**
+- Expected default AppleVTDecoder process: **Content process under pinned Gecko defaults; runtime override not ruled out**
+- Reynard packaged effective prefs: **Not inspected**
+- Exact receiving compositor process: **Not yet traced**
+- New move-only SurfaceDescriptor variant and IPDL comparability: **Not implemented / generator validation pending**
+- Mach-port lifetime protecting the actual VideoToolbox pool on iOS 15/16: **Not device-verified**
+- Source patches: **None**
+- Full build: **Not started**
+- Device A/B and measured thermal improvement: **Not performed**
+
+## 21. Next audit
+
+1. Trace the iOS CompositorBridge / ImageBridge / TextureForwarder route and identify the exact receiver process for `MacIOSurfaceTextureData`.
+2. Trace how the current UIKit `MacIOSurfaceImage` gets a `TextureClient` and whether its IOSurface reference remains alive until TextureHost/renderer completion.
+3. Inspect IPDL comparability rules and prototype only a compile-independent schema sketch for a MoveOnly IOSurfacePort descriptor; do not change source yet.
+4. Inspect the iOS app's generated/default preference packaging to confirm no runtime override changes the decoder process.
+5. Keep the current copied-YUV decoder path as the default until the full lifetime and fallback design is established.
