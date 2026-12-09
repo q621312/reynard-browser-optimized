@@ -28,7 +28,16 @@ The Reynard 0.24.3 source patch changes the UIKit constructor policy from always
 
 Its output configuration also selects the iOS OpenGLES compatibility key and, for the IOSurface path, requests an IOSurface-backed bi-planar YUV output. This is a meaningful optimization candidate, but it is only beneficial when the actual device compositor can consume the IOSurface path correctly. It must be measured for frame pacing, GPU cost, CPU copies, memory retention and visual correctness.
 
-### B. The iOS 17 availability guard causes an observability and capability-probe problem on iOS 15/16
+### B. The IOSurface output can reach WebRender through an EAGL texture path
+
+The pinned Gecko source contains a concrete IOSurface-to-WebRender path:
+- `MacIOSurfaceImage::GetTextureClient()` creates a `MacIOSurfaceTextureData` wrapper around the existing surface.
+- `MacIOSurfaceTextureHostOGL` resolves the IOSurface by ID and registers it as an external WebRender image.
+- `RenderMacIOSurfaceTextureHost` uses `GLContextEAGL` on iOS and binds the IOSurface planes as GL textures through `MacIOSurface::BindTexImage()`.
+
+This confirms that the `mUseSoftwareImages == false` branch is not merely a different CPU image container: it can hand the VideoToolbox IOSurface into the iOS WebRender/EAGL texture pipeline without the explicit YUV plane copy in `OutputFrame()`. It is a strong optimization candidate. It is not proof that the entire pipeline is zero-copy: compositor sampling, synchronization, color conversion, GPU bandwidth and surface lifetime still have costs.
+
+### C. The iOS 17 availability guard causes an observability and capability-probe problem on iOS 15/16
 
 The Reynard patch wraps the following query in `if (__builtin_available(iOS 17.0, *))`. This guard is consistent with the iOS 17 availability introduced for the property in newer Apple SDK headers; it must not be removed blindly just because older macOS SDK headers exposed a similarly named key.
 
@@ -49,7 +58,7 @@ Consequences:
 
 Do not "fix" this by unconditionally calling an API whose availability is restricted. Use a conservative tri-state model (hardware confirmed / software confirmed / unknown), and prevent unknown from being reported as confirmed software. For decoder capability verification, distinguish platform codec capability from confirmed session-level hardware use. Keep normal VideoToolbox fallback.
 
-### C. The force-hardware preference is an iOS 17+ strict request, not a universal hardware switch
+### D. The force-hardware preference is an iOS 17+ strict request, not a universal hardware switch
 
 The overlay adds `media.apple.hardware-video-decoding.force` and attempts to use `kVTVideoDecoderSpecification_RequireHardwareAcceleratedVideoDecoder`. Newer Apple SDK headers mark this strict-require key as iOS 17+. `CreateDecoderSpecification(bool)` correctly returns null before constructing that dictionary on earlier iOS versions.
 
@@ -60,7 +69,7 @@ On iOS 15/16:
 
 Any UI should communicate the actual availability of this strict option, and normal hardware selection should remain enabled according to Gecko's existing capability and blacklist logic.
 
-### D. Native Gecko video decode is not the same as a JavaScript/Canvas live-stream player
+### E. Native Gecko video decode is not the same as a JavaScript/Canvas live-stream player
 
 The inspected `AppleVTDecoder` path handles Gecko's native platform decoder pipeline for supported media streams (H.264, HEVC, VP9, AV1 subject to platform and build support).
 
@@ -71,7 +80,7 @@ A site player that demuxes FLV in JavaScript/WASM and paints frames into Canvas/
 
 For the user's previously inspected live page, a canvas-based player was observed. That makes the JS/WASM/Canvas route a high-priority investigation, but it is not sufficient evidence by itself to identify the exact decoder implementation.
 
-### E. Native decoder currently uses asynchronous VideoToolbox decompression
+### F. Native decoder currently uses asynchronous VideoToolbox decompression
 
 The source uses `kVTDecodeFrame_EnableAsynchronousDecompression` and queues output frames in a reorder queue. The frame path includes:
 1. compressed `MediaRawData` sample;
@@ -93,6 +102,7 @@ The source itself includes a FIXME around the input sample buffer ownership/copy
 
 2. **Validate IOSurface path on physical hardware**
    - Confirm the actual compositor type on each target OS/device.
+   - Confirm the IOSurface external-image path reaches the EAGL/WebRender compositor without a CPU readback or intermediate copy.
    - Verify CVPixelBuffer IOSurface backing and output pixel format.
    - Compare CPU time, GPU time, dropped frames, memory footprint and sustained thermal behavior against software copy-out.
    - Keep software-image fallback when IOSurface/compositor interop is unavailable.
