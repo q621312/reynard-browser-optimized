@@ -30,7 +30,7 @@ Its output configuration also selects the iOS OpenGLES compatibility key and, fo
 
 ### B. The iOS 17 availability guard causes an observability and capability-probe problem on iOS 15/16
 
-The Reynard patch wraps the following query in `if (__builtin_available(iOS 17.0, *))`:
+The Reynard patch wraps the following query in `if (__builtin_available(iOS 17.0, *))`. This guard is consistent with the iOS 17 availability introduced for the property in newer Apple SDK headers; it must not be removed blindly just because older macOS SDK headers exposed a similarly named key.
 
 ```cpp
 VTSessionCopyProperty(
@@ -42,15 +42,16 @@ VTSessionCopyProperty(
 The upstream class initializes `mIsHardwareAccelerated(false)` and exposes that value through `IsHardwareAccelerated()`. On iOS 15/16, the guarded query is skipped, so the value remains false even if VideoToolbox actually selected a hardware decoder.
 
 Consequences:
-- Per-frame performance flags that use `mIsHardwareAccelerated` can mislabel hardware playback as software playback.
-- `AppleDecoderModule::CanCreateHWDecoder()` creates a decoder and calls `IsHardwareAccelerated()` to verify codecs other than H.264. HEVC can therefore be falsely classified as lacking hardware support on iOS 15/16.
-- H.264 has a separate `VTIsHardwareDecodeSupported()` capability path and returns true without relying on this probe, so its capability classification is not affected in the same way; however, the instance-level hardware/software telemetry is still inaccurate.
+- On iOS 15/16, `mIsHardwareAccelerated` remains false because the session property is not queried. This value must be treated as **unknown**, not as proof that the active session is software-decoded.
+- Per-frame performance flags that use `mIsHardwareAccelerated` can mislabel an unknown hardware state as software playback.
+- `AppleDecoderModule::CanCreateHWDecoder()` creates a decoder and calls `IsHardwareAccelerated()` to verify codecs other than H.264. This can conservatively reject or fail to positively identify hardware capability on iOS 15/16. The actual decoder session may still use VideoToolbox's platform-default hardware selection; the source inspection alone cannot establish which decoder was selected.
+- H.264 has a separate `VTIsHardwareDecodeSupported()` capability path and returns true without relying on this probe, so its capability classification is not affected in the same way; however, instance-level hardware/software telemetry remains unknown on these OS versions.
 
-Do not "fix" this by unconditionally calling an API whose availability is restricted. Research a supported older-iOS query or use a conservative tri-state model (hardware confirmed / software confirmed / unknown) and prevent unknown from being reported as confirmed software. For decoder capability verification, do not silently treat unknown as unsupported.
+Do not "fix" this by unconditionally calling an API whose availability is restricted. Use a conservative tri-state model (hardware confirmed / software confirmed / unknown), and prevent unknown from being reported as confirmed software. For decoder capability verification, distinguish platform codec capability from confirmed session-level hardware use. Keep normal VideoToolbox fallback.
 
 ### C. The force-hardware preference is an iOS 17+ strict request, not a universal hardware switch
 
-The overlay adds `media.apple.hardware-video-decoding.force` and attempts to use `kVTVideoDecoderSpecification_RequireHardwareAcceleratedVideoDecoder`. However, `CreateDecoderSpecification(bool)` returns null before constructing that dictionary on iOS versions earlier than 17.
+The overlay adds `media.apple.hardware-video-decoding.force` and attempts to use `kVTVideoDecoderSpecification_RequireHardwareAcceleratedVideoDecoder`. Newer Apple SDK headers mark this strict-require key as iOS 17+. `CreateDecoderSpecification(bool)` correctly returns null before constructing that dictionary on earlier iOS versions.
 
 On iOS 15/16:
 - The strict requirement cannot be sent.
