@@ -502,3 +502,47 @@ No safe one-line patch is established:
 - Source patches: **None**
 - Full build: **Not started**
 - Device A/B and measured thermal improvement: **Not performed**
+
+## 15. ImageContainer factory branch: SharedPlanarYCbCrImage is conditional, not guaranteed
+
+A further call-site audit qualifies the previous SharedPlanarYCbCrImage cost model.
+
+ImageContainer::CreatePlanarYCbCrImage() first calls EnsureImageClient(), then selects:
+
+1. SharedPlanarYCbCrImage(mImageClient) when an ImageClient exists and AsImageClientSingle() is true;
+2. SharedPlanarYCbCrImage(mRecycleAllocator) when the container has a recycle allocator;
+3. otherwise ImageFactory::CreatePlanarYCbCrImage(), which returns RecyclingPlanarYCbCrImage backed by BufferRecycleBin.
+
+EnsureImageClient() returns immediately for a synchronous ImageContainer (mIsAsync == false). For asynchronous containers it attempts to obtain ImageBridgeChild and create an ImageClient; failure to obtain ImageBridge/ImageClient leaves the factory fallback possible.
+
+### 15.1 Shared image branch
+
+When the first or second branch is selected, AppleVTDecoder's VideoData::CreateAndCopyData() reaches SharedPlanarYCbCrImage::CopyData(). That image allocates/recycles a YCbCr TextureClient and copies source planes into its mapped storage. Its descriptor can then be SurfaceDescriptorBuffer and the WebGL GPU YUV upload path audited above may apply.
+
+### 15.2 RecyclingPlanarYCbCrImage fallback branch
+
+When neither shared branch is selected, ImageFactory returns RecyclingPlanarYCbCrImage. Its CopyData() obtains storage from BufferRecycleBin via AllocateBuffer(), then copies Y, Cb, Cr (and optional alpha) planes into that buffer with CopyPlane().
+
+This fallback also reuses backing allocations where BufferRecycleBin can provide a compatible buffer, but it is not the SharedPlanarYCbCrImage/TextureClient recycler path. It must not be described as SurfaceDescriptorBuffer → GLBlitHelper YUV upload without tracing the subsequent image export path.
+
+PlanarYCbCrImage::GetAsSourceSurface() creates a DataSourceSurface and calls ConvertYCbCrToRGB() when a CPU RGB surface is requested. The Image::BuildSurfaceDescriptorBuffer() generic export helper obtains GetAsSourceSurface(), maps it for reading, allocates an RGB SurfaceDescriptorBuffer and SwizzleData() copies it. Whether the live path invokes this export helper is a separate runtime/caller question; the source shows the potential CPU YUV→RGB + RGB copy boundary, not proof it occurs for the user's page.
+
+### 15.3 Consequence: the current runtime image factory is a critical unknown
+
+The earlier “one CPU plane copy + three GPU plane uploads” model is valid only when the actual ImageContainer returns SharedPlanarYCbCrImage and the WebGL upload sees its YCbCr SurfaceDescriptorBuffer.
+
+If the actual container selects RecyclingPlanarYCbCrImage, the memory and export path is different and may include CPU YUV→RGB materialization. The pinned Gecko source alone does not identify which ImageContainer mode the user's Reynard GeckoView/media workload uses.
+
+A safe next diagnostic must record the selected Image subclass and descriptor type once per decoder/image pipeline (or aggregate counts), not add per-frame logs. Until that is known, do not apply a patch to the shared image copy or YUV upload path.
+
+## 16. Revised branch-aware status
+
+- ImageContainer async/sync factory selection: **Audited**
+- SharedPlanarYCbCrImage selection conditions: **Audited**
+- RecyclingPlanarYCbCrImage fallback: **Audited**
+- BufferRecycleBin reuse in fallback: **Audited**
+- Potential CPU YUV→RGB export boundary in fallback: **Audited; caller/runtime use unconfirmed**
+- Actual target ImageContainer mode and concrete image subclass: **Not runtime verified**
+- Source patches: **None**
+- Full build: **Not started**
+- Device A/B and measured thermal improvement: **Not performed**
