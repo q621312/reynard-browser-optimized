@@ -32,7 +32,8 @@ for file in \
   ".github/source.json" \
   "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" \
   "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.h" \
-  "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp"; do
+  "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" \
+  "engine/firefox/dom/media/platforms/apple/AppleDecoderModule.cpp"; do
   [[ -f "$SOURCE_ROOT/$file" ]] || { echo "Missing expected source file: $file" >&2; exit 1; }
 done
 
@@ -66,10 +67,12 @@ require "browser/Reynard/Client/Stores/FaviconStore.swift" 'Self.pruneInterval'
 
 # Gecko-side patches must be present in the Firefox submodule after apply-patches.sh.
 require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'dispatch_async(ProcessPriorityQueue(), ^{'
+require "patches/dom/media/platforms/apple/AppleDecoderModule.zzz-ios15-hardware-capability-unknown.patch" 'VT hardware session state is unavailable'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.h" 'CreateDecoderSpecification(bool aRequireHardware)'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'media.apple.hardware-video-decoding.force'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'kVTVideoDecoderSpecification_RequireHardwareAcceleratedVideoDecoder'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'retrying with Gecko default selection'
+require "engine/firefox/dom/media/platforms/apple/AppleDecoderModule.cpp" 'VT hardware session state is unavailable on this iOS version'
 
 if [[ -e "$SOURCE_ROOT/patches/dom/media/platforms/apple/AppleVTDecoder.zz-video-diagnostics.patch" ]]; then
   echo "Redundant per-frame decoder diagnostics patch must not be installed." >&2
