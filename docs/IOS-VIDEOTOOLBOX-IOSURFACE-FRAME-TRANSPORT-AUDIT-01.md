@@ -2009,3 +2009,52 @@ An alternative is to create a second software decoder session, but that would ad
 2. Inspect `VideoData::CreateAndCopyData()` and its planar image copy path for 10-bit P010 support, stride/alignment requirements, and metadata propagation; design the exceptional bi-planar conversion accordingly.
 3. Verify how IOSurfacePort is copied into the IPDL message and released on both successful send and send failure; confirm that a retained port remains alive for the full IPC transit and GPU-use lifetime.
 4. Only after these checks, decide whether to implement the narrow early-port handoff plus bi-planar fallback.
+
+
+## 33. Copy fallback data contract and P010 conversion requirements
+
+### 33.1 VideoData copy API expects three independent planes
+
+Pinned `VideoData::CreateAndCopyData()` accepts `VideoData::YCbCrBuffer`, validates the Y/Cb/Cr planes and then builds `PlanarYCbCrData`. It copies through `PlanarYCbCrImage::CopyData()` unless a platform-specific alternate allocator path is selected. The buffer metadata carries:
+- YUV matrix and color primaries;
+- color depth;
+- chroma subsampling;
+- color range;
+- transfer function and HDR metadata (through `VideoInfo`).
+
+The current AppleVTDecoder software branch fills three plane pointers and byte strides, sets 4:2:0 subsampling, matrix, primaries and range, and calls this API. It is configured to request 8-bit planar output. Do not assume this existing code is a complete generic 10-bit P010 fallback.
+
+### 33.2 The direct VideoToolbox session format is explicit
+
+Pinned `CreateOutputConfiguration()`:
+- For `mUseSoftwareImages == true`, requests `kCVPixelFormatType_420YpCbCr8Planar`.
+- For direct IOSurface mode, requests NV12 8-bit or P010 10-bit according to color depth and range, and requests IOSurface backing plus graphics compatibility.
+
+The Reynard overlay changes the UIKit physical-device branch to select direct mode when a non-software compositor is available. Consequently the session's output pixel format is fixed at session creation; changing a per-frame local boolean cannot turn a returned two-plane NV12/P010 buffer into the three-plane planar format expected by the existing software branch.
+
+### 33.3 Safe exceptional conversion requirements
+
+A fallback helper should build a temporary planar `YCbCrBuffer` view/copy from the original locked CVPixelBuffer:
+- Copy luma row-by-row using its actual byte stride; do not assume stride equals width.
+- NV12: de-interleave the UV plane into separate Cb and Cr planes, using the actual chroma plane stride and ceil-divided chroma dimensions.
+- P010: treat samples as 16-bit containers, preserve the exact 10-bit bit alignment returned by VideoToolbox, and de-interleave 16-bit U/V samples without shifting or truncating. Verify whether this source is LSB- or MSB-aligned from the CoreVideo format contract and actual buffers; do not infer alignment from the EAGL texture upload representation.
+- Set `mColorDepth`, `mChromaSubsampling`, matrix, primaries, range, transfer function and HDR metadata consistently with the original VideoToolbox frame.
+- Keep the visible picture rectangle and coded dimensions distinct; handle odd dimensions and plane padding.
+- Keep the CVPixelBuffer locked until the copy has completed, then unlock on every success/error path (RAII preferred).
+
+The 10-bit path should first be validated against a known planar 10-bit reference and the direct EAGL P010 route, checking gradients, neutral chroma, range endpoints, BT.2020/PQ and HLG metadata. A visually plausible result is not enough to prove bit alignment and range correctness.
+
+### 33.4 Why this matters to optimization scope
+
+The Mach-port failure path should be extremely rare; the conversion exists as a correctness safety net, not a routine alternate decode mode. It must not cause the normal 60 fps zero-copy path to allocate planar CPU buffers or de-interleave every frame. The port should be created once, validity checked once, and only the failed frame should pay the CPU-copy cost.
+
+### 33.5 Status
+
+- `VideoData::CreateAndCopyData()` consumes three-plane YCbCr data and propagates color metadata: **Pinned-source audited**
+- Current software session explicitly requests 8-bit planar 4:2:0: **Pinned-source audited**
+- Direct session explicitly requests 8-bit NV12 or 10-bit P010: **Pinned-source audited**
+- Existing software branch can consume NV12/P010 without conversion: **False**
+- Correct 8-bit NV12 fallback conversion: **Design only**
+- Correct 10-bit P010 fallback conversion and bit alignment: **Not yet proven**
+- Runtime failure frequency and conversion cost: **Not measured**
+- Implementation/build/device/thermal verification: **None**
