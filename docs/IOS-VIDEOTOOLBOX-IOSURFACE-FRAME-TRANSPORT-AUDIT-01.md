@@ -1592,3 +1592,57 @@ Do not design a second parallel CVOpenGLESTextureCache importer yet. First audit
 4. Verify EAGL import format correctness, especially P010 luma plane and OpenGL ES context version.
 5. Determine per-frame TextureHost/GL texture allocation and recycling behavior.
 6. Only after these audits, decide whether small targeted source fixes are justified. Keep direct IOSurface mode opt-in and preserve copied-YUV fallback. No build yet.
+
+
+## 26. Video frame ownership reveals a likely per-frame GL texture allocation path
+
+The existing direct IOSurface path avoids copying decoded YUV planes into Gecko-owned CPU memory, but it is not allocation-free. The pinned source shows a likely per-frame TextureClient / TextureHost / GL texture lifecycle for asynchronous video images.
+
+### 26.1 One MacIOSurfaceImage owns one cached TextureClient
+
+AppleVTDecoder's direct OutputFrame branch creates a new MacIOSurfaceImage for each decoded VideoData frame. MacIOSurfaceImage::GetTextureClient() lazily creates and stores a TextureClient using MacIOSurfaceTextureData::Create(), with TextureFlags::DEFAULT (or DRM_SOURCE for protected content). This is not a TextureClientRecycleAllocator path and the flags do not request RECYCLE.
+
+### 26.2 ImageClientSingle tracks the current image serial and removes old textures
+
+For asynchronous ImageContainer usage, EnsureImageClient() creates an ImageClient through ImageBridge. The IMAGE compositable factory creates ImageClientSingle. ImageClientSingle::UpdateImage():
+
+- obtains each current Image's TextureClient;
+- matches existing buffers by Image::GetSerial();
+- adds the current TextureClient to the compositable and forwards it;
+- replaces its mBuffers list with the new current-image list;
+- calls RemoveTexture() for buffers no longer present.
+
+Because AppleVTDecoder creates a new MacIOSurfaceImage for each output frame, the image serial changes and the new image normally supplies a new TextureClient. The previous texture is removed from the ImageClient's current set. The host-side object is still subject to compositor/WebRender reference lifetime; removal does not imply immediate destruction while a submitted frame is still in use.
+
+### 26.3 RenderMacIOSurfaceTextureHost allocates GL texture names lazily per host
+
+Each MacIOSurfaceTextureHostOGL::CreateRenderTexture() creates a new RenderMacIOSurfaceTextureHost and registers it with RenderThread. That render host starts with mTextureHandles all zero. On its first Lock(), it calls glGenTextures and imports the IOSurface plane(s). The texture handles are retained for that RenderTextureHost's lifetime; Unlock() is a no-op. When the render host is destroyed, DeleteTextureHandle() deletes the GL texture names on its GL context.
+
+**Likely consequence:** if the normal asynchronous video path creates a new TextureHost/RenderTextureHost for each MacIOSurfaceImage frame, it will also create one GL texture for single-plane formats or two for NV12/P010 on first use of each frame, then delete them after frame retirement. That is avoidable object churn compared with reusing a small GL texture-name pool, although the IOSurface backing itself remains zero-copy. The source trace makes this a concrete optimization candidate, not yet a measured bottleneck.
+
+### 26.4 Safety constraints for any texture-name reuse
+
+A texture-name pool must not cause an IOSurface from frame N+1 to overwrite a GL texture still sampled for frame N. Reuse must wait for WebRender's render-completion/host-retirement path, not merely the end of Lock/Unlock or receipt of the next decoder callback. Context changes/loss must invalidate the pool, and plane count, pixel format, bit depth, and texture target must be part of compatibility checks.
+
+A safer first experiment would be aggregate counters for per-frame TextureHost creation, RenderTextureHost creation, glGenTextures, glDeleteTextures, IOSurface import failures, and in-flight host count. Avoid per-frame logging. Compare native IOSurface and copied-YUV modes on the same device and stream before deciding whether a reuse pool is worthwhile.
+
+### Evidence status
+
+- New MacIOSurfaceImage per direct AppleVTDecoder OutputFrame: **Source-audited**
+- Per-image cached TextureClient with DEFAULT/DRM_SOURCE flags: **Source-audited**
+- ImageClientSingle creates/forwards current image textures and removes old serials: **Source-audited**
+- RenderTextureHost owns lazy GL texture handles and deletes them on destruction/context change: **Source-audited**
+- New GL texture allocation per presented video frame under normal async ImageClientSingle route: **Strong source-based inference; exact runtime cadence not instrumented**
+- GL texture-name reuse would reduce measured heat: **Not established**
+- GPU completion must precede safe reuse: **Required lifetime constraint**
+- Source patches: **None**
+- Full build: **Not started**
+- Device A/B and thermal measurements: **Not performed**
+
+## 27. Next audit
+
+1. Confirm the production iOS video ImageContainer is asynchronous and uses ImageClientSingle in the Reynard embedder.
+2. Trace RemoveTextureFromCompositable through host-side removal, AsyncImagePipelineManager hold/release, TextureHost finalization, and RenderThread deferred destruction.
+3. Determine whether the current pipeline already amortizes GL texture creation through a lower-level driver/IOSurface cache despite per-host GL texture names.
+4. Audit whether the native IOSurface import path has a valid GPU synchronization primitive for VideoToolbox writes before sampling; the current descriptor's optional fencesHolderId is usually Nothing in MacIOSurfaceTextureData::Serialize().
+5. Keep this as an audit-only candidate until counters and physical-device A/B data show allocation churn is material. No build yet.
