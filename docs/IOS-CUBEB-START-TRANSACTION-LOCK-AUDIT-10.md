@@ -72,3 +72,22 @@ perform an acquire/compare/rebuild/start transaction safely.
 - Pinned upstream source inspected directly.
 - Lock order and call relationships statically confirmed from that revision.
 - No runtime test, iOS build, CI validation, or device benchmark performed.
+
+## Implemented prerequisite: lock-aware reinit split
+
+The source generator now splits the original reinitialization function into:
+
+- `audiounit_reinit_stream_locked`, which contains the original stop/close/setup/
+  restart body and assumes the caller already owns the Context mutex.
+- `audiounit_reinit_stream`, which preserves the original external contract by
+  acquiring the Context mutex and delegating to the locked helper.
+
+The callback-facing wrapper has an explicit forward declaration because its
+call site precedes the function definition. The lifecycle validator now checks
+that the internal helper does not reacquire the Context mutex and that the
+wrapper still does.
+
+This is a behavior-preserving prerequisite only. No start-time acquire/compare/
+rebuild transaction is wired yet, and no setup-generation snapshot exists yet.
+The transformation has not been executed against the full pinned Gecko tree;
+the validator, build, CI, and device tests have not been run.
