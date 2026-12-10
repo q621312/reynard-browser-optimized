@@ -297,3 +297,60 @@ This suggests a narrowly scoped candidate (not yet implemented): for `aIsComposi
 Do not copy the DMABUF implementation literally: DMABUF's current null-context lock has no equivalent IOSurface producer-fence wait. The MacIOSurface route has an explicit MTLSharedEvent write fence and must preserve it. Also do not apply this bypass when `aIsComposited` is false or the compositor type is DRAW; those cases still need a real EAGL importer or a validated SWGL path.
 
 This candidate is materially safer and smaller than implementing a general CVPixelBuffer-to-EAGL texture cache path, but it depends on the UIKit native compositor actually being enabled for the target configuration. That runtime/configuration question is the next audit item.
+
+
+### 13.13 UIKit compositor selection and native-compositor feature gate
+
+The pinned RenderCompositor::Create() has separate XP_DARWIN selection logic:
+
+- With software WebRender, a non-headless Darwin widget selects RenderCompositorNativeSWGL.
+- With hardware WebRender, it attempts RenderCompositorLayerNativeOGL only when gfxVars::UseWebRenderCompositor() and CompositorOptions::AllowNativeCompositor() are both true and the layer-compositor preference is enabled.
+- Otherwise, the Darwin hardware path still selects RenderCompositorNativeOGL.
+
+The last point is important: the class name RenderCompositorNativeOGL does not mean native external-video composition is active. It can use NativeLayerCA for the window's main output while operating in ordinary DRAW compositor mode.
+
+CompositorOptions::mAllowNativeCompositor defaults to true. nsIWidget::CreateCompositorOptions() sets it from WidgetTypeSupportsNativeCompositing(). The base nsIWidget implementation returns true, and the UIKit nsWindow class does not override it in the inspected source. Thus UIKit does not reject the native compositor at the widget-capability layer.
+
+The actual feature gate is gfxVars::UseWebRenderCompositor():
+
+- gfxConfigManager::ConfigureWebRender() initializes Feature::WEBRENDER_COMPOSITOR with SetDefaultFromPref("gfx.webrender.compositor", true, false, ...); the default is false.
+- gfx.webrender.compositor.force-enabled also defaults to false.
+- gfxPlatform sets UseWebRenderCompositor only when the feature is enabled.
+- RenderCompositorNative::CompositorType() returns CORE_ANIMATION only when this variable is true; otherwise it returns DRAW.
+- RenderCompositorNative::ShouldUseNativeCompositor() returns the same feature variable, and CreateExternalSurface() asserts that native composition is enabled.
+
+Therefore the existence of NativeLayerRootCA and the selection of RenderCompositorNativeOGL do not prove that external IOSurface video layers are being promoted into CoreAnimation. Under Gecko's default compositor preference, native external-surface composition is off unless the application/profile explicitly enables it or a force-enable configuration is applied.
+
+The UIKit GfxInfo::GetFeatureStatusImpl() explicitly treats OpenGL layers and WebGL OpenGL as supported, then delegates other feature statuses to GfxInfoBase. It contains no separate iOS-specific allow rule for FEATURE_WEBRENDER_COMPOSITOR. The exact Reynard runtime preference/profile state still needs to be checked before concluding which mode its packaged app actually selects.
+
+### 13.14 What the WebRender aIsComposited flag actually means
+
+In the pinned Rust WebRender source, CompositorSurfaceKind::Blit maps to is_composited() == false; only Underlay and Overlay map to true. The value is passed through ExternalImageHandler::lock() to RendererOGL::wr_renderer_lock_external_image().
+
+The existing null-GL bypass in that function is still Wayland-only and DMABUF-only. Darwin MacIOSurface images do not use it. Without a new iOS/CoreAnimation-specific branch, a GL-backed renderer still calls RenderMacIOSurfaceTextureHost::Lock(channel, gl).
+
+The native external-surface route is separately gated: WebRender only creates a native external surface when the compositor kind uses native tiles; Gecko's RenderCompositorNative::CreateExternalSurface() also asserts ShouldUseNativeCompositor(). Once such a surface exists, the external image is attached to a NativeLayerCA, which can consume the IOSurface directly.
+
+This does not cover every video frame. The YUV promotion logic in the pinned tile_cache/mod.rs only considers YUV primitives carrying PrimitiveFlags::PREFER_COMPOSITOR_SURFACE. For 8-bit YUV, when the YUV overlay stability option is enabled, the primitive must keep the same picture-space coverage rectangle for 15 consecutive frames before promotion is allowed. Wide-color/HDR YUV skips that stability delay, but promotion still has to pass the compositor's other restrictions.
+
+Promotion then tries Overlay and Underlay strategies and can be rejected for reasons including complex masks/clips, non-root tile caches, backdrop-filter intersections, overlay/underlay overlap, surface-count limits, and low-quality pinch zoom. A native external surface is created only if the compositor kind supports native tiles. If the primitive is not promoted, it remains a Blit and its external image lock receives aIsComposited == false.
+
+Consequently, a CoreAnimation null-GL bypass keyed on aIsComposited == true would protect only the subset of YUV/video frames actually promoted to native compositor surfaces. It would not fix the ordinary Blit path, which still needs a working EAGL importer or a validated alternate path.
+
+### 13.15 Specialized AVSampleBuffer video is not enabled by default on UIKit
+
+The pinned StaticPrefList.yaml declares gfx.core-animation.specialize-video true only under MOZ_AARCH64 && XP_MACOSX; the #else default is false. An iOS/UIKit build is not XP_MACOSX, even when its CPU is AArch64, so the default preference is false on iOS.
+
+The previously audited ShouldSpecializeVideo() logic still allows DRM and HDR video to use the specialized layer. Ordinary SDR video requires the preference and a fullscreen root window. Thus the existing CVPixelBufferCreateWithIOSurface() -> CoreMedia -> AVSampleBufferDisplayLayer path cannot be treated as the default iOS SDR-video route.
+
+### 13.16 Updated design decision and remaining proof
+
+The Wayland-style direct-composition bypass remains a plausible narrow optimization for a video surface that WebRender has already promoted to a native CoreAnimation external surface. It is not a general repair for the iOS hardware WebRender path:
+
+1. Gecko's native-compositor feature defaults off; the Reynard app's actual pref/profile override has not yet been inspected.
+2. Even when enabled, only promoted Underlay/Overlay YUV surfaces receive aIsComposited == true; Blit video continues through ordinary external-image sampling.
+3. The pre-attach producer-write fence wait must be replaced with a bounded, iOS-supported synchronization operation before bypassing Lock().
+4. The consumer/read-fence lifetime and IOSurface retention must remain intact.
+5. Ordinary SDR specialized AVSampleBuffer presentation is also off by default on UIKit.
+
+Do not implement the direct-composition bypass as the sole iOS fix. The next audit must inspect Reynard's shipped preference/profile configuration, establish whether its iOS target selects hardware or software WebRender, and trace where the iOS VideoToolbox output is marked PREFER_COMPOSITOR_SURFACE. Then the implementation can be split into (a) a safe promoted-native-surface fast path and (b) a complete supported path for non-promoted Blit frames. No Gecko runtime patch or compile should begin until this coverage gap is resolved.
