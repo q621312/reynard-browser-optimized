@@ -354,3 +354,85 @@ The Wayland-style direct-composition bypass remains a plausible narrow optimizat
 5. Ordinary SDR specialized AVSampleBuffer presentation is also off by default on UIKit.
 
 Do not implement the direct-composition bypass as the sole iOS fix. The next audit must inspect Reynard's shipped preference/profile configuration, establish whether its iOS target selects hardware or software WebRender, and trace where the iOS VideoToolbox output is marked PREFER_COMPOSITOR_SURFACE. Then the implementation can be split into (a) a safe promoted-native-surface fast path and (b) a complete supported path for non-promoted Blit frames. No Gecko runtime patch or compile should begin until this coverage gap is resolved.
+
+
+## 14. Producer-write fence, native-layer retention, and missing consumer-release proof
+
+This section checks the pinned Gecko revision `33d569888c777e03a147c8318550602589eca55d` directly in `RenderMacIOSurfaceTextureHost.cpp`, `RendererOGL.cpp`, `RenderCompositorNative.cpp/.h`, and `NativeLayerCA.mm/.h`.
+
+### 14.1 The existing EAGL Lock sequence waits too late and ignores failure
+
+The pinned `RenderMacIOSurfaceTextureHost::Lock()` performs these operations in this order:
+
+1. Selects or switches the GL context and makes it current.
+2. Creates the per-plane GL texture handles.
+3. Calls `CreateTextureForPlane()`, which invokes `MacIOSurface::BindTexImage()`.
+4. Only after the texture import does it call `GetGpuFence()` and `writeFence->ServerWait(..., 10000ms)`.
+5. It ignores the boolean result of `ServerWait()` and returns a valid external-image handle.
+
+This confirms two implementation defects relevant to a native-layer bypass:
+- The producer-write wait is currently after the GL import, not before the IOSurface is exposed to the consumer.
+- A failed or timed-out wait does not invalidate the external image; the function continues as if synchronization succeeded.
+
+A direct CoreAnimation path must move producer synchronization into a preparation stage that completes before attaching the IOSurface, and it must propagate timeout/failure as an invalid frame. It must not reuse the existing GL Lock unchanged.
+
+### 14.2 Lock(nullptr) is not a safe iOS equivalent of the Wayland path
+
+The current `RenderMacIOSurfaceTextureHost::Lock()` assumes a usable GL context: it calls `mGL->MakeCurrent()` when the context changes, checks `!mGL` as a failure, and later uses the GL context to create/import textures. Passing a null context is therefore not a supported direct-presentation mode. Depending on the prior context state, the context-switch branch can dereference the null context; otherwise the method returns an invalid image.
+
+The Wayland optimization is implemented in the renderer callback by selecting a null-context lock only for DMABUF. It is not a generic contract that every RenderTextureHost can be locked with a null GL context.
+
+**Implementation constraint:** add a dedicated IOSurface/native-layer preparation API or an explicit native-lock mode. Do not copy the Wayland call `Lock(channel, nullptr)` for MacIOSurface.
+
+### 14.3 The fence collected by NativeLayerCA remains the producer-write fence
+
+The call chain is explicit:
+
+- `RenderMacIOSurfaceTextureHost::GetGpuFence()` obtains `CompositeProcessFencesHolderMap::GetWriteFence(...)`.
+- `NativeLayerCA::GetGpuFence()` delegates directly to that method.
+- `RenderCompositorNative::AddSurface()` collects the returned fence for external surfaces into `mPendingGpuFences` when the WebRender backend is hardware.
+- `RenderCompositorNativeOGL::InsertFrameDoneSync()` moves those fences into `BackPressureFences` and inserts a GL sync.
+- `RenderCompositorNativeOGL::WaitForGPU()` client-waits on the previous frame's stored fences and GL sync.
+
+This is not a consumer read/release fence returned to the decoder. The stored IOSurface fence is the producer-write fence. The GL sync records completion of compositor GL commands; it does not, by itself, prove that CoreAnimation or the display server has finished reading an externally attached IOSurface.
+
+The `WaitForGPU()` path uses `ClientWait(TimeDuration::Forever())` for these stored fences. That is an unbounded wait, and it is not the bounded producer-wait/failure contract required by the proposed native bypass.
+
+### 14.4 NativeLayerCA retains a host reference, but that is not a read-completion signal
+
+`NativeLayerCA::AttachExternalImage()` stores the incoming `RenderMacIOSurfaceTextureHost` in its `RefPtr mTextureHost`. The layer therefore retains the host object while that host remains attached. A subsequent attachment replaces that reference; layer destruction also releases it.
+
+This is useful ownership protection, but it does not prove that the platform compositor has completed its read of the previous IOSurface at the moment the reference is replaced. The underlying CALayer/AVSampleBuffer presentation objects have their own retention behavior, and the inspected code does not expose a per-frame consumer-release fence from those objects back to the decoder.
+
+Likewise, `RenderCompositorNative::WaitUntilPresentationFlushed()` waits for the native-layer root's commit processing. A processed CoreAnimation transaction is not, by itself, proof that the display pipeline has finished consuming every submitted video surface.
+
+### 14.5 No explicit native-compositor read-fence implementation was found in this path
+
+`RendererOGL::wr_renderer_lock_external_image()` calls `MaybeWaitingForPendingReadFence(texture)` before locking an external image. In the pinned `RenderCompositor` base class, that method is a no-op and `GetAndResetReadFence()` returns null by default. The inspected `RenderCompositorNativeOGL` implementation does not override either method.
+
+Therefore the NativeOGL/CoreAnimation route audited here does not provide an explicit read-fence handoff through those interfaces. This is separate from the producer-write fence obtained through `CompositeProcessFencesHolderMap`.
+
+### 14.6 Revised synchronization requirements before a direct-attach implementation
+
+The native bypass must not be implemented until the following are designed and source-verified:
+
+1. **Producer readiness:** acquire the exact producer-write fence for the frame; perform a bounded wait or supported native synchronization import before attaching the IOSurface; reject the frame on missing/failed synchronization according to an explicit policy.
+2. **Consumer ownership:** retain a frame-specific IOSurface/host reference for as long as CoreAnimation may read it. Do not infer completion from decoder output replacement, host-ref replacement, GL command completion, or transaction submission alone.
+3. **Consumer release:** identify a real completion/release signal for the UIKit presentation path, or use a conservative bounded in-flight retention policy with a documented upper bound and back-pressure. Do not label the existing `mPendingGpuFences` as a read fence.
+4. **Failure and teardown:** cover timeout, compositor pause/resume, layer replacement, tab/window destruction, and process shutdown without early reuse or indefinite retention.
+5. **Path coverage:** keep the direct-attach optimization limited to genuinely promoted native external surfaces. Non-promoted Blit frames still require a separately valid EAGL importer or a verified alternate path.
+
+### 14.7 Status
+
+- Producer fence source is `GetWriteFence()`: confirmed.
+- Existing EAGL Lock waits after texture import: confirmed.
+- Existing EAGL Lock ignores the `ServerWait()` result: confirmed.
+- Existing MacIOSurface Lock supports a null-GL direct path: no; explicitly unsupported by its implementation.
+- NativeLayerCA retains a `RenderMacIOSurfaceTextureHost` reference while attached: confirmed.
+- `mPendingGpuFences` is a consumer read-fence channel: no.
+- NativeOGL `MaybeWaitingForPendingReadFence()` / `GetAndResetReadFence()` provide a read-release protocol: no; base defaults remain in effect.
+- Exact CoreAnimation consumer completion signal for UIKit video frames: not established.
+- Safe producer reuse point after native presentation: not established.
+- Runtime source changes, compile, IPA/TIPA, and device validation: not performed.
+
+**Decision:** the Wayland-style bypass remains a viable optimization candidate only after both producer readiness and consumer-release ownership are solved. The current source does not yet justify skipping Lock() and releasing/recycling frames on the existing GL/back-pressure path.
