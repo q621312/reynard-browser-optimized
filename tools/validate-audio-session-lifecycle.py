@@ -249,6 +249,16 @@ start = function_body(
     r'audiounit_stream_start_internal\s*\(cubeb_stream \*\s*stm\s*\)',
     "audiounit_stream_start_internal",
 )
+stream_init = function_body(
+    cpp,
+    r'audiounit_stream_init\s*\(cubeb \* context, cubeb_stream \*\* stream',
+    "audiounit_stream_init",
+)
+stream_destroy = function_body(
+    cpp,
+    r'audiounit_stream_destroy\s*\(cubeb_stream \* stm\)',
+    "audiounit_stream_destroy",
+)
 stop = function_body(
     cpp,
     r'audiounit_stream_stop_internal\s*\(cubeb_stream \*\s*stm\s*\)',
@@ -306,6 +316,24 @@ require("cubeb_ios_activate_audio_session" not in enumerate_devices,
         "Device enumeration still activates AVAudioSession")
 require("setActive:YES" not in enumerate_devices,
         "Device enumeration directly activates AVAudioSession")
+
+# AVAudioSession listener callbacks must be attached to each stream's
+# lifetime, so system route/interruption/reset events reach AudioUnit rebuild.
+require("cubeb_ios_add_audio_session_listener(" in stream_init,
+        "Stream initialization does not register AVAudioSession listeners")
+require("cubeb_ios_stream_route_callback" in stream_init and
+        "cubeb_ios_stream_interruption_callback" in stream_init and
+        "cubeb_ios_stream_reset_callback" in stream_init,
+        "Stream initialization does not register all three system callbacks")
+require("cubeb_ios_remove_audio_session_listener(stm)" in stream_destroy,
+        "Stream destruction does not unregister AVAudioSession listeners")
+remove_at = stream_destroy.find("cubeb_ios_remove_audio_session_listener(stm)")
+barrier_at = stream_destroy.find("dispatch_sync(stm->context->serial_queue")
+require(remove_at >= 0 and barrier_at > remove_at,
+        "Listener removal must precede the serial-queue destruction barrier")
+require("audiounit_reinit_stream_async" in cpp and
+        "DEV_INPUT | DEV_OUTPUT" in cpp,
+        "Route/interruption/reset callbacks do not request a complete stream rebuild")
 
 # A successful start must acquire using the actual stream identity.
 require("cubeb_ios_acquire_audio_session(stm" in start,
