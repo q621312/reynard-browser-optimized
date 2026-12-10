@@ -483,3 +483,71 @@ Do not release the decoder's last frame reference merely because `AttachExternal
 - AVSampleBufferDisplayLayer readiness enforced as back-pressure in current code: no.
 - Safe early IOSurface reuse based solely on a later frame/transaction: not proven.
 - Runtime code changes, compile, IPA/TIPA, and device validation: not performed.
+
+
+## 16. Public Apple API audit: release signals versus queue back-pressure (2026-12-10)
+
+This section evaluates the public Apple API candidates that might appear to expose an IOSurface consumer-release signal. The goal is deliberately narrow: determine whether any API can safely tell Gecko that one specific IOSurface frame has finished being consumed by CoreAnimation/AVFoundation and may be returned to VideoToolbox for reuse.
+
+### 16.1 IOSurface use-count APIs are not frame-completion fences
+
+Apple documents:
+
+- `IOSurfaceGetUseCount()` as returning the per-process usage count for an IOSurface.
+- `IOSurfaceIsInUse()` as returning whether an IOSurface is in use by any process in the system.
+
+These are usage-state queries, not documented producer/consumer synchronization primitives. The per-process use count does not report the display server's completion state. The system-wide boolean has no frame submission identifier, consumer identity, completion callback, or documented ordering guarantee that would make a sampled `false` value equivalent to a GPU/display read fence. It is therefore not safe to treat either API as the decoder's per-frame release signal.
+
+References:
+- https://developer.apple.com/documentation/iosurface/iosurfacegetusecount%28_%3A%29
+- https://developer.apple.com/documentation/iosurface/iosurfaceisinuse%28_%3A%29
+
+### 16.2 CATransaction completion is not a CALayer contents-consumed callback
+
+Apple documents `CATransaction` as grouping layer-tree operations into atomic updates to the render tree. Its completion block is guaranteed when animations added by the transaction group have completed or been removed; when no animations are added, the block can run immediately.
+
+That callback is not documented as a signal that the render server or display hardware has finished reading a particular `CALayer.contents` IOSurface. It carries no per-content frame token and cannot be used as a decoder release fence. A transaction commit/completion can therefore be useful for layer-tree sequencing, but not for proving that an external IOSurface is no longer being scanned out or sampled.
+
+References:
+- https://developer.apple.com/documentation/quartzcore/catransaction
+- https://developer.apple.com/documentation/quartzcore/kcatransactioncompletionblock
+
+### 16.3 AVSampleBufferDisplayLayer readiness is queue back-pressure, not per-sample release
+
+Apple's documentation describes `readyForMoreMediaData` / `isReadyForMoreMediaData` as the layer's ability to accept more sample buffers and as an indication of internal queue occupancy. The value may change asynchronously as previously supplied samples are decoded and displayed. Apple advises clients to hold back input when the property is false and to avoid unbounded enqueueing.
+
+The newer sample-buffer receiver API provides asynchronous enqueueing and a readiness-driven supply model. This is a better input-pacing mechanism than blindly enqueueing every frame, but the documented contract still concerns when the renderer can accept more samples. It does not return a completion token for a particular sample or document that a particular source IOSurface is safe to recycle as soon as enqueue suspends/resumes or the renderer becomes ready again.
+
+References:
+- https://developer.apple.com/documentation/avfoundation/avsamplebufferdisplaylayer/isreadyformoremediadata
+- https://developer.apple.com/documentation/avfoundation/avsamplebufferdisplaylayer/requestmediadatawhenready%28on%3Ausing%3A%29
+- https://developer.apple.com/documentation/avfoundation/avsamplebufferrendersynchronizer/samplebufferreceiver%28adding%3A%29-rxap
+
+### 16.4 Updated conclusion and implementation direction
+
+No public API examined in this pass provides a documented, frame-specific CoreAnimation/AVSampleBuffer consumer-release fence that Gecko can directly hand back to VideoToolbox.
+
+The APIs do provide useful but weaker primitives:
+- IOSurface use-state inspection, without a documented frame-specific release guarantee.
+- Core Animation transaction/animation completion, without display-consumption semantics.
+- AVFoundation queue readiness and asynchronous input pacing, without per-sample source-buffer release acknowledgement.
+
+Therefore the direct IOSurface native-layer bypass remains blocked for decoder-surface recycling. Do not implement polling of `IOSurfaceIsInUse()`, CATransaction completion, or AVSampleBuffer readiness as a substitute read fence.
+
+A future safe design must use one of:
+1. A documented platform/driver synchronization primitive that is tied to the actual consumer read and can be associated with the exact IOSurface frame.
+2. An ownership model in which Gecko keeps independent references to each submitted frame and only recycles through a proven producer/decoder pool contract; queue readiness may provide back-pressure but cannot alone release a particular in-flight frame.
+3. A conservative fallback that avoids direct decoder-surface reuse (for example, copies into compositor-owned surfaces) until a true release contract is available. Any bounded queue must stop accepting new frames or switch paths at its limit; it must never silently recycle a still-owned surface.
+
+This is a public-API documentation audit, not runtime instrumentation. It does not prove undocumented internal behavior, and it does not claim that no private Apple mechanism exists. No Gecko runtime code was changed, no compile was run, and no IPA/TIPA or device test was performed.
+
+### 16.5 Status
+
+- `IOSurfaceGetUseCount()` documented as per-process usage count: confirmed.
+- `IOSurfaceIsInUse()` documented as system-wide in-use boolean: confirmed.
+- Either API documented as a per-frame GPU/display release fence: no.
+- CATransaction completion documented as CALayer contents read completion: no.
+- AVSampleBufferDisplayLayer readiness documented as queue capacity/back-pressure: yes.
+- AVSampleBuffer readiness documented as per-sample IOSurface release acknowledgement: no.
+- A public, documented per-frame UIKit CoreAnimation consumer-release API identified in this pass: no.
+- Runtime code changes, compile, IPA/TIPA, and device validation: not performed.
