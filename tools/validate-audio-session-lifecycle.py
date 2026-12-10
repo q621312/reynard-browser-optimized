@@ -344,6 +344,17 @@ require("setActive:YES" not in enumerate_devices,
 
 # AVAudioSession listener callbacks must be attached to each stream's
 # lifetime, so system route/interruption/reset events reach AudioUnit rebuild.
+# Listener identity is intentionally per stream, while callbacks are queued
+# on the owning context's serial queue. Do not collapse this to one global
+# route snapshot or reinterpret the callback context as a cubeb context.
+require("cubeb_ios_add_audio_session_listener(\n       *stream, context->serial_queue" in generator_source,
+        "Listener registration must use the stream identity and owning context queue")
+require("cubeb_ios_remove_audio_session_listener(stm)" in generator_source,
+        "Stream destruction must unregister the exact stream listener")
+require("cubeb_stream* stm = static_cast<cubeb_stream*>(aContext);" in generator_source and
+        "audiounit_reinit_stream(stm, DEV_INPUT | DEV_OUTPUT)" in generator_source,
+        "System callbacks must rebuild the affected stream, not assume a context-wide rebuild")
+
 require("cubeb_ios_add_audio_session_listener(" in stream_init,
         "Stream initialization does not register AVAudioSession listeners")
 require("needsMediaServicesRecovery" in stream_init and
