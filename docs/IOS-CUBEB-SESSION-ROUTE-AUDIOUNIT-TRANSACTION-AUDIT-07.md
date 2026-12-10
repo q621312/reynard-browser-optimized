@@ -147,3 +147,31 @@ packaging, or physical-device test was performed. The next implementation
 step is to map the exact route-change callback/queue graph and all callers of
 the preferred-input and AudioUnit setup helpers, then design the coordinator
 against that graph.
+
+## 2026-12-11 source-state correction
+
+The earlier findings above describe an earlier lifecycle-generator state and
+must not be read as the current branch behavior. The current
+`tools/apply-audio-session-lifecycle.py` now removes the setup-time
+`cubeb_ios_configure_audio_session()` call entirely. Its replacement comment
+explicitly keeps process-wide AVAudioSession mutation out of
+`audiounit_setup_stream()`. The current static validator also rejects
+session configuration/acquisition from that setup function.
+
+The unresolved ordering issue is now more specific: route-dependent AudioUnits
+and converters are still constructed during stream setup, while
+`cubeb_ios_acquire_audio_session()` is called later from
+`audiounit_stream_start_internal()`, immediately before AudioUnit start. A
+start-time category, mode, options, or preferred-channel transition can
+therefore occur after the candidate stream's hardware formats and resampler
+were derived. The current route lease registry preserves aggregate ownership;
+it does not by itself rebuild the candidate's already-configured units or
+coordinate all other contexts affected by that transition.
+
+This correction does not make the transaction safe. It narrows the remaining
+problem and rules out restoring setup-time session mutation as a workaround.
+The next runtime change must establish the final process-wide route before
+route-dependent AudioUnit setup, or implement a coordinated rebuild of every
+affected stream across contexts with complete rollback.
+
+No compilation, TIPA packaging, or physical-device test was performed.
