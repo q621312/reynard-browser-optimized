@@ -257,7 +257,7 @@ require("cubeb_ios_release_audio_session(stm" in start,
 require("cubeb_ios_release_audio_session(stm" in stop,
         "Common stop path does not release stream ownership")
 require(re.search(
-            r"#if TARGET_OS_IPHONE\s+cubeb_ios_release_audio_session\(stm\);\s*#endif\s*}",
+            r"#if TARGET_OS_IPHONE\s+cubeb_ios_release_audio_session\(stm\);\s*#endif\s*$",
             stop.rstrip(),
         ) is not None,
         "Common stop release is not inside audiounit_stream_stop_internal at function end")
