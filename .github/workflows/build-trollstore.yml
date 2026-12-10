@@ -1,8 +1,6 @@
 name: Build Optimized Reynard TIPA
 
 on:
-  push:
-    branches: [implementation/gecko-low-resource]
   workflow_dispatch:
 
 concurrency:
@@ -14,7 +12,6 @@ permissions:
 
 jobs:
   build-trollstore:
-    if: contains(github.event.head_commit.message, '[build-tipa]')
     name: Build iOS arm64 TrollStore TIPA
     runs-on: macos-26
     timeout-minutes: 360
