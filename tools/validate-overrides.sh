@@ -161,6 +161,12 @@ require "engine/firefox/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp
 require "engine/firefox/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp" 'return InvalidToWrExternalImage();'
 require "engine/firefox/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp" 'if (!CreateTextureForPlane(0, mGL, mSurface, &(mTextureHandles[0]))) {'
 require "engine/firefox/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp" 'DeleteTextureHandle();'
+# IOSurfacePort helpers are hardened, but the descriptor migration is intentionally deferred:
+# all SurfaceDescriptorMacIOSurface producers/consumers and the UIKit importer must move together.
+if grep -Fq "IOSurfacePort surfacePort;" "$SOURCE_ROOT/engine/firefox/gfx/layers/ipc/LayersSurfaces.ipdlh"; then
+  echo "Validation failed: incomplete IOSurfacePort descriptor migration must not be applied." >&2
+  exit 1
+fi
 # IOSurface Mach-send-right transport must fail closed on invalid surfaces/ports.
 require "engine/firefox/gfx/layers/ipc/IOSurfacePort.h" 'bool IsValid() const { return mPort != nullptr; }'
 require "engine/firefox/gfx/layers/ipc/IOSurfacePort.cpp" 'if (!IsValid()) {'
