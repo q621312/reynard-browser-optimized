@@ -438,6 +438,86 @@ def edit_start(body):
     body = replace_once(body, old, marker, "start acquire by stream identity")
     pos = body.index(marker)
     prefix, suffix = body[:pos], body[pos + len(marker):]
+
+    # Roll back an input unit that started successfully if a later output start
+    # fails. Also unwind voice-processing initialization on failed starts.
+    old_input_failure = """  if (stm->input_unit != NULL) {
+    r = AudioOutputUnitStart(stm->input_unit);
+    if (r != noErr) {
+      LOG("AudioOutputUnitStart (input) rv=%d", r);
+#if TARGET_OS_IPHONE
+      audiounit_restore_output(stm);
+#endif
+      return CUBEB_ERROR;
+    }
+  }"""
+    new_input_failure = """  if (stm->input_unit != NULL) {
+    r = AudioOutputUnitStart(stm->input_unit);
+    if (r != noErr) {
+      LOG("AudioOutputUnitStart (input) rv=%d", r);
+#if TARGET_OS_IPHONE
+      audiounit_restore_output(stm);
+      if (stm->voice_processing_initialized) {
+        OSStatus uninitialize_result = AudioUnitUninitialize(stm->input_unit);
+        if (uninitialize_result == noErr) {
+          stm->voice_processing_initialized = false;
+        } else {
+          LOG("AudioUnitUninitialize/input rollback rv=%d", uninitialize_result);
+        }
+      }
+#endif
+      return CUBEB_ERROR;
+    }
+  }"""
+    suffix = replace_once(
+        suffix, old_input_failure, new_input_failure,
+        "input-start failure rollback"
+    )
+
+    old_output_failure = """#if TARGET_OS_IPHONE
+  if (stm->output_unit != NULL && stm->output_unit != stm->input_unit) {
+#else
+  if (stm->output_unit != NULL) {
+#endif
+    r = AudioOutputUnitStart(stm->output_unit);
+    if (r != noErr) {
+      LOG("AudioOutputUnitStart (output) rv=%d", r);
+      return CUBEB_ERROR;
+    }
+  }"""
+    new_output_failure = """#if TARGET_OS_IPHONE
+  if (stm->output_unit != NULL && stm->output_unit != stm->input_unit) {
+#else
+  if (stm->output_unit != NULL) {
+#endif
+    r = AudioOutputUnitStart(stm->output_unit);
+    if (r != noErr) {
+      LOG("AudioOutputUnitStart (output) rv=%d", r);
+#if TARGET_OS_IPHONE
+      if (stm->input_unit != NULL) {
+        OSStatus stop_input_result = AudioOutputUnitStop(stm->input_unit);
+        if (stop_input_result != noErr) {
+          LOG("AudioOutputUnitStop (input rollback) rv=%d", stop_input_result);
+        }
+      }
+      if (stm->voice_processing_initialized) {
+        OSStatus uninitialize_result = AudioUnitUninitialize(stm->input_unit);
+        if (uninitialize_result == noErr) {
+          stm->voice_processing_initialized = false;
+        } else {
+          LOG("AudioUnitUninitialize/input rollback rv=%d", uninitialize_result);
+        }
+      }
+      audiounit_restore_output(stm);
+#endif
+      return CUBEB_ERROR;
+    }
+  }"""
+    suffix = replace_once(
+        suffix, old_output_failure, new_output_failure,
+        "output-start failure rollback"
+    )
+
     # Rewrite only the original start-function tail. Never rewrite the rollback
     # lambda itself, which would otherwise recurse on its own error return.
     suffix = suffix.replace("return CUBEB_ERROR;", "return fail_after_acquire(CUBEB_ERROR);")
