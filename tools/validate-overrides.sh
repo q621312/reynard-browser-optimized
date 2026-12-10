@@ -109,11 +109,28 @@ fi
 require "engine/firefox/browser/moz.configure" 'imply_option("MOZ_DEVTOOLS", "none")'
 require "engine/firefox/toolkit/moz.configure" 'choices=("all", "server", "none")'
 require "engine/firefox/toolkit/moz.configure" 'default="none"'
-require "engine/firefox/devtools/moz.build" 'if CONFIG["MOZ_DEVTOOLS"] in ("all", "server"):'
-if grep -Fq '"server",' "$SOURCE_ROOT/engine/firefox/devtools/moz.build"; then
-  echo "Validation failed: DevTools server directory remains in the build graph." >&2
-  exit 1
-fi
+python3 - "$SOURCE_ROOT/engine/firefox/devtools/moz.build" <<'PY'
+from pathlib import Path
+import re
+import sys
+
+source = Path(sys.argv[1]).read_text()
+# The server directory is permitted only inside the all/server conditional.
+# MOZ_DEVTOOLS=none must therefore leave the directory out of DIRS entirely.
+expected = re.compile(
+    r'(?m)^if CONFIG\["MOZ_DEVTOOLS"\] in \("all", "server"\):\n'
+    r'    DIRS \+= \[\n'
+    r'        "platform",\n'
+    r'        "server",\n'
+    r'        "shared",\n'
+    r'        "startup",\n'
+    r'    \]'
+)
+if not expected.search(source):
+    raise SystemExit("Validation failed: DevTools server is not restricted to the all/server build condition.")
+if 'imply_option("MOZ_DEVTOOLS", "none")' not in Path(sys.argv[1]).parents[1].joinpath("browser/moz.configure").read_text():
+    raise SystemExit("Validation failed: browser configuration does not disable DevTools.")
+PY
 
 # Gecko-side patches must be present in the Firefox submodule after apply-patches.sh.
 require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'dispatch_async(ProcessPriorityQueue(), ^{'
