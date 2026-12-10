@@ -749,7 +749,7 @@ has_input(cubeb_stream * stm)""",
 )
 
 cpp = replace_function(
-    cpp, r'audiounit_stream_init\s*\(cubeb \* context, cubeb_stream \*\* stream',
+    cpp, r'audiounit_stream_init\s*\(',
     "audiounit_stream_init",
     lambda body: replace_once(
         body,
@@ -765,7 +765,7 @@ cpp = replace_function(
 )
 
 cpp = replace_function(
-    cpp, r'audiounit_stream_destroy\s*\(cubeb_stream \* stm\)',
+    cpp, r'audiounit_stream_destroy\s*\(',
     "audiounit_stream_destroy",
     lambda body: replace_once(
         body,
