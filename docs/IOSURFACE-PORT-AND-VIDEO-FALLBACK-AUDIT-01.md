@@ -436,3 +436,50 @@ The native bypass must not be implemented until the following are designed and s
 - Runtime source changes, compile, IPA/TIPA, and device validation: not performed.
 
 **Decision:** the Wayland-style bypass remains a viable optimization candidate only after both producer readiness and consumer-release ownership are solved. The current source does not yet justify skipping Lock() and releasing/recycling frames on the existing GL/back-pressure path.
+
+
+## 15. CoreAnimation's actual IOSurface retention and the absence of a per-frame release callback
+
+The pinned `gfx/layers/NativeLayerCA.mm` was inspected around `NativeLayerCA::ApplyChanges()`, `NativeLayerCARepresentation::ApplyChanges()`, and `NativeLayerCARepresentation::EnqueueSurface()`.
+
+### 15.1 Ordinary native-layer presentation assigns the IOSurface to CALayer contents
+
+For a non-specialized layer, `NativeLayerCARepresentation::ApplyChanges()` assigns the incoming IOSurface directly to `mContentCALayer.contents`. The layer representation therefore owns the current contents object through CoreAnimation's layer property. This is the direct IOSurface presentation route identified in the previous audit.
+
+However, the inspected Gecko code does not receive a callback from CALayer saying that the render server/display pipeline has finished reading a particular previous contents IOSurface. Replacing `contents` is not itself a documented per-frame release acknowledgement in this code.
+
+### 15.2 Specialized video wraps IOSurface in a retained CoreVideo/CoreMedia sample chain
+
+For specialized video, `EnqueueSurface()`:
+
+1. Calls `CVPixelBufferCreateWithIOSurface()` for the IOSurface.
+2. Creates a `CMVideoFormatDescription` from the pixel buffer.
+3. Creates a ready `CMSampleBuffer` using that pixel buffer and format description.
+4. Calls `[videoLayer enqueueSampleBuffer:sampleBuffer]`.
+5. Returns, allowing the local RAII wrappers for the pixel buffer, format description, and sample buffer to release their local ownership.
+
+The queued sample buffer retains the image-buffer dependency while it is owned/used by the AVSampleBufferDisplayLayer. But this function does not attach a completion handler or return a per-frame release token to Gecko. The layer's `readyForMoreMediaData` property is only logged when false; the current code still proceeds to enqueue the sample.
+
+Thus the sample-buffer route demonstrates native ownership transfer into CoreMedia/AVFoundation, not a Gecko-visible signal that a particular IOSurface is now safe for decoder reuse.
+
+### 15.3 What this proves—and what it does not
+
+- Ordinary CALayer path: direct IOSurface assignment is confirmed.
+- Specialized path: IOSurface -> CVPixelBuffer -> CMSampleBuffer -> AVSampleBufferDisplayLayer enqueue is confirmed.
+- The local CoreVideo/CoreMedia objects are RAII-released after enqueue: confirmed.
+- A per-frame CoreAnimation/AVSampleBuffer completion callback that Gecko can use as a decoder release fence: not found in the inspected implementation.
+- `readyForMoreMediaData == false` causes a hard rejection/back-pressure wait: no; it currently produces a diagnostic log and enqueue continues.
+- Replacing CALayer contents or enqueueing a later sample proves the previous IOSurface is no longer in use: not established.
+
+### 15.4 Design consequence
+
+Do not release the decoder's last frame reference merely because `AttachExternalImage()`, `ApplyChanges()`, `CommitToScreen()`, or `enqueueSampleBuffer()` returned. A safe design must either identify a platform-supported completion mechanism that can be tied to each submitted frame, or retain each frame independently until a conservative and validated release condition is met. Any bounded-retention strategy must include explicit back-pressure and a safe fallback when the bound is reached; it must not silently recycle an in-flight surface.
+
+### 15.5 Status
+
+- Native CALayer direct IOSurface assignment: confirmed.
+- AVSampleBufferDisplayLayer IOSurface wrapping/enqueue path: confirmed.
+- Gecko-visible per-frame consumer completion/release event: not found.
+- AVSampleBufferDisplayLayer readiness enforced as back-pressure in current code: no.
+- Safe early IOSurface reuse based solely on a later frame/transaction: not proven.
+- Runtime code changes, compile, IPA/TIPA, and device validation: not performed.
