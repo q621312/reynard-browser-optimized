@@ -15,26 +15,20 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.h b/dom/media/platforms/ap
 +  // iOS 15/16 do not expose the per-session VideoToolbox property used to
 +  // confirm hardware selection. Keep that state distinct from confirmed
 +  // software decoding so diagnostics never misclassify an unknown session.
-+  Atomic<bool> mHardwareAccelerationStateKnown;
++  Atomic<bool> mHardwareAccelerationStateKnown{false};
    PerformanceRecorderMulti<DecodeStage> mPerformanceRecorder;
  };
 diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/apple/AppleVTDecoder.cpp
 --- a/dom/media/platforms/apple/AppleVTDecoder.cpp
 +++ b/dom/media/platforms/apple/AppleVTDecoder.cpp
-@@ -116,3 +116,4 @@
-       mFormat(nullptr),
-       mSession(nullptr),
--      mIsHardwareAccelerated(false) {
-+      mIsHardwareAccelerated(false),
-+      mHardwareAccelerationStateKnown(false) {
-@@ -190,2 +191,4 @@
+@@ -190,2 +190,4 @@
 -    flag |= (mIsHardwareAccelerated ? MediaInfoFlag::HardwareDecoding
 -                                    : MediaInfoFlag::SoftwareDecoding);
 +    if (mHardwareAccelerationStateKnown) {
 +      flag |= (mIsHardwareAccelerated ? MediaInfoFlag::HardwareDecoding
 +                                      : MediaInfoFlag::SoftwareDecoding);
 +    }
-@@ -787,4 +790,5 @@
+@@ -785,6 +787,7 @@
      if (rv == noErr) {
        mIsHardwareAccelerated = isUsingHW == kCFBooleanTrue;
 +      mHardwareAccelerationStateKnown = true;
