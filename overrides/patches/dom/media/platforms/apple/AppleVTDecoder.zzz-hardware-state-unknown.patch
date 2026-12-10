@@ -21,6 +21,22 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.h b/dom/media/platforms/ap
 diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/apple/AppleVTDecoder.cpp
 --- a/dom/media/platforms/apple/AppleVTDecoder.cpp
 +++ b/dom/media/platforms/apple/AppleVTDecoder.cpp
+@@ -203,8 +203,10 @@ void AppleVTDecoder::ProcessDecode(MediaRawData* aSample) {
+   mTrackingId.apply([&](const auto& aId) {
+     MediaInfoFlag flag = MediaInfoFlag::None;
+     flag |= (aSample->mKeyframe ? MediaInfoFlag::KeyFrame
+                                 : MediaInfoFlag::NonKeyFrame);
+-    flag |= (mIsHardwareAccelerated ? MediaInfoFlag::HardwareDecoding
+-                                    : MediaInfoFlag::SoftwareDecoding);
++    if (mHardwareAccelerationStateKnown) {
++      flag |= (mIsHardwareAccelerated ? MediaInfoFlag::HardwareDecoding
++                                      : MediaInfoFlag::SoftwareDecoding);
++    }
+     switch (mStreamType) {
+       case StreamType::H264:
+diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/apple/AppleVTDecoder.cpp
+--- a/dom/media/platforms/apple/AppleVTDecoder.cpp
++++ b/dom/media/platforms/apple/AppleVTDecoder.cpp
 @@ -800,4 +800,5 @@
      if (rv == noErr) {
        mIsHardwareAccelerated = isUsingHW == kCFBooleanTrue;
