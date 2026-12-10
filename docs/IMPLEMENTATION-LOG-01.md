@@ -30,6 +30,24 @@ The patch adds a separate `mHardwareAccelerationStateKnown` atomic:
 This is a reporting/capability correctness fix. It does not force hardware
 decode, change VideoToolbox output pixel formats, or claim a thermal win.
 
+## Follow-up correction — unknown decode telemetry
+
+After the first full overlay validation passed, a final review found that the
+initial applied patch did not yet guard the per-frame
+`HardwareDecoding` / `SoftwareDecoding` performance flags. The decoder
+description was marked unknown, but `ProcessDecode()` could still classify
+the same iOS 15/16 session as software because the legacy Boolean defaults to
+false.
+
+The patch has now been extended so those two decode-mode flags are emitted
+only when `mHardwareAccelerationStateKnown` is true. Key-frame and codec
+flags remain recorded as before. The source validator now checks for this
+guard and both mode flags in the staged Gecko source.
+
+This follow-up change is committed but **has not yet passed a fresh overlay
+validation**. It is not a runtime or thermal optimization claim; it corrects
+diagnostic classification only.
+
 ## Validation changes
 
 Added a source-only GitHub Actions workflow, mirrored on the default branch so GitHub can recognize it, to clone the pinned Reynard/Gecko sources, apply the complete overlay stack, and run source invariants without compiling Gecko.
