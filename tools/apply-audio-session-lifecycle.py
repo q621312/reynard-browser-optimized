@@ -755,20 +755,20 @@ def split_reinit_lock(body):
     if not inner.rstrip().endswith("}"):
         raise SystemExit("audiounit_reinit_stream: incomplete function body")
     locked = (
-        "static int\\naudiounit_reinit_stream_locked(cubeb_stream * stm, "
-        "device_flags_value flags)\\n" + "{\\n" + inner
+        "static int\naudiounit_reinit_stream_locked(cubeb_stream * stm, "
+        "device_flags_value flags)\n" + "{\n" + inner
     )
     wrapper = (
-        "\\n\\nstatic int\\naudiounit_reinit_stream(cubeb_stream * stm, "
-        "device_flags_value flags)\\n{\\n"
-        "  auto_lock context_lock(stm->context->mutex);\\n"
-        "  return audiounit_reinit_stream_locked(stm, flags);\\n"
+        "\n\nstatic int\naudiounit_reinit_stream(cubeb_stream * stm, "
+        "device_flags_value flags)\n{\n"
+        "  auto_lock context_lock(stm->context->mutex);\n"
+        "  return audiounit_reinit_stream_locked(stm, flags);\n"
         "}"
     )
     return locked + wrapper
 
 cpp = replace_function(
-    cpp, r'audiounit_reinit_stream\\s*\\(cubeb_stream \\*\\s*stm\\s*,\\s*device_flags_value\\s+flags\\s*\\)',
+    cpp, r'audiounit_reinit_stream\s*\(cubeb_stream \*\s*stm\s*,\s*device_flags_value\s+flags\s*\)',
     "audiounit_reinit_stream lock split", split_reinit_lock
 )
 
