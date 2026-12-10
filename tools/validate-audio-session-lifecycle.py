@@ -242,6 +242,8 @@ require("cubeb_ios_activate_audio_session" not in setup,
         "audiounit_setup_stream still activates AVAudioSession")
 require("cubeb_ios_acquire_audio_session" not in setup,
         "audiounit_setup_stream acquires active-stream ownership")
+require("cubeb_ios_configure_audio_session" not in setup,
+        "audiounit_setup_stream mutates process-wide AVAudioSession state")
 require("cubeb_ios_activate_audio_session" not in enumerate_devices,
         "Device enumeration still activates AVAudioSession")
 require("setActive:YES" not in enumerate_devices,
