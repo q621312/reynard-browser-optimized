@@ -25,62 +25,163 @@ def require(condition, message):
         errors.append(message)
 
 def function_body(source, signature, label):
-    """Return a C/C++ function body using balanced-brace scanning."""
+    """Return a C/C++ function body with parameter-list and iOS-branch awareness."""
     matches = list(re.finditer(signature, source, re.MULTILINE))
     if not matches:
         errors.append(f"Missing function: {label}")
         return ""
+
     match = None
     opening = -1
     for candidate in matches:
         cursor = candidate.end()
+        paren_depth = 1 if candidate.group(0).rstrip().endswith("(") else 0
+        while cursor < len(source) and paren_depth:
+            ch = source[cursor]
+            if ch == "(":
+                paren_depth += 1
+            elif ch == ")":
+                paren_depth -= 1
+            cursor += 1
+        if paren_depth:
+            continue
         while cursor < len(source) and source[cursor].isspace():
             cursor += 1
         if cursor < len(source) and source[cursor] == "{":
             match = candidate
             opening = cursor
             break
+
     if match is None:
         errors.append(f"Missing function definition body: {label}")
         return ""
+
     depth = 0
-    in_string = None
+    quote = None
     escaped = False
     line_comment = False
     block_comment = False
+    pp_active = True
+    pp_stack = []
+
+    def evaluate_ios_condition(kind, expression):
+        expression = re.sub(r"/\*.*?\*/", "", expression)
+        expression = expression.split("//", 1)[0].strip()
+        if kind == "ifdef":
+            if expression == "TARGET_OS_IPHONE":
+                return True
+            raise SystemExit(f"{label}: unsupported #ifdef condition: {expression!r}")
+        if kind == "ifndef":
+            if expression == "TARGET_OS_IPHONE":
+                return False
+            raise SystemExit(f"{label}: unsupported #ifndef condition: {expression!r}")
+        normalized = re.sub(
+            r"defined\s*\(\s*TARGET_OS_IPHONE\s*\)", "TARGET_OS_IPHONE", expression
+        )
+        if normalized in ("TARGET_OS_IPHONE", "1"):
+            return True
+        if normalized in ("!TARGET_OS_IPHONE", "0"):
+            return False
+        raise SystemExit(f"{label}: unsupported #if expression: {expression!r}")
+
     i = opening
     while i < len(source):
         ch = source[i]
         nxt = source[i + 1] if i + 1 < len(source) else ""
+        at_line_start = i == 0 or source[i - 1] == "\n"
+        if at_line_start and not quote and not line_comment and not block_comment:
+            line_end = source.find("\n", i)
+            if line_end == -1:
+                line_end = len(source)
+            line = source[i:line_end]
+            directive = re.match(
+                r"^[ \t]*#[ \t]*(if|ifdef|ifndef|elif|else|endif)\b(.*)$",
+                line,
+            )
+            if directive:
+                kind, expression = directive.group(1), directive.group(2).strip()
+                if kind in ("if", "ifdef", "ifndef"):
+                    parent_active = pp_active
+                    condition = evaluate_ios_condition(kind, expression) if parent_active else False
+                    pp_stack.append({
+                        "parent_active": parent_active,
+                        "branch_taken": condition,
+                        "else_seen": False,
+                    })
+                    pp_active = parent_active and condition
+                elif kind == "elif":
+                    if not pp_stack or pp_stack[-1]["else_seen"]:
+                        raise SystemExit(f"{label}: malformed #elif in function body")
+                    frame = pp_stack[-1]
+                    condition = (
+                        evaluate_ios_condition("if", expression)
+                        if frame["parent_active"] and not frame["branch_taken"] else False
+                    )
+                    pp_active = frame["parent_active"] and not frame["branch_taken"] and condition
+                    frame["branch_taken"] = frame["branch_taken"] or condition
+                elif kind == "else":
+                    if not pp_stack or pp_stack[-1]["else_seen"]:
+                        raise SystemExit(f"{label}: malformed #else in function body")
+                    frame = pp_stack[-1]
+                    frame["else_seen"] = True
+                    pp_active = frame["parent_active"] and not frame["branch_taken"]
+                    frame["branch_taken"] = True
+                else:
+                    if not pp_stack:
+                        raise SystemExit(f"{label}: unmatched #endif in function body")
+                    frame = pp_stack.pop()
+                    pp_active = frame["parent_active"]
+                i = line_end
+                continue
+
+        if not pp_active:
+            i += 1
+            continue
         if line_comment:
-            if ch == "\n":
+            if ch == "\n" and (i == 0 or source[i - 1] != "\\"):
                 line_comment = False
         elif block_comment:
             if ch == "*" and nxt == "/":
                 block_comment = False
                 i += 1
-        elif in_string:
+        elif quote:
             if escaped:
                 escaped = False
             elif ch == "\\":
                 escaped = True
-            elif ch == in_string:
-                in_string = None
+            elif ch == quote:
+                quote = None
         elif ch == "/" and nxt == "/":
             line_comment = True
             i += 1
         elif ch == "/" and nxt == "*":
             block_comment = True
             i += 1
+        elif ch == "R" and nxt == '"':
+            delimiter_end = source.find("(", i + 2)
+            if delimiter_end == -1 or delimiter_end - (i + 2) > 16:
+                i += 1
+                continue
+            delimiter = source[i + 2:delimiter_end]
+            terminator = ")" + delimiter + '"'
+            literal_end = source.find(terminator, delimiter_end + 1)
+            if literal_end == -1:
+                raise SystemExit(f"{label}: unterminated raw string literal")
+            i = literal_end + len(terminator)
+            continue
         elif ch in ('"', "'"):
-            in_string = ch
+            quote = ch
         elif ch == "{":
             depth += 1
         elif ch == "}":
             depth -= 1
             if depth == 0:
+                if pp_stack:
+                    errors.append(f"Unterminated preprocessor conditional: {label}")
+                    return ""
                 return source[opening + 1:i]
         i += 1
+
     errors.append(f"Unbalanced function body: {label}")
     return ""
 
