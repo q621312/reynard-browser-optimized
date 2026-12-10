@@ -108,8 +108,9 @@ if grep -Eq 'static_cast<AppleVTDecoder[[:space:]]*\\*[[:space:]]*>[[:space:]]*\
 fi
 
 # Shutdown must close output before invalidating the VideoToolbox session.
-shutdown_line=$(grep -n 'mIsFlushing = true;' "$SOURCE_ROOT/engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" | tail -n 1 | cut -d: -f1)
-invalidate_line=$(grep -n 'VTDecompressionSessionInvalidate(mSession)' "$SOURCE_ROOT/engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" | head -n 1 | cut -d: -f1)
+shutdown_block=$(sed -n '/^void AppleVTDecoder::ProcessShutdown()/,/^}/p' "$SOURCE_ROOT/engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp")
+shutdown_line=$(printf '%s\\n' "$shutdown_block" | grep -n 'mIsFlushing = true;' | head -n 1 | cut -d: -f1)
+invalidate_line=$(printf '%s\\n' "$shutdown_block" | grep -n 'VTDecompressionSessionInvalidate(mSession)' | head -n 1 | cut -d: -f1)
 if [[ -z "$shutdown_line" || -z "$invalidate_line" || "$shutdown_line" -ge "$invalidate_line" ]]; then
   echo "Validation failed: shutdown output gate is missing or occurs after invalidation." >&2
   exit 1
