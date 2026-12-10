@@ -688,6 +688,100 @@ cpp = replace_once(
 if "cubeb_ios_activate_audio_session" in cpp or "sRecordingStreams" in ios:
     raise SystemExit("Legacy audio-session activation/recording-only registry remains")
 
+# Connect process-wide AVAudioSession notifications to each stream's lifetime.
+cpp = replace_once(
+    cpp,
+    """static void
+audiounit_reinit_stream_async(cubeb_stream * stm, device_flags_value flags);
+""",
+    """static void
+audiounit_reinit_stream_async(cubeb_stream * stm, device_flags_value flags);
+
+#if TARGET_OS_IPHONE
+extern "C" bool cubeb_ios_add_audio_session_listener(
+    void* aContext, dispatch_queue_t aQueue,
+    void (*aInterruptionCallback)(void*, bool, bool),
+    void (*aRouteCallback)(void*), void (*aResetCallback)(void*));
+extern "C" void cubeb_ios_remove_audio_session_listener(void* aContext);
+extern "C" bool cubeb_ios_resume_audio_session(void);
+#endif
+""",
+    "declare iOS per-stream audio session listeners",
+)
+
+cpp = replace_once(
+    cpp,
+    """};
+
+bool
+has_input(cubeb_stream * stm)""",
+    """};
+
+#if TARGET_OS_IPHONE
+static void cubeb_ios_stream_interruption_callback(void* aContext,
+                                                    bool aInterrupted,
+                                                    bool aShouldResume) {
+  if (aInterrupted || !aShouldResume) {
+    return;
+  }
+  if (cubeb_ios_resume_audio_session()) {
+    audiounit_reinit_stream_async(static_cast<cubeb_stream*>(aContext),
+                                  DEV_INPUT | DEV_OUTPUT);
+  }
+}
+
+static void cubeb_ios_stream_route_callback(void* aContext) {
+  audiounit_reinit_stream_async(static_cast<cubeb_stream*>(aContext),
+                                DEV_INPUT | DEV_OUTPUT);
+}
+
+static void cubeb_ios_stream_reset_callback(void* aContext) {
+  if (cubeb_ios_resume_audio_session()) {
+    audiounit_reinit_stream_async(static_cast<cubeb_stream*>(aContext),
+                                  DEV_INPUT | DEV_OUTPUT);
+  }
+}
+#endif
+
+bool
+has_input(cubeb_stream * stm)""",
+    "add per-stream iOS session callbacks",
+)
+
+cpp = replace_function(
+    cpp, r'audiounit_stream_init\\s*\\(cubeb \\* context, cubeb_stream \\*\\* stream',
+    "audiounit_stream_init",
+    lambda body: replace_once(
+        body,
+        "  *stream = stm.release();",
+        """  *stream = stm.release();
+#if TARGET_OS_IPHONE
+  cubeb_ios_add_audio_session_listener(
+      *stream, context->serial_queue, cubeb_ios_stream_interruption_callback,
+      cubeb_ios_stream_route_callback, cubeb_ios_stream_reset_callback);
+#endif""",
+        "register stream audio-session listeners",
+    ),
+)
+
+cpp = replace_function(
+    cpp, r'audiounit_stream_destroy\\s*\\(cubeb_stream \\* stm\\)',
+    "audiounit_stream_destroy",
+    lambda body: replace_once(
+        body,
+        "  stm->destroy_pending = true;",
+        """  stm->destroy_pending = true;
+#if TARGET_OS_IPHONE
+  // Prevent new notifications from queueing work for this stream. The
+  // following synchronous queue barrier drains callbacks already enqueued;
+  // those callbacks observe destroy_pending and return without touching
+  // AudioUnit state.
+  cubeb_ios_remove_audio_session_listener(stm);
+#endif""",
+        "unregister stream audio-session listeners before queue drain",
+    ),
+)
+
 # Persist only after all transformations have passed their exact-match guards.
 ios_path.write_text(ios)
 cpp_path.write_text(cpp)
