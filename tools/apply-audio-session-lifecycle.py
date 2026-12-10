@@ -28,6 +28,19 @@ def function_span(source, signature, label):
     opening = -1
     for candidate in matches:
         cursor = candidate.end()
+        # Some patterns intentionally match only the function name and opening
+        # parenthesis (the iOS extern-C helpers); others match the full signature.
+        # Consume the remaining parameter list before looking for the body.
+        paren_depth = 1 if candidate.group(0).rstrip().endswith("(") else 0
+        while cursor < len(source) and paren_depth:
+            ch = source[cursor]
+            if ch == "(":
+                paren_depth += 1
+            elif ch == ")":
+                paren_depth -= 1
+            cursor += 1
+        if paren_depth:
+            continue
         while cursor < len(source) and source[cursor].isspace():
             cursor += 1
         if cursor < len(source) and source[cursor] == "{":
