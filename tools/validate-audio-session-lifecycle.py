@@ -269,6 +269,12 @@ rollback = re.search(
 )
 require(rollback is not None,
         "Failed-start rollback lambda is missing or recursively rewritten")
+require("AudioOutputUnitStop (input rollback)" in start,
+        "Output-start failure does not stop an input AudioUnit already started")
+require("AudioUnitUninitialize/input rollback" in start,
+        "Failed voice-processing start does not unwind input-unit initialization")
+require("audiounit_restore_output(stm)" in start,
+        "Failed voice-processing start does not restore previously shared outputs")
 require("setActive:NO" in release,
         "Final-owner release does not deactivate AVAudioSession")
 require("AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation" in release,
