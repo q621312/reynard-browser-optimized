@@ -183,3 +183,48 @@ H. Validate audio coexistence, route changes, capture, interruptions, memory,
    power, and thermals on physical iOS 15/16 devices.
 
 No runtime source behavior was changed by this design document.
+
+## 2026-12-11 pinned-source call-graph confirmation
+
+The upstream Gecko submodule pinned by the Reynard source checkout is
+`mozilla-firefox/firefox@58fed86b1b6864ad71b83c910a879d6f1a6b678b`.
+The following facts were checked against that exact source revision, then
+compared with the current lifecycle generator:
+
+- `audiounit_stream_init()` holds the Context mutex, creates the stream,
+  takes the stream mutex, and calls `audiounit_setup_stream()` before
+  publishing the stream to its caller.
+- `audiounit_stream_start()` takes the Context mutex, clears shutdown/drain
+  state, and calls `audiounit_stream_start_internal()`.
+- The current generator places `cubeb_ios_acquire_audio_session()` in
+  `audiounit_stream_start_internal()`, immediately before the AudioUnit
+  start calls. The AudioUnit setup and resampler construction therefore
+  precede that acquisition.
+- `audiounit_reinit_stream()` takes the Context mutex, stops the stream,
+  takes the stream mutex, closes and rebuilds that one stream, and restarts
+  it if it was previously running. It is not a Context-wide rebuild.
+- The process-wide AVAudioSession listener is intentionally keyed by stream
+  identity. Multiple streams in one Context queue their callbacks on the
+  same serial queue, while streams in different Contexts can rebuild on
+  different queues. This is necessary fan-out, not evidence that the listener
+  should be collapsed to one entry per Context.
+
+### Implementation consequence
+
+The next runtime change must preserve the established lock order
+(Context mutex, then stream mutex) and must account for both entry paths:
+initial stream start and route-change restart. A start-time policy transition
+must not allow a stream to start with AudioUnit formats or resamplers built
+against an earlier route generation. Any solution must also cover other
+already-running streams whose hardware format becomes invalid, not merely
+refresh the candidate stream.
+
+A naïve call to `audiounit_reinit_stream()` from inside
+`audiounit_stream_start_internal()` is not safe: the normal start path and
+the reinit path have different stream-mutex ownership, and reinit itself calls
+`audiounit_stream_start_internal()`. The transaction design must therefore
+be integrated at a caller boundary or use an explicit lock/ownership-aware
+helper; it must not recurse through the existing start path.
+
+No runtime behavior was changed by this source confirmation. No validator,
+compiler, TIPA build, or physical-device test was run.
