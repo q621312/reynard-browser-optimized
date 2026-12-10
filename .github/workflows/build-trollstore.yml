@@ -2,7 +2,7 @@ name: Build Optimized Reynard TIPA
 
 on:
   push:
-    branches: [audit/gecko-deep-optimization]
+    branches: [implementation/gecko-low-resource]
   workflow_dispatch:
 
 concurrency:
@@ -14,6 +14,7 @@ permissions:
 
 jobs:
   build-trollstore:
+    if: contains(github.event.head_commit.message, '[build-tipa]')
     name: Build iOS arm64 TrollStore TIPA
     runs-on: macos-26
     timeout-minutes: 360
@@ -61,6 +62,9 @@ jobs:
       - name: Apply Gecko patches
         working-directory: upstream
         run: ./tools/development/apply-patches.sh
+
+      - name: Apply guarded audio-session lifecycle optimization
+        run: python3 tools/apply-audio-session-lifecycle.py "$GITHUB_WORKSPACE/upstream"
 
       - name: Validate all optimized source overrides
         run: bash tools/validate-overrides.sh "$GITHUB_WORKSPACE/upstream"
