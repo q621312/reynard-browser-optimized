@@ -97,6 +97,8 @@ require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" '(void)dec
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'if (!frameRef || !frameRef->decoder)'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'AppleVTDecoder* decoder = frameRef->decoder.get();'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'mIsFlushing = true;'
+require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'WaitForAsynchronousFrames();'
+require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'VideoToolbox shutdown wait failed; retaining per-frame ownership'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'VTDecompressionOutputCallbackRecord cb = {PlatformCallback, nullptr};'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.h" 'RefPtr<AppleVTDecoder> decoder;'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.h" 'if (!mHardwareAccelerationStateKnown)'
@@ -110,9 +112,10 @@ fi
 # Shutdown must close output before invalidating the VideoToolbox session.
 shutdown_block=$(sed -n '/^void AppleVTDecoder::ProcessShutdown()/,/^}/p' "$SOURCE_ROOT/engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp")
 shutdown_line=$(printf '%s\n' "$shutdown_block" | grep -n 'mIsFlushing = true;' | head -n 1 | cut -d: -f1)
+wait_line=$(printf '%s\n' "$shutdown_block" | grep -n 'WaitForAsynchronousFrames();' | head -n 1 | cut -d: -f1)
 invalidate_line=$(printf '%s\n' "$shutdown_block" | grep -n 'VTDecompressionSessionInvalidate(mSession)' | head -n 1 | cut -d: -f1)
-if [[ -z "$shutdown_line" || -z "$invalidate_line" || "$shutdown_line" -ge "$invalidate_line" ]]; then
-  echo "Validation failed: shutdown output gate is missing or occurs after invalidation." >&2
+if [[ -z "$shutdown_line" || -z "$wait_line" || -z "$invalidate_line" || "$shutdown_line" -ge "$wait_line" || "$wait_line" -ge "$invalidate_line" ]]; then
+  echo "Validation failed: shutdown must gate output, wait for frames, then invalidate." >&2
   exit 1
 fi
 
