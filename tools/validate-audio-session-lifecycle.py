@@ -212,7 +212,7 @@ stop = function_body(
 )
 enumerate_devices = function_body(
     cpp,
-    r'audiounit_enumerate_devices\s*\(cubeb \*',
+    r'audiounit_enumerate_devices\s*\(',
     "audiounit_enumerate_devices",
 )
 
