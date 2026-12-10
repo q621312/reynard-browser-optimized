@@ -2,7 +2,9 @@ name: Validate Optimized Gecko Overlays
 
 on:
   push:
-    branches: [implementation/gecko-low-resource]
+    branches:
+      - implementation/gecko-low-resource
+      - audio-session-lifecycle-fix
   workflow_dispatch:
 
 permissions:
