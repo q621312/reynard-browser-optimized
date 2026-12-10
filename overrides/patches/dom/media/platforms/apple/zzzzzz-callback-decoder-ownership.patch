@@ -11,7 +11,7 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.h b/dom/media/platforms/ap
 -        : decode_timestamp(aSample.mTimecode),
 +    explicit AppleFrameRef(const MediaRawData& aSample,
 +                           RefPtr<AppleVTDecoder> aDecoder)
-+        : decoder(std::move(aDecoder)),
++        : decoder(aDecoder),
 +          decode_timestamp(aSample.mTimecode),
            composition_timestamp(aSample.mTime),
            duration(aSample.mDuration),
@@ -20,6 +20,9 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.h b/dom/media/platforms/ap
 diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/apple/AppleVTDecoder.cpp
 --- a/dom/media/platforms/apple/AppleVTDecoder.cpp
 +++ b/dom/media/platforms/apple/AppleVTDecoder.cpp
+@@ -458,1 +458,1 @@
+-static void PlatformCallback(void* decompressionOutputRefCon,
++static void PlatformCallback(void* /*decompressionOutputRefCon*/,
 @@ -461,7 +461,11 @@ static void PlatformCallback(void* decompressionOutputRefCon,
 -  AppleVTDecoder* decoder =
 -      static_cast<AppleVTDecoder*>(decompressionOutputRefCon);
@@ -34,7 +37,7 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/
 +  }
 +  // The per-frame context owns the decoder. Do not dereference the session's
 +  // non-owning callback refcon: callbacks may outlive session invalidation.
-+  AppleVTDecoder* decoder = frameRef->decoder;
++  AppleVTDecoder* decoder = frameRef->decoder.get();
 +  LOG("AppleVideoDecoder {} status {} flags {}", __func__,
 +      static_cast<int>(status), static_cast<int>(flags));
 @@ -512,1 +517,1 @@ AppleVTDecoder::AppleFrameRef* AppleVTDecoder::CreateAppleFrameRef(
