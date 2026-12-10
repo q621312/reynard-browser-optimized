@@ -747,17 +747,23 @@ if "cubeb_ios_activate_audio_session" in cpp or "sRecordingStreams" in ios:
 # Split the reinitialization body from its lock-taking wrapper. The locked
 # variant is the only safe entry point for a future start transaction that
 # already owns Context::mutex; the public callback path keeps its old locking.
-def split_reinit_lock(body):
-    lock = "  auto_lock context_lock(stm->context->mutex);\n"
-    if not body.startswith("{\n" + lock):
+def split_reinit_lock(function):
+    opening = function.find("{")
+    if opening < 0:
+        raise SystemExit("audiounit_reinit_stream: function body is missing")
+    signature = function[:opening]
+    lock = "  auto_lock context_lock(stm->context->mutex);"
+    body = function[opening + 1:]
+    if not body.startswith("\n" + lock + "\n"):
         raise SystemExit("audiounit_reinit_stream: expected Context lock at function entry")
-    inner = body[len("{\n" + lock):]
+    inner = body[len("\n" + lock + "\n"):]
     if not inner.rstrip().endswith("}"):
         raise SystemExit("audiounit_reinit_stream: incomplete function body")
-    locked = (
-        "static int\naudiounit_reinit_stream_locked(cubeb_stream * stm, "
-        "device_flags_value flags)\n" + "{\n" + inner
+    locked_signature = replace_once(
+        signature, "audiounit_reinit_stream(", "audiounit_reinit_stream_locked(",
+        "rename lock-aware reinit helper"
     )
+    locked = locked_signature + "{" + "\n" + inner
     wrapper = (
         "\n\nstatic int\naudiounit_reinit_stream(cubeb_stream * stm, "
         "device_flags_value flags)\n{\n"
