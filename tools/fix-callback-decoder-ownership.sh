@@ -34,6 +34,20 @@ replace_once(
     "ProcessShutdown entry",
 )
 
+# Use Apple's documented asynchronous-frame completion barrier before invalidation.
+# Per-frame strong ownership remains the fallback if this wait reports an error.
+replace_once(
+    '    LOG("{}: cleaning up session", __func__);\n'
+    '    VTDecompressionSessionInvalidate(mSession);\n',
+    '    LOG("{}: cleaning up session", __func__);\n'
+    '    nsresult waitRv = WaitForAsynchronousFrames();\n'
+    '    if (NS_FAILED(waitRv)) {\n'
+    '      LOG("VideoToolbox shutdown wait failed; retaining per-frame ownership");\n'
+    '    }\n'
+    '    VTDecompressionSessionInvalidate(mSession);\n',
+    "ProcessShutdown asynchronous-frame barrier",
+)
+
 # Transform only PlatformCallback. Do not depend on LOG/LOGEX formatting.
 callback_start = source.find("static void PlatformCallback(")
 if callback_start < 0:
