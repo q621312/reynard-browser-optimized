@@ -62,7 +62,7 @@ require "browser/Reynard/Client/Interface/Library/Settings/Sections/General/Home
 require "browser/GeckoView/Session/GeckoSession.swift" 'flushOnDeactivation: Bool = true'
 require "browser/GeckoView/Session/GeckoSession.swift" 'if !active && flushOnDeactivation'
 require "browser/Reynard/Client/SessionManagement/SessionManager.swift" 'didPersistSessionStateForBackground'
-require "browser/Reynard/Client/SessionManagement/SessionManager.swift" 'flushOnDeactivation: isForeground || !didPersistSessionStateForBackground'
+require "browser/Reynard/Client/SessionManagement/SessionManager.swift" 'flushOnDeactivation: isForeground || (!didPersistSessionStateForBackground && sessionStateBackgroundTask == .invalid)'
 
 # Favicon cache maintenance must not run a full expiry sweep on every read.
 require "browser/Reynard/Client/Stores/FaviconStore.swift" 'private static let pruneInterval: TimeInterval = 24 * 60 * 60'
