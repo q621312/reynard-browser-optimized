@@ -300,9 +300,22 @@ require("sActiveStreams.empty()" in resume,
 require("setActive:YES" in resume,
         "Resume no longer restores an owned active session")
 
-# The experimental MixWithOthers category option is intentionally excluded.
-require("MixWithOthers" not in ios,
-        "Reverted MixWithOthers experiment has been reintroduced")
+# Web playback must explicitly mix with other apps instead of taking
+# exclusive audio focus. Preserve mixing when a recording stream is active.
+require("AVAudioSessionCategoryOptionMixWithOthers" in ios,
+        "Web audio category does not opt into MixWithOthers")
+require(re.search(
+            r"AVAudioSessionCategoryOptions options\\s*=\\s*"
+            r"AVAudioSessionCategoryOptionMixWithOthers",
+            ios,
+        ) is not None,
+        "Playback category does not default to MixWithOthers")
+require(re.search(
+            r"AVAudioSessionCategoryOptionAllowAirPlay\\s*\\|\\s*"
+            r"AVAudioSessionCategoryOptionMixWithOthers",
+            ios,
+        ) is not None,
+        "PlayAndRecord category does not preserve MixWithOthers")
 
 if errors:
     print("Audio-session lifecycle validation FAILED:")
