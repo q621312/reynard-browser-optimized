@@ -284,4 +284,9 @@ if grep -Fq '"GeckoView:BrowserAction:Update"' "$SOURCE_ROOT/browser/GeckoView/A
 fi
 require "browser/Reynard/Client/SessionManagement/ReaderMode/ReaderModeController.swift" 'ensureBuiltIn('
 
-# iOS thermal and GPU pressure callbacks must remain safe on future OS versions\n# and when the GPU process singleton is not yet available.\nrequire "patches/widget/uikit/nsAppShell.mm.patch" 'return u"unknown";'\nrequire "patches/widget/uikit/nsAppShell.mm.patch" 'if (auto* gpuParent = gfx::GPUParent::GetSingleton()) {'\n\necho "All optimized app and Gecko source checks passed."
+# iOS thermal and GPU pressure callbacks must remain safe on future OS versions
+# and when the GPU process singleton is not yet available.
+require "patches/widget/uikit/nsAppShell.mm.patch" 'return u"unknown";'
+require "patches/widget/uikit/nsAppShell.mm.patch" 'if (auto* gpuParent = gfx::GPUParent::GetSingleton()) {'
+
+echo "All optimized app and Gecko source checks passed."
