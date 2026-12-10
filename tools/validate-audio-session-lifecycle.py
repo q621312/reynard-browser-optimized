@@ -308,6 +308,13 @@ require(re.search(
             reconfigure,
         ) is not None,
         "Failed route rebuild leaves a stale AVAudioSession stream owner")
+require(re.search(
+            r"audiounit_stream_start_internal\\(stream\\) != CUBEB_OK"
+            r"[\\s\\S]*?audiounit_stream_stop_internal\\(stream\\);"
+            r"[\\s\\S]*?cubeb_ios_release_audio_session\\(stream\\);",
+            reconfigure,
+        ) is not None,
+        "Failed route restart leaves a stale AVAudioSession stream owner")
 require(stop.count("cubeb_ios_release_audio_session(stm)") == 4,
         "Stop does not release on all three early returns and the common path")
 require(stop.count("!stm->context->reconfiguring") == 4,
