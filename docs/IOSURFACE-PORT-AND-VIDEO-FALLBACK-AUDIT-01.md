@@ -224,3 +224,14 @@ The pinned `NativeLayerCA::ShouldSpecializeVideo()` logic only considers YUV/vid
 The file's `NativeLayerCARepresentation::EnqueueSurface()` path is real and converts IOSurface -> CVPixelBuffer -> CMVideoFormatDescription -> CMSampleBuffer -> AVSampleBufferDisplayLayer. But the current selection policy and compositor activation still need UIKit-specific validation. In particular, do not change the fullscreen/pref policy or force specialization globally as a shortcut: that could alter compositing, overlays, clipping, and power behavior.
 
 Next audit target: trace where the UIKit compositor creates NativeLayerCA instances and how a WebRender external image is attached to them. Determine whether iOS 15/16 uses this route for normal SDR video, only DRM/HDR, or not at all under the Reynard build configuration.
+
+
+### 13.8 UIKit window does create a NativeLayerRootCA; ordinary surfaces can be presented as CALayer contents
+
+The pinned `widget/uikit/nsWindow.mm` creates `NativeLayerRootCA::CreateForCALayer([mNativeView rootCALayer])` during window creation, sets its backing scale, and returns it from `nsWindow::GetNativeLayerRoot()`. This confirms that the UIKit widget exposes a real CoreAnimation native-layer root; the native-layer code is not merely compiled but is wired into the iOS window.
+
+`NativeLayerRootCA::CreateLayer()` constructs `NativeLayerCA`. When `NativeLayerCARepresentation::ApplyChanges()` receives a front IOSurface and `aSpecializeVideo == false`, it assigns the IOSurface directly to `mContentCALayer.contents`. This is distinct from the EAGL/WebRender GL texture path and does not call `MacIOSurface::BindTexImage()`.
+
+For specialized video, the same layer instead uses `AVSampleBufferDisplayLayer` and `EnqueueSurface()` (IOSurface -> CVPixelBuffer -> CMSampleBuffer). The ordinary CALayer contents route is therefore a plausible UIKit-native presentation route for regular video surfaces, while the specialized route is conditional.
+
+This substantially narrows the next question: the iOS widget has a native-layer root and NativeLayerCA has IOSurface presentation code. The remaining proof is whether the actual iOS compositor promotes the relevant video external images into NativeLayerCA, under what conditions, and whether its synchronization/retention logic is correct. Do not implement a general EAGL importer before tracing this existing native-layer route; it may already be the intended efficient iOS presentation mechanism for promoted video layers.
