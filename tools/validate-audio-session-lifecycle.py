@@ -222,6 +222,16 @@ configure = function_body(
     r'static bool cubeb_ios_configure_audio_session_locked\s*\(',
     "cubeb_ios_configure_audio_session_locked",
 )
+begin_reconfiguration = function_body(
+    ios,
+    r'extern "C" bool cubeb_ios_begin_audio_session_reconfiguration\s*\(',
+    "cubeb_ios_begin_audio_session_reconfiguration",
+)
+end_reconfiguration = function_body(
+    ios,
+    r'extern "C" void cubeb_ios_end_audio_session_reconfiguration\s*\(',
+    "cubeb_ios_end_audio_session_reconfiguration",
+)
 add_listener = function_body(
     ios,
     r'extern "C" bool cubeb_ios_add_audio_session_listener\\s*\\(',
@@ -378,6 +388,14 @@ require("sReconfiguringStreams" in ios,
         "No process-wide registry preserves stream requirements during route rebuilds")
 require("sReconfiguringStreams" in configure,
         "Session policy aggregation omits streams temporarily rebuilding in another context")
+require("sActiveStreams.find(aStream)" in begin_reconfiguration and
+        "sReconfiguringStreams[aStream]" in begin_reconfiguration and
+        "sActiveStreams.erase(active)" in begin_reconfiguration,
+        "Beginning a route rebuild must transfer active requirements into the pending registry")
+require("sReconfiguringStreams.erase(aStream)" in end_reconfiguration,
+        "Ending a route rebuild does not release its pending requirements")
+require("sActiveStreams.empty() && sReconfiguringStreams.empty()" in end_reconfiguration,
+        "Route rebuild completion may deactivate while another context still owns or rebuilds a stream")
 require("cubeb_ios_begin_audio_session_reconfiguration(stm)" in ios_rebuild_callback and
         "cubeb_ios_end_audio_session_reconfiguration(stm)" in ios_rebuild_callback,
         "Route rebuild does not hold and release process-wide session requirements")
