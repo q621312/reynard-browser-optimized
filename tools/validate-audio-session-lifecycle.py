@@ -283,6 +283,11 @@ require(preferred_input.count("@synchronized([AVAudioSession class])") == 1,
         "Preferred-input helper has an unexpected synchronization structure")
 require("setPreferredInput:" in preferred_input,
         "Preferred-input setter disappeared from the iOS device-selection path")
+require(re.search(r"if \\(token == 0\\) \\{\\s*return true;", preferred_input) is not None,
+        "A null input token must preserve the system-selected route, not clear it")
+require("!sActiveStreams.empty()" in preferred_input and
+        "![currentUID isEqualToString:targetUID]" in preferred_input,
+        "Preferred-input changes must be rejected while another stream owns a different process-wide route")
 
 # The registry must cover playback and recording, not recording alone.
 require("sActiveStreams" in ios, "No unified sActiveStreams ownership registry")
