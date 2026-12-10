@@ -251,12 +251,12 @@ start = function_body(
 )
 stream_init = function_body(
     cpp,
-    r'audiounit_stream_init\s*\(cubeb \* context, cubeb_stream \*\* stream',
+    r'audiounit_stream_init\s*\(',
     "audiounit_stream_init",
 )
 stream_destroy = function_body(
     cpp,
-    r'audiounit_stream_destroy\s*\(cubeb_stream \* stm\)',
+    r'audiounit_stream_destroy\s*\(',
     "audiounit_stream_destroy",
 )
 stop = function_body(
