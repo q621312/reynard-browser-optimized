@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply the guarded iOS AVAudioSession lifecycle redesign after upstream patches."""
+"""Apply guarded iOS AVAudioSession lifecycle changes to post-patch Gecko sources."""
 from pathlib import Path
 import re
 import sys
@@ -7,7 +7,6 @@ import sys
 root = Path(sys.argv[1] if len(sys.argv) > 1 else ".")
 ios_path = root / "engine/firefox/media/libcubeb/src/cubeb_audiounit_ios.mm"
 cpp_path = root / "engine/firefox/media/libcubeb/src/cubeb_audiounit.cpp"
-
 for path in (ios_path, cpp_path):
     if not path.is_file():
         raise SystemExit(f"Missing post-upstream-patch source: {path}")
@@ -64,22 +63,17 @@ def function_span(source, signature, label):
         elif ch == "}":
             depth -= 1
             if depth == 0:
-                return match.start(), i + 1, source[opening + 1:i]
+                return match.start(), i + 1
         i += 1
     raise SystemExit(f"{label}: unbalanced braces")
 
-def replace_function(source, signature, label, transform):
-    start, end, body = function_span(source, signature, label)
-    updated = transform(body)
-    return source[:start] + source[start: start + (source[start:end].find("{") + 1)] + updated + "}" + source[end:]
+def replace_function(source, signature, label, new_function):
+    start, end = function_span(source, signature, label)
+    return source[:start] + new_function + source[end:]
 
-# ---- Objective-C++ shared AVAudioSession ownership ----
-ios = replace_once(
-    ios,
-    "#include <map>",
-    "#include <map>\\n#include <algorithm>",
-    "include algorithm for aggregate requirements",
-)
+# iOS registry stores every active stream, not only recording streams.
+ios = replace_once(ios, "#include <map>", "#include <map>\n#include <algorithm>",
+                   "include algorithm")
 ios = replace_once(
     ios,
     "static std::map<void*, bool> sRecordingStreams;",
@@ -93,7 +87,7 @@ static std::map<void*, cubeb_ios_stream_requirements> sActiveStreams;""",
     "replace recording-only registry",
 )
 
-configure_and_acquire = r'''static bool cubeb_ios_configure_audio_session_locked(
+session_api = r'''static bool cubeb_ios_configure_audio_session_locked(
     const cubeb_ios_stream_requirements* aCandidate) {
   bool recording = false;
   bool voiceProcessing = false;
@@ -118,7 +112,6 @@ configure_and_acquire = r'''static bool cubeb_ios_configure_audio_session_locked
   NSString* category = AVAudioSessionCategoryPlayback;
   NSString* mode = AVAudioSessionModeMoviePlayback;
   AVAudioSessionCategoryOptions options = 0;
-
   if (recording) {
     category = AVAudioSessionCategoryPlayAndRecord;
     mode = voiceProcessing ? AVAudioSessionModeVideoChat
@@ -182,22 +175,21 @@ extern "C" bool cubeb_ios_acquire_audio_session(
       return false;
     }
 
-    // Commit ownership only after configuration and activation succeeded.
+    // Commit stream ownership only after activation succeeds.
     sActiveStreams.emplace(aStream, candidate);
     return true;
   }
-}
+}'''
 
-'''
-# Replace old activation implementation with configure/acquire API.
 ios = replace_function(
     ios,
     r'extern "C" bool cubeb_ios_activate_audio_session\s*\(',
-    "cubeb_ios_activate_audio_session",
-    lambda body: configure_and_acquire,
+    "legacy activation helper",
+    session_api,
 )
 
-resume_body = r'''  @synchronized([AVAudioSession class]) {
+resume_function = r'''extern "C" bool cubeb_ios_resume_audio_session(void) {
+  @synchronized([AVAudioSession class]) {
     if (sActiveStreams.empty()) {
       sAudioSessionInterrupted = false;
       sMediaServicesReset = false;
@@ -214,15 +206,15 @@ resume_body = r'''  @synchronized([AVAudioSession class]) {
     sAudioSessionInterrupted = false;
     sMediaServicesReset = false;
     return true;
-  }'''
+  }
+}'''
 ios = replace_function(
-    ios,
-    r'extern "C" bool cubeb_ios_resume_audio_session\s*\(',
-    "cubeb_ios_resume_audio_session",
-    lambda body: resume_body,
+    ios, r'extern "C" bool cubeb_ios_resume_audio_session\s*\(',
+    "resume helper", resume_function
 )
 
-release_body = r'''  @synchronized([AVAudioSession class]) {
+release_function = r'''extern "C" void cubeb_ios_release_audio_session(void* aStream) {
+  @synchronized([AVAudioSession class]) {
     if (!aStream || sActiveStreams.erase(aStream) == 0) {
       return;
     }
@@ -230,37 +222,26 @@ release_body = r'''  @synchronized([AVAudioSession class]) {
     if (sActiveStreams.empty()) {
       AVAudioSession* session = [AVAudioSession sharedInstance];
       NSError* error = nil;
-      BOOL deactivated = [session setActive:NO
-                                      withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation
-                                            error:&error];
+      BOOL deactivated = [session
+          setActive:NO
+        withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation
+              error:&error];
       if (!deactivated && error) {
         NSLog(@"cubeb: AVAudioSession deactivation failed: %@", error);
       }
       return;
     }
 
-    // Another stream still owns the session: retain activation and update
-    // category/mode to the remaining owners' combined requirements.
+    // Do not deactivate while any other stream still owns the session.
     cubeb_ios_configure_audio_session_locked(nullptr);
-  }'''
+  }
+}'''
 ios = replace_function(
-    ios,
-    r'extern "C" void cubeb_ios_release_audio_session\s*\(',
-    "cubeb_ios_release_audio_session",
-    lambda body: release_body,
+    ios, r'extern "C" void cubeb_ios_release_audio_session\s*\(',
+    "release helper", release_function
 )
 
-# The shared helper is declared before the exported functions that use it.
-helper_anchor = "static bool sMediaServicesReset = false;"
-ios = replace_once(
-    ios,
-    helper_anchor,
-    helper_anchor + "\n\n" + configure_and_acquire.split("extern \"C\" bool cubeb_ios_configure_audio_session")[0],
-    "insert aggregate category helper",
-)
-
-# ---- C++ AudioUnit lifecycle ----
-# Replace the iOS helper declarations.
+# Update the C++ declarations and split setup/configure from start/acquire.
 cpp = replace_once(
     cpp,
     """extern "C" bool cubeb_ios_activate_audio_session(
@@ -272,33 +253,27 @@ cpp = replace_once(
 extern "C" bool cubeb_ios_acquire_audio_session(
     void * aStream, bool aRecording, bool aVoiceProcessing,
     uint32_t aPreferredOutputChannels);""",
-    "replace iOS session declarations",
+    "replace C++ helper declarations",
 )
 
 def edit_setup(body):
-    old = """  uint32_t preferred_output_channels =
-      has_output(stm) ? stm->output_stream_params.channels : 0;
-  if (!cubeb_ios_activate_audio_session(stm, has_input(stm),
+    old = """  if (!cubeb_ios_activate_audio_session(stm, has_input(stm),
                                         has_voice_input(stm),
                                         preferred_output_channels)) {
     LOG("(%p) Could not activate the iOS audio session.", stm);
     return CUBEB_ERROR;
   }"""
-    new = """  uint32_t preferred_output_channels =
-      has_output(stm) ? stm->output_stream_params.channels : 0;
-  if (!cubeb_ios_configure_audio_session(stm, has_input(stm),
+    new = """  if (!cubeb_ios_configure_audio_session(stm, has_input(stm),
                                          has_voice_input(stm),
                                          preferred_output_channels)) {
     LOG("(%p) Could not configure the iOS audio session.", stm);
     return CUBEB_ERROR;
   }"""
-    if body.count(old) != 1:
-        raise SystemExit("setup: expected one iOS activation block")
-    return body.replace(old, new, 1)
+    return replace_once(body, old, new, "setup activation-to-configuration")
 
 cpp = replace_function(
     cpp, r'audiounit_setup_stream\s*\(cubeb_stream \*\s*stm\s*\)',
-    "audiounit_setup_stream", edit_setup
+    "audiounit_setup_stream", lambda body: edit_setup(body)
 )
 
 def edit_start(body):
@@ -316,17 +291,12 @@ def edit_start(body):
     cubeb_ios_release_audio_session(stm);
     return error;
   };"""
-    if body.count(old) != 1:
-        raise SystemExit("start: expected one anonymous activation call")
-    body = body.replace(old, new, 1)
-    # All error exits after acquisition must roll back ownership. The initial
-    # interruption check occurs before the lambda and is intentionally kept.
+    body = replace_once(body, old, new, "start acquire by stream identity")
     marker = "auto fail_after_acquire"
     pos = body.index(marker)
     prefix, suffix = body[:pos], body[pos:]
     suffix = suffix.replace("return CUBEB_ERROR;", "return fail_after_acquire(CUBEB_ERROR);")
     suffix = suffix.replace("return r;", "return fail_after_acquire(r);")
-    # The acquire failure itself must not attempt to release an unowned stream.
     return prefix + suffix
 
 cpp = replace_function(
@@ -335,32 +305,33 @@ cpp = replace_function(
 )
 
 def edit_stop(body):
-    # All early-return branches must release this stream before returning.
-    body = body.replace(
-        "  if (stm->suspended) {\n    stm->suspended = false;\n    return;\n  }",
-        "  if (stm->suspended) {\n    stm->suspended = false;\n    cubeb_ios_release_audio_session(stm);\n    return;\n  }",
-        1
-    )
-    body = body.replace(
-        "    if (audiounit_unregister_output(stm)) {\n      return;\n    }",
-        "    if (audiounit_unregister_output(stm)) {\n      cubeb_ios_release_audio_session(stm);\n      return;\n    }",
-        1
-    )
-    body = body.replace(
-        "  if (has_voice_input(stm) && !stm->voice_processing_initialized) {\n    return;\n  }",
-        "  if (has_voice_input(stm) && !stm->voice_processing_initialized) {\n    cubeb_ios_release_audio_session(stm);\n    return;\n  }",
-        1
-    )
-    body = body.rstrip() + "\n\n#if TARGET_OS_IPHONE\n  cubeb_ios_release_audio_session(stm);\n#endif\n"
-    return body
+    branches = [
+        (
+            "  if (stm->suspended) {\n    stm->suspended = false;\n    return;\n  }",
+            "  if (stm->suspended) {\n    stm->suspended = false;\n    cubeb_ios_release_audio_session(stm);\n    return;\n  }",
+            "suspended early return",
+        ),
+        (
+            "    if (audiounit_unregister_output(stm)) {\n      return;\n    }",
+            "    if (audiounit_unregister_output(stm)) {\n      cubeb_ios_release_audio_session(stm);\n      return;\n    }",
+            "shared-output early return",
+        ),
+        (
+            "  if (has_voice_input(stm) && !stm->voice_processing_initialized) {\n    return;\n  }",
+            "  if (has_voice_input(stm) && !stm->voice_processing_initialized) {\n    cubeb_ios_release_audio_session(stm);\n    return;\n  }",
+            "voice-processing early return",
+        ),
+    ]
+    for old, new, label in branches:
+        body = replace_once(body, old, new, label)
+    return body.rstrip() + "\n\n#if TARGET_OS_IPHONE\n  cubeb_ios_release_audio_session(stm);\n#endif\n"
 
 cpp = replace_function(
     cpp, r'audiounit_stream_stop_internal\s*\(cubeb_stream \*\s*stm\s*\)',
     "audiounit_stream_stop_internal", edit_stop
 )
 
-# Destroy must release both playback and recording streams; stop normally did
-# so already, but this is the final idempotent safety net.
+# Destroy is an idempotent last-resort release for playback and capture alike.
 cpp = replace_once(
     cpp,
     """#if TARGET_OS_IPHONE
@@ -371,10 +342,10 @@ cpp = replace_once(
     """#if TARGET_OS_IPHONE
   cubeb_ios_release_audio_session(stm);
 #endif""",
-    "destroy all stream types",
+    "destroy release for all streams",
 )
 
-# Enumeration is observational and must not mutate AVAudioSession activation.
+# Enumeration reads device information but must not activate AVAudioSession.
 cpp = replace_once(
     cpp,
     """  if (!cubeb_ios_activate_audio_session(nullptr, type & CUBEB_DEVICE_TYPE_INPUT,
@@ -384,14 +355,13 @@ cpp = replace_once(
 
 """,
     "",
-    "remove device enumeration activation",
+    "remove activation from device enumeration",
 )
 
-# Ensure the old activation API has no remaining references in post-patch C++.
-if "cubeb_ios_activate_audio_session" in cpp:
-    raise SystemExit("Legacy cubeb_ios_activate_audio_session call remains")
+if "cubeb_ios_activate_audio_session" in cpp or "sRecordingStreams" in ios:
+    raise SystemExit("Legacy audio-session activation/recording-only registry remains")
 
-# Write both files only after every guarded transformation has succeeded.
+# Persist only after all transformations have passed their exact-match guards.
 ios_path.write_text(ios)
 cpp_path.write_text(cpp)
 print("Applied guarded iOS audio-session lifecycle transformations.")
