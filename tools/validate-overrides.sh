@@ -31,6 +31,7 @@ for file in \
   "browser/Extensions/OpenIn/OpenInViewController.swift" \
   ".github/source.json" \
   "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" \
+  "patches/media/libcubeb/src/cubeb_audiounit_ios.mm.patch" \
   "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.h" \
   "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" \
   "engine/firefox/gfx/layers/ImageContainer.cpp" \
@@ -154,6 +155,21 @@ require "engine/firefox/gfx/layers/ImageContainer.cpp" 'kMaxRecycledBuffers = 2'
 require "engine/firefox/gfx/layers/ImageContainer.cpp" 'kMaxRecycledBytes = 32ull * 1024 * 1024'
 require "engine/firefox/gfx/layers/ImageContainer.cpp" 'static_cast<uint64_t>(mRecycledBuffers.Length()) + 1'
 require "engine/firefox/gfx/layers/ImageContainer.cpp" 'mRecycledBuffers.Length() >= kMaxRecycledBuffers ||'
+
+# Context listener removal is idempotent: teardown/error paths may converge.
+require "patches/media/libcubeb/src/cubeb_audiounit_ios.mm.patch" 'if (listener == sAudioSessionListeners.end()) {'
+python3 - "$SOURCE_ROOT/patches/media/libcubeb/src/cubeb_audiounit_ios.mm.patch" <<'PY'
+from pathlib import Path
+import sys
+source = Path(sys.argv[1]).read_text()
+start = source.index('+extern "C" void cubeb_ios_remove_audio_session_listener(void* aContext) {')
+end = source.index('+extern "C" bool cubeb_ios_update_audio_route(void* aContext) {', start)
+body = source[start:end]
+check = body.find('+    if (listener == sAudioSessionListeners.end()) {')
+release = body.find('+    [listener->second.configuration release];')
+if check < 0 or release < 0 or check > release:
+    raise SystemExit("Validation failed: listener removal must check end() before dereferencing the iterator.")
+PY
 
 # The IOSurface producer fence must complete before GL texture import. A
 # timeout is a dropped frame, never a successful external-image lock.
