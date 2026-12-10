@@ -1,10 +1,10 @@
 diff --git a/toolkit/components/moz.build b/toolkit/components/moz.build
 --- a/toolkit/components/moz.build
 +++ b/toolkit/components/moz.build
-@@ -15,7 +15,5 @@
+@@ -15,7 +15,4 @@
  DIRS += [
 -    "aboutcheckerboard",
-     "aboutmemory",
+-    "aboutmemory",
 -    "aboutprocesses",
      "alerts",
      "antitracking",
