@@ -289,6 +289,10 @@ require("setActive:YES" in acquire,
         "Acquire does not activate the session for a started stream")
 require("setActive:YES" not in configure,
         "Configuration helper activates the session before stream start")
+require("categoryError" in configure and "error:&categoryError" in configure,
+        "Category configuration failure is not captured and reported")
+require("channelError" in configure and "error:&channelError" in configure,
+        "Preferred output channel failure is not captured and reported")
 require("cubeb_ios_release_audio_session(stm)" in destroy,
         "Destroy does not provide an idempotent last-resort release")
 require(stop.count("cubeb_ios_release_audio_session(stm)") == 4,
