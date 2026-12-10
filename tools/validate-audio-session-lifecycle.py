@@ -446,8 +446,13 @@ require("setActive:NO" in release,
         "Final-owner release does not deactivate AVAudioSession")
 require("AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation" in release,
         "Final-owner release does not notify other audio apps")
-require("sActiveStreams.empty()" in release,
-        "Release does not guard deactivation on the final owner")
+require("sActiveStreams.empty()" in release and
+        "sReconfiguringStreams.empty()" in release,
+        "Release may deactivate AVAudioSession while a route-rebuild lease remains")
+require("sReconfiguringStreams.erase(aStream)" in release,
+        "Release does not clear a terminal stream's pending route-rebuild lease")
+require("sActiveStreams.empty() && sReconfiguringStreams.empty()" in end_reconfiguration,
+        "Route-rebuild completion may deactivate while another pending lease remains")
 require("sActiveStreams.erase(aStream)" in release,
         "Release does not remove the exact active stream identity")
 require("sReconfiguringStreams.erase(aStream)" in release,
