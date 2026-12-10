@@ -254,7 +254,11 @@ session_api = r'''static bool cubeb_ios_configure_audio_session_locked(
   AVAudioSession* session = [AVAudioSession sharedInstance];
   NSString* category = AVAudioSessionCategoryPlayback;
   NSString* mode = AVAudioSessionModeMoviePlayback;
-  AVAudioSessionCategoryOptions options = 0;
+  // Web playback must not take exclusive audio focus from another app.
+  // MixWithOthers is intentional: background music should continue while
+  // Gecko plays a live stream or other web audio.
+  AVAudioSessionCategoryOptions options =
+      AVAudioSessionCategoryOptionMixWithOthers;
   if (recording) {
     category = AVAudioSessionCategoryPlayAndRecord;
     mode = voiceProcessing ? AVAudioSessionModeVideoChat
@@ -262,7 +266,8 @@ session_api = r'''static bool cubeb_ios_configure_audio_session_locked(
     options = AVAudioSessionCategoryOptionDefaultToSpeaker |
               AVAudioSessionCategoryOptionAllowBluetoothHFP |
               AVAudioSessionCategoryOptionAllowBluetoothA2DP |
-              AVAudioSessionCategoryOptionAllowAirPlay;
+              AVAudioSessionCategoryOptionAllowAirPlay |
+              AVAudioSessionCategoryOptionMixWithOthers;
   }
 
   if (sMediaServicesReset || ![session.category isEqualToString:category] ||
