@@ -154,3 +154,14 @@ This design avoids a blocking wait on the shutdown task queue. A successful VTDe
 ## Current implementation status
 
 A new overlay patch has been added: overrides/patches/dom/media/platforms/apple/zzzzzz-callback-decoder-ownership.patch. It contains the ownership changes described above. At the time of this document update, the patch has been committed but its application against the pinned source has not yet been confirmed by a completed source-overlay CI run. No compile, TIPA packaging, device test, or thermal measurement has been performed.
+
+
+### Follow-up patch hygiene
+
+The callback ownership overlay was refined after static review:
+
+- The callback's now-unused session-refcon parameter is unnamed to avoid an unused-parameter warning.
+- The decoder is obtained through RefPtr::get() only after the per-frame context has been adopted and checked.
+- The constructor copies the RefPtr into the frame context; no additional move/include dependency is introduced.
+- All seven unified-diff hunks were mechanically checked for matching old/new line counts and ordered by source location. This checks patch-file structure only; it does not prove that git apply succeeds against the pinned source.
+- The latest patch commit is 67fbc0ba3ebfda38453761ad749df7cfe27734e1. A completed Actions run for this latest patch has not yet been retrieved, so source-overlay application remains unverified.
