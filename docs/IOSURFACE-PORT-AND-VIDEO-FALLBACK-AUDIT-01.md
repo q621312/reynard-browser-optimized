@@ -235,3 +235,25 @@ The pinned `widget/uikit/nsWindow.mm` creates `NativeLayerRootCA::CreateForCALay
 For specialized video, the same layer instead uses `AVSampleBufferDisplayLayer` and `EnqueueSurface()` (IOSurface -> CVPixelBuffer -> CMSampleBuffer). The ordinary CALayer contents route is therefore a plausible UIKit-native presentation route for regular video surfaces, while the specialized route is conditional.
 
 This substantially narrows the next question: the iOS widget has a native-layer root and NativeLayerCA has IOSurface presentation code. The remaining proof is whether the actual iOS compositor promotes the relevant video external images into NativeLayerCA, under what conditions, and whether its synchronization/retention logic is correct. Do not implement a general EAGL importer before tracing this existing native-layer route; it may already be the intended efficient iOS presentation mechanism for promoted video layers.
+
+
+### 13.9 The pre-attach Lock also performs producer-fence synchronization
+
+A further check shows that `RenderCompositorNativeOGL::AttachExternalImage()` calling `image->Lock()` is not merely creating a GL texture unnecessarily. `RenderMacIOSurfaceTextureHost::Lock()` obtains the producer write fence from `CompositeProcessFencesHolderMap` and calls `writeFence->ServerWait(mGL, TimeDuration::FromMilliseconds(10000))` before returning the external image. The return value is currently ignored.
+
+The native compositor later calls `NativeLayerCA::GetGpuFence()` while adding the external surface and stores that fence in `mPendingGpuFences`; `RenderCompositorNativeOGL::WaitForGPU()` client-waits on prior-frame fences. These are distinct directions of synchronization:
+- producer write fence -> compositor/native layer must not read an unfinished frame;
+- compositor read/use fence -> producer must not recycle the IOSurface while it is still in use.
+
+Therefore, removing the pre-attach `Lock()` without replacing the producer-write wait would risk a read-before-write race. Retaining the current Lock is also unsafe on UIKit because its GL import reaches the unimplemented `BindTexImage()` path.
+
+`GpuFenceMTLSharedEvent::ServerWait()` only inserts a server-side EGL wait when the context is `GLContextType::EGL` and the required ANGLE extensions exist. For an EAGL context it falls back to `ClientWait()`, which polls the shared event with 1 ms sleeps until signaled or timeout. This means an iOS path using this fence type can block the render thread waiting for the producer; it is not an EAGL GPU-queue wait.
+
+Any native-layer bypass must preserve both synchronization directions and define failure behavior. A safe design likely needs a distinct native-layer preparation operation that:
+1. obtains and validates the producer write fence;
+2. waits or imports that fence using a synchronization primitive supported by the actual iOS compositor/Metal path;
+3. returns failure on timeout instead of continuing to display an unsynchronized frame;
+4. attaches the IOSurface to NativeLayerCA without creating an EAGL texture;
+5. keeps the existing consumer/read-fence retention until the native layer has finished using the surface.
+
+Do not simply skip `Lock()`, ignore the fence, or move a potentially long CPU wait onto an unbounded hot path. The producer/consumer fence ordering must be designed before implementing the bypass.
