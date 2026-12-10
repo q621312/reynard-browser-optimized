@@ -224,10 +224,15 @@ for identifier in 'com.r2' 'com.r2.Helper' 'com.r2.OpenIn'; do
   }
 done
 
-if grep -Fq '        fetchUpdates()' "$SOURCE_ROOT/browser/Reynard/Client/Startup/BrowserUpdates.swift"; then
-  echo "Upstream update check is still invoked from BrowserUpdates.init." >&2
+# The updater remains only as a zero-work compatibility shell for legacy UI references.
+# No network feed, JSON parsing, notification dispatch, or startup file deletion may remain.
+require "browser/Reynard/Client/Startup/BrowserUpdates.swift" "UPDATE_FEED_REMOVED_FOR_LOW_RESOURCE_BUILD"
+if grep -Eq 'sourceURL|fetchUpdates|Data\\(contentsOf:|URLSession|appUpdateAvailable|removeItem\\(' "$SOURCE_ROOT/browser/Reynard/Client/Startup/BrowserUpdates.swift"; then
+  echo "Validation failed: updater networking or startup side effects remain." >&2
   exit 1
 fi
+require "browser/Reynard/Client/Startup/BrowserUpdates.swift" 'private(set) var hasUpdate = false'
+require "browser/Reynard/Client/Startup/BrowserUpdates.swift" 'private override init()'
 
 # Third-party WebExtensions are removed from the app surface; built-in Reader View messaging remains.
 require "browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift" 'case .browsing:'
