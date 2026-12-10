@@ -570,29 +570,29 @@ index 000000000000..cfd1e4a21dc9
 +
 +extern "C" bool cubeb_ios_set_preferred_input(cubeb_devid aDeviceId) {
 +  @synchronized([AVAudioSession class]) {
-+  AVAudioSession* session = [AVAudioSession sharedInstance];
-+  uint32_t token =
-+      static_cast<uint32_t>(reinterpret_cast<uintptr_t>(aDeviceId));
-+  NSString* targetUID = cubeb_ios_uid_for_token(token);
-+  AVAudioSessionPortDescription* preferredInput = nil;
++    AVAudioSession* session = [AVAudioSession sharedInstance];
++    uint32_t token =
++        static_cast<uint32_t>(reinterpret_cast<uintptr_t>(aDeviceId));
++    NSString* targetUID = cubeb_ios_uid_for_token(token);
++    AVAudioSessionPortDescription* preferredInput = nil;
 +
-+  if (targetUID.length) {
-+    for (AVAudioSessionPortDescription* input in session.availableInputs) {
-+      if ([input.UID isEqualToString:targetUID]) {
-+        preferredInput = input;
-+        break;
++    if (targetUID.length) {
++      for (AVAudioSessionPortDescription* input in session.availableInputs) {
++        if ([input.UID isEqualToString:targetUID]) {
++          preferredInput = input;
++          break;
++        }
++      }
++      if (!preferredInput) {
++        return false;
 +      }
 +    }
-+    if (!preferredInput) {
-+      return false;
++
++    if (session.preferredInput == preferredInput ||
++        [session.preferredInput.UID isEqualToString:preferredInput.UID]) {
++      return true;
 +    }
-+  }
 +
-+  if (session.preferredInput == preferredInput ||
-+      [session.preferredInput.UID isEqualToString:preferredInput.UID]) {
-+    return true;
-+  }
-+
-+  return [session setPreferredInput:preferredInput error:nil];
++    return [session setPreferredInput:preferredInput error:nil];
 +  }
 +}
