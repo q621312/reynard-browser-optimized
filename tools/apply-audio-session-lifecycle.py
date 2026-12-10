@@ -779,9 +779,20 @@ cpp = replace_function(
         "  *stream = stm.release();",
         """  *stream = stm.release();
 #if TARGET_OS_IPHONE
-  cubeb_ios_add_audio_session_listener(
+  bool needsMediaServicesRecovery = cubeb_ios_add_audio_session_listener(
       *stream, context->serial_queue, cubeb_ios_stream_interruption_callback,
       cubeb_ios_stream_route_callback, cubeb_ios_stream_reset_callback);
+  if (needsMediaServicesRecovery) {
+    cubeb_stream* listenerStream = *stream;
+    dispatch_async(context->serial_queue, ^{
+      // Registration can happen after a media-services reset notification.
+      // Recover the process-wide session without rebuilding this still-stopped
+      // stream; its AudioUnit will be started against the restored route later.
+      if (!listenerStream->destroy_pending.load()) {
+        cubeb_ios_resume_audio_session();
+      }
+    });
+  }
 #endif""",
         "register stream audio-session listeners",
     ),
