@@ -54,13 +54,98 @@ def function_span(source, signature, label):
     escaped = False
     line_comment = False
     block_comment = False
+    # Parse only the iOS-active side of conditional compilation. Counting both
+    # sides of #if/#else creates artificial unmatched braces in this function.
+    pp_active = True
+    pp_stack = []
+
+    def evaluate_ios_condition(kind, expression):
+        expression = re.sub(r"/\\*.*?\\*/", "", expression)
+        expression = expression.split("//", 1)[0].strip()
+        if kind == "ifdef":
+            if expression == "TARGET_OS_IPHONE":
+                return True
+            raise SystemExit(f"{label}: unsupported #ifdef condition in iOS source: {expression!r}")
+        if kind == "ifndef":
+            if expression == "TARGET_OS_IPHONE":
+                return False
+            raise SystemExit(f"{label}: unsupported #ifndef condition in iOS source: {expression!r}")
+        normalized = re.sub(
+            r"defined\\s*\\(\\s*TARGET_OS_IPHONE\\s*\\)", "TARGET_OS_IPHONE", expression
+        )
+        if normalized in ("TARGET_OS_IPHONE", "1"):
+            return True
+        if normalized in ("!TARGET_OS_IPHONE", "0"):
+            return False
+        raise SystemExit(
+            f"{label}: unsupported #if expression in iOS source: {expression!r}"
+        )
+
     i = opening
     while i < len(source):
         ch = source[i]
         nxt = source[i + 1] if i + 1 < len(source) else ""
+
+        # Conditional directives are recognized only at physical line starts,
+        # outside comments and literals. Inactive branches are masked from the
+        # brace lexer while preserving every source offset and line number.
+        at_line_start = i == 0 or source[i - 1] == "\\n"
+        if at_line_start and not quote and not line_comment and not block_comment:
+            line_end = source.find("\\n", i)
+            if line_end == -1:
+                line_end = len(source)
+            line = source[i:line_end]
+            directive = re.match(
+                r"^[ \\t]*#[ \\t]*(if|ifdef|ifndef|elif|else|endif)\\b(.*)$",
+                line,
+            )
+            if directive:
+                kind, expression = directive.group(1), directive.group(2).strip()
+                if kind in ("if", "ifdef", "ifndef"):
+                    parent_active = pp_active
+                    condition = (
+                        evaluate_ios_condition(kind, expression)
+                        if parent_active else False
+                    )
+                    pp_stack.append({
+                        "parent_active": parent_active,
+                        "branch_taken": condition,
+                        "else_seen": False,
+                    })
+                    pp_active = parent_active and condition
+                elif kind == "elif":
+                    if not pp_stack or pp_stack[-1]["else_seen"]:
+                        raise SystemExit(f"{label}: malformed #elif in function body")
+                    frame = pp_stack[-1]
+                    condition = (
+                        evaluate_ios_condition("if", expression)
+                        if frame["parent_active"] and not frame["branch_taken"]
+                        else False
+                    )
+                    pp_active = frame["parent_active"] and not frame["branch_taken"] and condition
+                    frame["branch_taken"] = frame["branch_taken"] or condition
+                elif kind == "else":
+                    if not pp_stack or pp_stack[-1]["else_seen"]:
+                        raise SystemExit(f"{label}: malformed #else in function body")
+                    frame = pp_stack[-1]
+                    frame["else_seen"] = True
+                    pp_active = frame["parent_active"] and not frame["branch_taken"]
+                    frame["branch_taken"] = True
+                else:  # endif
+                    if not pp_stack:
+                        raise SystemExit(f"{label}: unmatched #endif in function body")
+                    frame = pp_stack.pop()
+                    pp_active = frame["parent_active"]
+                i = line_end
+                continue
+
+        if not pp_active:
+            i += 1
+            continue
+
         if line_comment:
             # A backslash-newline keeps a // comment active in C/C++.
-            if ch == "\n" and (i == 0 or source[i - 1] != "\\"):
+            if ch == "\\n" and (i == 0 or source[i - 1] != "\\\\"):
                 line_comment = False
         elif block_comment:
             if ch == "*" and nxt == "/":
@@ -69,7 +154,7 @@ def function_span(source, signature, label):
         elif quote:
             if escaped:
                 escaped = False
-            elif ch == "\\":
+            elif ch == "\\\\":
                 escaped = True
             elif ch == quote:
                 quote = None
@@ -101,6 +186,8 @@ def function_span(source, signature, label):
                 raise SystemExit(f"{label}: unexpected closing brace at line {source.count(chr(10), 0, i) + 1}")
             brace_stack.pop()
             if not brace_stack:
+                if pp_stack:
+                    raise SystemExit(f"{label}: unterminated preprocessor conditional in function body")
                 return match.start(), i + 1
         i += 1
     opening_line = source.count("\n", 0, opening) + 1
