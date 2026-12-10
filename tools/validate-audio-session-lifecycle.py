@@ -299,6 +299,14 @@ require("cubeb_ios_release_audio_session(stm)" in destroy,
         "Destroy does not provide an idempotent last-resort release")
 require(stop.count("cubeb_ios_release_audio_session(stm)") == 4,
         "Stop does not release on all three early returns and the common path")
+require(stop.count("!stm->context->reconfiguring") == 4,
+        "Stop must preserve AVAudioSession ownership while route reconfiguration rebuilds AudioUnits")
+require(re.search(
+            r"if \\(!stm->context->reconfiguring\\)\\s*\\{\\s*"
+            r"cubeb_ios_release_audio_session\\(stm\\);\\s*\\}",
+            stop,
+        ) is not None,
+        "Stop releases session ownership during a route-change rebuild")
 
 # Resume must not reactivate an idle session.
 require("sActiveStreams.empty()" in resume,
