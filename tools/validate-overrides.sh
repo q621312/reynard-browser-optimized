@@ -102,14 +102,14 @@ require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.h" 'RefPtr<Appl
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.h" 'if (!mHardwareAccelerationStateKnown)'
 
 # Fail closed if the callback still dereferences the session-level raw decoder refcon.
-if grep -Eq 'static_cast<AppleVTDecoder[[:space:]]*\\*[[:space:]]*>[[:space:]]*\\([[:space:]]*decompressionOutputRefCon' "$SOURCE_ROOT/engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp"; then
+if grep -Eq 'static_cast<AppleVTDecoder[[:space:]]*\*[[:space:]]*>\([[:space:]]*decompressionOutputRefCon' "$SOURCE_ROOT/engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp"; then
   echo "Validation failed: callback still casts the non-owning session refcon." >&2
   exit 1
 fi
 
 # Shutdown must close output before invalidating the VideoToolbox session.
 shutdown_block=$(sed -n '/^void AppleVTDecoder::ProcessShutdown()/,/^}/p' "$SOURCE_ROOT/engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp")
-shutdown_line=$(printf '%s\\n' "$shutdown_block" | grep -n 'mIsFlushing = true;' | head -n 1 | cut -d: -f1)
+shutdown_line=$(printf '%s\n' "$shutdown_block" | grep -n 'mIsFlushing = true;' | head -n 1 | cut -d: -f1)
 invalidate_line=$(printf '%s\\n' "$shutdown_block" | grep -n 'VTDecompressionSessionInvalidate(mSession)' | head -n 1 | cut -d: -f1)
 if [[ -z "$shutdown_line" || -z "$invalidate_line" || "$shutdown_line" -ge "$invalidate_line" ]]; then
   echo "Validation failed: shutdown output gate is missing or occurs after invalidation." >&2
