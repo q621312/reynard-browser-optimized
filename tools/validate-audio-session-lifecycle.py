@@ -234,7 +234,7 @@ end_reconfiguration = function_body(
 )
 add_listener = function_body(
     ios,
-    r'extern "C" bool cubeb_ios_add_audio_session_listener\\s*\\(',
+    r'extern "C" bool cubeb_ios_add_audio_session_listener\s*\(',
     "cubeb_ios_add_audio_session_listener",
 )
 resume = function_body(
@@ -388,6 +388,9 @@ require("sReconfiguringStreams" in ios,
         "No process-wide registry preserves stream requirements during route rebuilds")
 require("sReconfiguringStreams" in configure,
         "Session policy aggregation omits streams temporarily rebuilding in another context")
+require("sActiveStreams.empty() && sReconfiguringStreams.empty()" in resume and
+        "cubeb_ios_configure_audio_session_locked(nullptr)" in resume,
+        "Resume must preserve and reactivate the aggregate session while route-rebuild leases exist")
 require("sActiveStreams.find(aStream)" in begin_reconfiguration and
         "sReconfiguringStreams[aStream]" in begin_reconfiguration and
         "sActiveStreams.erase(active)" in begin_reconfiguration,
