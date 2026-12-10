@@ -81,16 +81,26 @@ snapshot fields.
 3. **Snapshot blind spot:** category/mode/options are omitted from the
    configuration generation/snapshot, so category-only transitions can evade
    the route-change comparison.
-4. **Listener lifetime:** callbacks capture raw context pointers and are
-   dispatched asynchronously. Listener removal and context destruction must
-   be checked for queued callbacks that outlive the context; this audit has not
-   yet proven that the serial-queue/lifetime protocol closes that race.
+4. **Listener lifetime — current ordering is mostly guarded:** context
+   destruction removes its listener under the process-wide synchronized lock,
+   then uses `dispatch_sync(context->serial_queue, ^{});` as a queue barrier
+   before freeing the context. Stream destruction marks `destroy_pending`
+   under the context mutex, then synchronously drains the same serial queue;
+   the internal destroy path removes the stream from `context->streams`
+   before the stream is deleted. Stream initialization also holds the context
+   mutex while registering the stream. This ordering prevents already-queued
+   callbacks from using a freed context/stream, provided the public API
+   contract is followed and context destruction does not occur on its own
+   serial queue. The context destroy path only logs if streams remain; it does
+   not make destroying a context with live streams safe.
 5. **Callback lock ordering:** notification dispatch releases the global
-   synchronized section before the context callback runs, which avoids one
-   obvious nested-lock path. However, reconfiguration later enters the
-   session helper while holding a context mutex. Any future process-wide
-   coordinator must not synchronously acquire context mutexes in the opposite
-   order.
+   synchronized section before the context callback runs. Context callbacks
+   then take the context mutex and may enter the session helper's synchronized
+   section. Listener removal releases the synchronized section before its
+   serial-queue barrier. No current path found here waits for a context queue
+   while holding the global synchronized lock. Preserve this order; a future
+   process-wide coordinator must not synchronously acquire context mutexes in
+   the opposite order.
 
 ## Design constraints
 
@@ -106,18 +116,22 @@ snapshot fields.
   because their AudioUnits are being prepared for a future start.
 - The route generation must include category, mode, options, preferred input,
   actual current route, sample rate, buffer duration, and channel counts.
-- Async callbacks must retain a safe context lifetime or be invalidated before
-  context destruction; do not rely on raw pointers surviving dispatch.
+- Preserve the current listener-removal and serial-queue drain ordering; make
+  the API contract explicit that streams are destroyed before their context.
+  Consider a defensive assertion/failure path instead of deleting a context
+  with live streams.
 - Never wait for a route notification while holding a lock required by the
   notification/reconfiguration path. Keep all AudioUnit stop/start work off
   the real-time callback.
 
 ## Next inspection
 
-Before implementation, inspect listener removal/context destruction ordering,
-stream registration/removal from `context->streams`, and all public cubeb
-start/stop/init/destroy lock orders. Then specify a coordinator state machine
-and static tests for cross-context, stopped-stream, and callback-lifetime
+Listener/context and stream lifetime ordering has now been traced and appears
+protected under the normal API contract by synchronized listener removal plus
+serial-queue barriers. The remaining inspection is the full public start/stop/
+init/destroy lock order and how one process-wide coordinator can rebuild
+multiple contexts without synchronous cross-queue waits. Then specify the
+coordinator state machine and static tests for cross-context and stopped-stream
 cases.
 
 No runtime source behavior was changed by this audit. No compilation, TIPA
