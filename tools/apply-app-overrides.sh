@@ -166,7 +166,7 @@ def apply_guarded(source, replacements, label):
             # A three-part entry separates an explanatory comment from the
             # replacement statement; join them as distinct source lines.
             old = replacement[0]
-            new = "\\n".join(replacement[1:])
+            new = "\n".join(replacement[1:])
         else:
             raise SystemExit(f"{label} override refused: invalid replacement entry")
 
