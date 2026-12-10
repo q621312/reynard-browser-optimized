@@ -33,6 +33,12 @@ unregister = function_body("Unregister")
 priority = function_body("SetProcessPriority")
 
 checks = [
+    ("Register rejects non-positive PIDs before queueing",
+     register.lstrip().startswith("if (aPid <= 0) {")),
+    ("Unregister rejects non-positive PIDs before queueing",
+     unregister.lstrip().startswith("if (aPid <= 0) {")),
+    ("Priority updates reject non-positive PIDs before queueing",
+     priority.lstrip().startswith("if (aPid <= 0) {")),
     ("Register must finish assertion acquisition before returning",
      "dispatch_sync(ProcessPriorityQueue()" in register),
     ("Unregister must remain ordered on the serial priority queue",
