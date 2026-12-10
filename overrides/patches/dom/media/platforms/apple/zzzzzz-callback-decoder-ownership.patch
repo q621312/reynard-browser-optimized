@@ -28,7 +28,7 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/
 @@ -355,1 +355,1 @@ AppleVTDecoder::AppleFrameRef* AppleVTDecoder::CreateAppleFrameRef(
 -  return new AppleFrameRef(*aSample);
 +  return new AppleFrameRef(*aSample, RefPtr<AppleVTDecoder>(this));
-@@ -383,8 +383,16 @@ static void PlatformCallback(void* decompressionOutputRefCon,
+@@ -383,10 +383,15 @@ static void PlatformCallback(void* decompressionOutputRefCon,
 -  AppleVTDecoder* decoder =
 -      static_cast<AppleVTDecoder*>(decompressionOutputRefCon);
 -  LOGEX(decoder, "AppleVideoDecoder {} status {} flags {}", __func__,
@@ -45,7 +45,8 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/
 +  // non-owning callback refcon: callbacks may outlive session invalidation.
 +  AppleVTDecoder* decoder = frameRef->decoder.get();
 +  LOG("AppleVideoDecoder {} status {} flags {}", __func__,
-+      static_cast<int>(status), static_cast<int>(flags));
++      static_cast<int>(status),
++      static_cast<int>(flags));
    // Validate our arguments.
 @@ -755,1 +760,1 @@ MediaResult AppleVTDecoder::InitializeSession() {
 -  VTDecompressionOutputCallbackRecord cb = {PlatformCallback, this};
