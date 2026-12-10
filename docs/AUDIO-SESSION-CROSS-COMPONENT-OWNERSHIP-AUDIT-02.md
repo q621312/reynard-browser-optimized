@@ -29,9 +29,11 @@ These are source invariants. They do not prove that iOS will preserve another ap
 
 `AVAudioSession.sharedInstance()` is process-wide. The new `sActiveStreams` map accounts for cubeb stream owners only; it is not a process-wide lease registry for every native audio component in Reynard.
 
-The pinned Reynard source also contains `BackgroundAudioManager.swift`, which configures an AVAudioSession and owns an AVAudioEngine player. The earlier host audit did not find a call site for its `start/stop` methods, so its runtime use is unconfirmed. It must not be assumed either active or dead without a call-site/linkage check in the exact build target.
+The pinned Reynard 0.24.3 tree contains `BackgroundAudioManager.swift`. It creates an `AVAudioEngine`, sets the shared session to `.playback` with `.mixWithOthers`, activates it, and its `stop()` method deactivates the same process-wide session. It also runs a two-second main-run-loop health-check timer while active.
 
-Consequently, the current final-owner test means “last cubeb stream,” not necessarily “last audio-session user in the entire app.” If another native component can hold the shared session concurrently, cubeb's final `setActive:NO` could deactivate a session that component still needs. This is a design risk requiring a complete call-site and runtime ownership audit before declaring stage one complete.
+However, the 0.24.3 source search found no call site for `BackgroundAudioManager.shared.start()` or `stop()`. Its inclusion in the source tree therefore does not prove it is instantiated or active in the shipped target. The exact Xcode target membership and runtime invocation remain to be checked. `SystemMediaSession.swift` observes AVAudioSession interruption notifications and pauses/resumes Gecko media; it does not itself set the category or activate/deactivate the session.
+
+Consequently, the current final-owner test means “last cubeb stream,” not necessarily “last audio-session user in the entire app.” The second native owner is present as code but has no confirmed call site in the pinned source. If it is linked and invoked by another integration or runtime path, cubeb's final `setActive:NO` could deactivate a session that component still needs. Treat this as an unresolved integration risk, not as proof that the current app already has concurrent native owners.
 
 Do not fix this by simply removing deactivation or by adding an unconditional retry loop. Either could leave the session active unnecessarily, delay other apps' audio resumption, or interfere with interruptions. The ownership contract must be explicit.
 
