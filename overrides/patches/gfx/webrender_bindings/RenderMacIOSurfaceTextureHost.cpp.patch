@@ -1,10 +1,10 @@
 diff --git a/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp b/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp
 --- a/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp
 +++ b/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp
-@@ -101,6 +101,25 @@ wr::WrExternalImage RenderMacIOSurfaceTextureHost::Lock(uint8_t aChannelIndex,
+@@ -111,6 +111,22 @@
      return InvalidToWrExternalImage();
    }
-
+ 
 +  // Do not expose an IOSurface to GL until its producer has finished writing
 +  // the frame. A timeout must fail the frame rather than sample incomplete
 +  // contents. Keep this before texture creation/import so failed frames do
@@ -24,31 +24,3 @@ diff --git a/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp b/gfx/webr
    if (!mTextureHandles[0]) {
  #ifdef XP_MACOSX
      if (mGL->GetContextType() == gl::GLContextType::CGL) {
-@@ -114,21 +133,17 @@ wr::WrExternalImage RenderMacIOSurfaceTextureHost::Lock(uint8_t aChannelIndex,
-     // The result of GetPlaneCount() is 0 for single plane format, but it will
-     // be 2 if the format has 2 planar data.
--    CreateTextureForPlane(0, mGL, mSurface, &(mTextureHandles[0]));
-+    if (!CreateTextureForPlane(0, mGL, mSurface, &(mTextureHandles[0]))) {
-+      DeleteTextureHandle();
-+      return InvalidToWrExternalImage();
-+    }
-     for (size_t i = 1; i < mSurface->GetPlaneCount(); ++i) {
--      CreateTextureForPlane(i, mGL, mSurface, &(mTextureHandles[i]));
-+      if (!CreateTextureForPlane(i, mGL, mSurface, &(mTextureHandles[i]))) {
-+        DeleteTextureHandle();
-+        return InvalidToWrExternalImage();
-+      }
-     }
-   }
-
--  RefPtr<layers::GpuFence> writeFence = GetGpuFence();
--  if (writeFence) {
--    // This timeout matches the acquisition timeout for the keyed mutex
--    // in the D3D11 texture host.
--    AUTO_PROFILER_MARKER("Lock MacIOSurfaceTexture", GRAPHICS);
--    writeFence->ServerWait(mGL, TimeDuration::FromMilliseconds(10000));
--  } else {
--    PROFILER_MARKER_UNTYPED("No GpuFence", GRAPHICS);
--  }
--
-   const auto size = GetSize(aChannelIndex);
