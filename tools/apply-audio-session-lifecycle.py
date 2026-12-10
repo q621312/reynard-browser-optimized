@@ -59,7 +59,8 @@ def function_span(source, signature, label):
         ch = source[i]
         nxt = source[i + 1] if i + 1 < len(source) else ""
         if line_comment:
-            if ch == "\n":
+            # A backslash-newline keeps a // comment active in C/C++.
+            if ch == "\n" and (i == 0 or source[i - 1] != "\\"):
                 line_comment = False
         elif block_comment:
             if ch == "*" and nxt == "/":
@@ -100,7 +101,14 @@ def function_span(source, signature, label):
             if depth == 0:
                 return match.start(), i + 1
         i += 1
-    raise SystemExit(f"{label}: unbalanced braces")
+    line = source.count("\\n", 0, i) + 1
+    opening_line = source.count("\\n", 0, opening) + 1
+    context = source[max(opening, i - 160):min(len(source), i + 160)]
+    raise SystemExit(
+        f"{label}: unbalanced braces (depth={depth}, opening_line={opening_line}, "
+        f"eof_line={line}, quote={quote!r}, line_comment={line_comment}, "
+        f"block_comment={block_comment}); tail={context!r}"
+    )
 
 def replace_function(source, signature, label, new_function):
     start, end = function_span(source, signature, label)
