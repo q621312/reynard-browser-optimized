@@ -76,6 +76,9 @@ require "engine/firefox/dom/media/platforms/apple/AppleDecoderModule.cpp" 'VT ha
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.h" 'mHardwareAccelerationStateKnown'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.h" 'hardware state unknown'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'mHardwareAccelerationStateKnown = true'
+require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'if (mHardwareAccelerationStateKnown) {'
+require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'MediaInfoFlag::HardwareDecoding'
+require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'MediaInfoFlag::SoftwareDecoding'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.h" 'if (!mHardwareAccelerationStateKnown)'
 
 if [[ -e "$SOURCE_ROOT/patches/dom/media/platforms/apple/AppleVTDecoder.zz-video-diagnostics.patch" ]]; then
