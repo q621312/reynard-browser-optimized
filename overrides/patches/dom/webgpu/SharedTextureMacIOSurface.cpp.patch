@@ -9,7 +9,7 @@ index 000000000000..000000000000 100644
 +#include "mozilla/layers/IOSurfacePort.h"
  #include "mozilla/layers/GpuFenceMTLSharedEvent.h"
  #include "mozilla/webgpu/WebGPUParent.h"
-@@ -94,7 +95,8 @@ SharedTextureMacIOSurface::ToSurfaceDescriptor() {
+@@ -98,6 +98,8 @@ SharedTextureMacIOSurface::ToSurfaceDescriptor() {
  
    return Some(layers::SurfaceDescriptorMacIOSurface(
 -      mSurface->GetIOSurfaceID(), !mSurface->HasAlpha(),
