@@ -63,8 +63,9 @@ index 000000000000..db409809794d
 +                         : ProcessTier::NonInteractive;
 +    case PROCESS_PRIORITY_FOREGROUND_KEYBOARD:
 +    case PROCESS_PRIORITY_PREALLOC:
-+    case PROCESS_PRIORITY_BACKGROUND_PERCEIVABLE:
 +      return ProcessTier::Background;
++    case PROCESS_PRIORITY_BACKGROUND_PERCEIVABLE:
++      return ProcessTier::NonInteractive;
 +    default:
 +      return ProcessTier::Idle;
 +  }
