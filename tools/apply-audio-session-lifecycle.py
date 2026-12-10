@@ -226,7 +226,10 @@ ios = replace_once(
   uint32_t preferred_output_channels;
 };
 
-static std::map<void*, cubeb_ios_stream_requirements> sActiveStreams;""",
+static std::map<void*, cubeb_ios_stream_requirements> sActiveStreams;
+// Streams temporarily stopped for route rebuilding retain their process-wide
+// requirements until their AudioUnits have either restarted or failed.
+static std::map<void*, cubeb_ios_stream_requirements> sReconfiguringStreams;""",
     "replace recording-only registry",
 )
 
@@ -245,6 +248,9 @@ session_api = r'''static bool cubeb_ios_configure_audio_session_locked(
   };
 
   for (const auto& entry : sActiveStreams) {
+    include(entry.second);
+  }
+  for (const auto& entry : sReconfiguringStreams) {
     include(entry.second);
   }
   if (aCandidate) {
@@ -337,6 +343,40 @@ extern "C" bool cubeb_ios_acquire_audio_session(
     sActiveStreams.emplace(aStream, candidate);
     return true;
   }
+}
+
+extern "C" bool cubeb_ios_begin_audio_session_reconfiguration(void* aStream) {
+  if (!aStream) {
+    return false;
+  }
+  @synchronized([AVAudioSession class]) {
+    auto active = sActiveStreams.find(aStream);
+    if (active == sActiveStreams.end()) {
+      return false;
+    }
+    sReconfiguringStreams[aStream] = active->second;
+    sActiveStreams.erase(active);
+    return true;
+  }
+}
+
+extern "C" void cubeb_ios_end_audio_session_reconfiguration(void* aStream) {
+  if (!aStream) {
+    return;
+  }
+  @synchronized([AVAudioSession class]) {
+    if (sReconfiguringStreams.erase(aStream) == 0) {
+      return;
+    }
+    if (sActiveStreams.empty() && sReconfiguringStreams.empty()) {
+      AVAudioSession* session = [AVAudioSession sharedInstance];
+      [session setActive:NO
+             withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation
+                   error:nil];
+      return;
+    }
+    cubeb_ios_configure_audio_session_locked(nullptr);
+  }
 }'''
 
 ios = replace_function(
@@ -377,7 +417,10 @@ release_function = r'''extern "C" void cubeb_ios_release_audio_session(void* aSt
       return;
     }
 
-    if (sActiveStreams.empty()) {
+    // A route rebuild may have temporarily moved another stream into the
+    // reconfiguration registry. Keep AVAudioSession active until every
+    // in-flight stream has either restarted or failed.
+    if (sActiveStreams.empty() && sReconfiguringStreams.empty()) {
       AVAudioSession* session = [AVAudioSession sharedInstance];
       NSError* error = nil;
       BOOL deactivated = [session
@@ -460,7 +503,9 @@ cpp = replace_once(
     uint32_t aPreferredOutputChannels);
 extern "C" bool cubeb_ios_acquire_audio_session(
     void * aStream, bool aRecording, bool aVoiceProcessing,
-    uint32_t aPreferredOutputChannels);""",
+    uint32_t aPreferredOutputChannels);
+extern "C" bool cubeb_ios_begin_audio_session_reconfiguration(void * aStream);
+extern "C" void cubeb_ios_end_audio_session_reconfiguration(void * aStream);""",
     "replace C++ helper declarations",
 )
 
@@ -732,7 +777,13 @@ static void cubeb_ios_reinit_stream_on_queue(void* aContext) {
   }
 
   stm->switching_device = true;
-  if (audiounit_reinit_stream(stm, DEV_INPUT | DEV_OUTPUT) != CUBEB_OK) {
+  bool holdsSessionRequirements =
+      cubeb_ios_begin_audio_session_reconfiguration(stm);
+  int reinitResult = audiounit_reinit_stream(stm, DEV_INPUT | DEV_OUTPUT);
+  if (holdsSessionRequirements) {
+    cubeb_ios_end_audio_session_reconfiguration(stm);
+  }
+  if (reinitResult != CUBEB_OK) {
     stm->state_callback(stm, stm->user_ptr, CUBEB_STATE_ERROR);
     LOG("(%p) Could not reopen the stream after an iOS audio-session change.", stm);
   }
