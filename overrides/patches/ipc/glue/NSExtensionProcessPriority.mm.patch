@@ -284,7 +284,7 @@ index 000000000000..db409809794d
 +    });
 +  });
 +
-+  dispatch_async(ProcessPriorityQueue(), ^{
++  dispatch_sync(ProcessPriorityQueue(), ^{
 +    if (aIsContent) {
 +      sContentPriorities[@(aPid)] = @(PROCESS_PRIORITY_FOREGROUND);
 +    } else {
