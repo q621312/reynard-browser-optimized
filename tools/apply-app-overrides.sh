@@ -469,7 +469,8 @@ required = [
 ]
 if not all(item in source for item in required):
     raise SystemExit("GeckoSession lazy-handler override incomplete; source was not written")
-init_start = source.index("    public init(")
+class_start = source.index("public class GeckoSession {")
+init_start = source.index("    public init(", class_start)
 open_start = source.index("    public func open(", init_start)
 if "dispatcher.addListener" in source[init_start:open_start]:
     raise SystemExit("GeckoSession still registers handler listeners during init")
