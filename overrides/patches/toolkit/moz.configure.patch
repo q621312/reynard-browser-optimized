@@ -1,8 +1,14 @@
 diff --git a/toolkit/moz.configure b/toolkit/moz.configure
 --- a/toolkit/moz.configure
 +++ b/toolkit/moz.configure
-@@ -42,2 +42,2 @@
+@@ -39,8 +39,8 @@
+ 
+ project_flag(
+     env="MOZ_DEVTOOLS",
 -    default="server",
 -    choices=("all", "server"),
 +    default="none",
 +    choices=("all", "server", "none"),
+     nargs=1,
+     help="Which devtools version should be built",
+ )
