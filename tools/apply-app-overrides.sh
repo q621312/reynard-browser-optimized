@@ -274,7 +274,7 @@ transform(
         ),
         (
             "        addonCoordinator.activateMenuItem(item)",
-            "        _ = item",
+            "        // third-party action activation disabled\n        _ = item",
             "third-party action activation disabled",
         ),
     ],
