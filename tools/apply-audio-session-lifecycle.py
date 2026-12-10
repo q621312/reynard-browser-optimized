@@ -468,7 +468,8 @@ def serialize_preferred_input(function):
     if (!currentUID.length) {
       currentUID = session.currentRoute.inputs.firstObject.UID;
     }
-    if (!sActiveStreams.empty() && ![currentUID isEqualToString:targetUID]) {
+    if ((!sActiveStreams.empty() || !sReconfiguringStreams.empty()) &&
+        ![currentUID isEqualToString:targetUID]) {
       return false;
     }
     AVAudioSessionPortDescription* preferredInput = nil;"""
