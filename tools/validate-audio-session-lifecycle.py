@@ -255,8 +255,10 @@ for field in ("session.category", "session.mode", "session.categoryOptions",
             f"Audio route snapshot omits process-wide field: {field}")
 
 # Preferred-input changes share the same process-wide AVAudioSession lock.
-require("@synchronized([AVAudioSession class])" in preferred_input,
-        "Preferred-input mutation is not serialized with session policy changes")
+require(preferred_input.lstrip().startswith("@synchronized([AVAudioSession class])"),
+        "Preferred-input helper does not enter the shared session lock first")
+require(preferred_input.count("@synchronized([AVAudioSession class])") == 1,
+        "Preferred-input helper has an unexpected synchronization structure")
 require("setPreferredInput:" in preferred_input,
         "Preferred-input setter disappeared from the iOS device-selection path")
 
