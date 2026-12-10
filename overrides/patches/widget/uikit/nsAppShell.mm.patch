@@ -65,7 +65,8 @@ index 3883f1ade00b..2edfdee75109 100644
 +      return u"critical";
 +  }
 +
-+  // Keep forward compatibility if a future iOS release adds a state.\n+  return u"unknown";
++  // Keep forward compatibility if a future iOS release adds a state.
++  return u"unknown";
 +}
 +
 +static void HandleMemoryPressure(IOSMemoryPressureLevel aPressureLevel) {
@@ -88,7 +89,9 @@ index 3883f1ade00b..2edfdee75109 100644
 +  static bool sLowMemory = false;
 +  const bool lowMemory = !aPressureLevel.IsNormal();
 +  if (lowMemory && !sLowMemory) {
-+    if (auto* gpuParent = gfx::GPUParent::GetSingleton()) {\n+      (void)gpuParent->SendFlushMemory(u"low-memory"_ns);\n+    }
++    if (auto* gpuParent = gfx::GPUParent::GetSingleton()) {
++      (void)gpuParent->SendFlushMemory(u"low-memory"_ns);
++    }
 +  }
 +  sLowMemory = lowMemory;
 +}
