@@ -257,3 +257,28 @@ Any native-layer bypass must preserve both synchronization directions and define
 5. keeps the existing consumer/read-fence retention until the native layer has finished using the surface.
 
 Do not simply skip `Lock()`, ignore the fence, or move a potentially long CPU wait onto an unbounded hot path. The producer/consumer fence ordering must be designed before implementing the bypass.
+
+
+### 13.10 Ordinary WebRender external-image sampling confirms the hardware crash path
+
+The pinned `RendererOGL.cpp` external-image handler performs this sequence:
+
+1. Looks up the `RenderTextureHost`.
+2. Calls `GetCompositor()->MaybeWaitingForPendingReadFence(texture)`.
+3. If a GL context exists, calls `texture->Lock(aChannelIndex, gl)`.
+4. Only when there is no GL context and an SWGL context exists does it call `texture->LockSWGL(...)`.
+
+The pinned `RenderCompositor::Create()` selects `RenderCompositorNativeSWGL` for the XP_DARWIN software-WebRender branch, but selects `RenderCompositorNativeOGL` for the XP_DARWIN hardware-WebRender branch. Therefore the iOS hardware-WebRender path reaches `RenderMacIOSurfaceTextureHost::Lock()`, which calls `MacIOSurface::BindTexImage()` and reaches the non-macOS `MOZ_CRASH("unimplemented")` branch. This is not limited to the optional native compositor's `AttachExternalImage()` callback; it is also the ordinary external-image sampling route.
+
+The SWGL route is structurally different: `RenderMacIOSurfaceTextureHost` inherits `RenderTextureHostSWGL` and supplies `MapPlane()` / `UnmapPlanes()`, so SWGL can read the IOSurface's CPU-mapped planes without calling BindTexImage. However, this is a software path and its iOS video format correctness, memory bandwidth, thermal impact, and fence behavior remain unverified. It should not be selected as a blanket fix for a low-heat browser without measurements.
+
+### 13.11 Revised platform path matrix
+
+| iOS/WebRender path | External image operation | Current assessment |
+|---|---|---|
+| Hardware WebRender (GL/EAGL) | `RenderMacIOSurfaceTextureHost::Lock()` -> `BindTexImage()` | Not implemented on UIKit; crashes in pinned source. |
+| Software WebRender (SWGL) | `LockSWGL()` -> `MapPlane()` / `UnmapPlanes()` | CPU-map path exists; format, synchronization, and performance validation outstanding. |
+| Native CoreAnimation external surface | `NativeLayerCA::AttachExternalImage()` consumes the RenderMacIOSurfaceTextureHost | UIKit root exists; native presentation is viable in principle, but native compositor setup currently performs a preceding `Lock()` and the producer fence wait must be preserved if that lock is bypassed. |
+| Native specialized video | `AVSampleBufferDisplayLayer` via `CVPixelBufferCreateWithIOSurface()` | iOS-capable source path exists, but activation is conditional (DRM/HDR, or pref + fullscreen for ordinary SDR). |
+
+This matrix rules out a guard-only fix. A correct implementation must deliberately choose the iOS hardware importer, a validated SWGL route, or a native-layer presentation route with explicit producer-fence synchronization and a clean fallback.
