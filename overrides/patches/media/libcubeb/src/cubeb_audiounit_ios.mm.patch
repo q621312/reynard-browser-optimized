@@ -573,7 +573,25 @@ index 000000000000..cfd1e4a21dc9
 +    AVAudioSession* session = [AVAudioSession sharedInstance];
 +    uint32_t token =
 +        static_cast<uint32_t>(reinterpret_cast<uintptr_t>(aDeviceId));
++    // A null token means system-selected input, not a request to clear
++    // another stream's process-wide preferred route.
++    if (token == 0) {
++      return true;
++    }
 +    NSString* targetUID = cubeb_ios_uid_for_token(token);
++    if (!targetUID.length) {
++      return false;
++    }
++    // AVAudioSession is process-wide. Do not silently move a route while
++    // another cubeb stream owns it; a process-wide rebuild transaction is
++    // required before changing an in-use input route.
++    NSString* currentUID = session.preferredInput.UID;
++    if (!currentUID.length) {
++      currentUID = session.currentRoute.inputs.firstObject.UID;
++    }
++    if (!sActiveStreams.empty() && ![currentUID isEqualToString:targetUID]) {
++      return false;
++    }
 +    AVAudioSessionPortDescription* preferredInput = nil;
 +
 +    if (targetUID.length) {
