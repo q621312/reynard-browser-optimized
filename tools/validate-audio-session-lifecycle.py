@@ -5,6 +5,7 @@ Run only after Reynard's upstream iOS libcubeb patches have been applied to
 engine/firefox. This is deliberately source-only; it never invokes a compiler.
 """
 from pathlib import Path
+import ast
 import re
 import sys
 
@@ -19,6 +20,27 @@ for path in (ios_path, cpp_path):
 ios = ios_path.read_text()
 cpp = cpp_path.read_text()
 errors = []
+
+# Validate the generator itself before trusting the generated source patches.
+generator_path = root / "tools/apply-audio-session-lifecycle.py"
+if not generator_path.is_file():
+    errors.append(f"Missing lifecycle generator: {generator_path}")
+else:
+    generator_source = generator_path.read_text()
+    try:
+        generator_ast = ast.parse(generator_source, filename=str(generator_path))
+    except SyntaxError as error:
+        errors.append(f"Lifecycle generator has Python syntax error: {error}")
+    else:
+        for node in ast.walk(generator_ast):
+            if (isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Name)
+                    and node.func.id == "replace_once"
+                    and (len(node.args) != 4 or node.keywords)):
+                errors.append(
+                    "Lifecycle generator calls replace_once with an invalid "
+                    f"argument shape at line {node.lineno}"
+                )
 
 def require(condition, message):
     if not condition:
