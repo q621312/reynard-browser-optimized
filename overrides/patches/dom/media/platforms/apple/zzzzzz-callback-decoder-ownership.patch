@@ -21,7 +21,7 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/
 --- a/dom/media/platforms/apple/AppleVTDecoder.cpp
 +++ b/dom/media/platforms/apple/AppleVTDecoder.cpp
 @@ -196,2 +201,3 @@ void AppleVTDecoder::ProcessShutdown() {
-  AUTO_PROFILER_LABEL("AppleVTDecoder::ProcessShutdown", MEDIA_PLAYBACK);
+   AUTO_PROFILER_LABEL("AppleVTDecoder::ProcessShutdown", MEDIA_PLAYBACK);
 +  mIsFlushing = true;
    if (mSession) {
 @@ -458,1 +458,1 @@
@@ -50,7 +50,3 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/
 @@ -1041,1 +1046,1 @@ MediaResult AppleVTDecoder::InitializeSession() {
 -  VTDecompressionOutputCallbackRecord cb = {PlatformCallback, this};
 +  VTDecompressionOutputCallbackRecord cb = {PlatformCallback, nullptr};
-@@ -196,2 +201,3 @@ void AppleVTDecoder::ProcessShutdown() {
-   AUTO_PROFILER_LABEL("AppleVTDecoder::ProcessShutdown", MEDIA_PLAYBACK);
-+  mIsFlushing = true;
-   if (mSession) {
