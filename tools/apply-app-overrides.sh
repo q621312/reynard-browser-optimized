@@ -121,7 +121,8 @@ manager_replacements = [
     ),
     (
         "            session.setActive(isForeground)",
-        "            session.setActive(isForeground, flushOnDeactivation: isForeground || !didPersistSessionStateForBackground)",
+        "            // Avoid a duplicate flush while the background snapshot task is running.",
+        "            session.setActive(isForeground, flushOnDeactivation: isForeground || (!didPersistSessionStateForBackground && sessionStateBackgroundTask == .invalid))",
     ),
     (
         "    func applicationWillResignActive() {\n"
