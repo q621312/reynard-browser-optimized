@@ -1,138 +1,126 @@
 # iOS Cubeb Route-Change and Multi-Context Reconfiguration Audit 08
 
-Date: 2026-12-10
+Date: 2026-12-11
 
-## Scope
+## Scope and correction
 
-This audit traces the iOS route/interruption notification fan-out and the
-context-level reconfiguration code in the Reynard 0.24.3 cubeb patches. It
-extends Audit 07 by checking what happens when a process owns more than one
-cubeb context and when a context contains both active and stopped streams.
+This revision corrects the previous version of this audit against the current
+branch HEAD, including the actual lifecycle generator and iOS listener patch.
+The previous version incorrectly described the listener map as one entry per
+cubeb context, stated that the route snapshot omitted category/mode/options,
+and described setup-time session mutation that the current generator removes.
+Those statements must not be used as implementation requirements.
 
-## Confirmed control flow
+## Confirmed listener topology
 
-### Process-wide notification registry, context-local work
+The iOS patch stores listeners in the process-wide
+`sAudioSessionListeners` map keyed by the opaque listener context pointer.
+The current generator passes `*stream` to
+`cubeb_ios_add_audio_session_listener()`, and passes the same stream pointer
+to `cubeb_ios_remove_audio_session_listener()`. Therefore the effective
+listener identity is one cubeb stream, not one cubeb context.
 
-The iOS AudioSession patch installs notification observers once with
-`dispatch_once`. A process-wide `sAudioSessionListeners` map stores one
-listener per cubeb context, including that context's serial queue and route,
-interruption, and media-services-reset callbacks.
+Each listener stores the owning context's `serial_queue`. A process-wide
+notification observer iterates the listener map and asynchronously dispatches
+the callback to each listener's queue. Streams belonging to one cubeb context
+therefore enqueue their callbacks on the same serial queue; streams belonging
+to different contexts can process callbacks concurrently on different queues.
 
-On a route notification, the observer iterates the listener map while holding
-`@synchronized([AVAudioSession class])`, then dispatches each context's route
-callback asynchronously to that context's own serial queue. This avoids
-performing AudioUnit reconfiguration inside the notification callback, but it
-does not create one process-wide reconfiguration transaction.
+The generated route callback calls
+`cubeb_ios_update_audio_route(stream)`. The route snapshot is stored per
+listener, so one route notification can be accepted independently by each
+stream listener. The callback then invokes
+`audiounit_reinit_stream(stream, DEV_INPUT | DEV_OUTPUT)` directly on the
+owning context queue. The stream-level atomic `reinit_pending` flag suppresses
+overlapping notifications for the same stream. Do not replace this with one
+global route snapshot: the first listener to update such a snapshot could
+otherwise prevent other streams or contexts from rebuilding.
 
-### Route callback reconfigures only its own context
+This topology does not establish a process-wide AudioUnit transaction.
+Per-context serial queues serialize work only within their own context.
+Different contexts can still rebuild their AudioUnits concurrently while
+sharing the process-wide `AVAudioSession`.
 
-`audiounit_handle_route_change()` takes the current context mutex, updates
-that context's input/output device snapshots, and calls
-`audiounit_reconfigure_context(context)` when the route/format snapshot has
-changed.
+## Route snapshot contents
 
-`audiounit_reconfigure_context()` asserts that the current context mutex is
-already held. It stops the streams in that context, closes their AudioUnits,
-re-runs `audiounit_setup_stream()` for each non-destroying stream, then
-restarts streams that are not shutdown or suspended. A different cubeb
-context is processed independently on its own serial queue and mutex.
+The current `cubeb_ios_audio_configuration()` snapshot includes:
 
-Consequently, a single AVAudioSession route change fans out into multiple
-independent context transactions. The session helper's short synchronized
-sections serialize individual Objective-C calls, not the whole set of
-context rebuilds. A context can therefore rebuild its AudioUnits while
-another context is still using AudioUnits built against the previous
-process-wide route.
+- current input and output port UIDs and selected data-source IDs;
+- session sample rate and I/O buffer duration;
+- input and output channel counts;
+- AVAudioSession category and mode;
+- category options;
+- preferred input UID; and
+- preferred output channel count.
 
-### Reconfiguration includes stopped streams
+The current validator already asserts the presence of the category, mode,
+category options, preferred input UID, and preferred output channel count.
+The earlier claim that these policy fields were absent was incorrect.
 
-The setup loop skips `destroy_pending` streams but does not skip
-`shutdown` streams. It calls `audiounit_setup_stream()` for stopped streams
-too; only the later restart loop skips shutdown streams.
+## Setup/start ordering in the current generator
 
-The lifecycle transformation changes setup to call
-`cubeb_ios_configure_audio_session()`. That helper adds the setup stream as a
-temporary candidate when computing category requirements, even though the
-stream has not acquired active ownership. A stopped capture stream can thus
-cause setup to request PlayAndRecord while it remains stopped. This is a
-process-wide category mutation initiated by rebuilding an inactive stream.
+The current `tools/apply-audio-session-lifecycle.py` explicitly removes
+AVAudioSession category/activation mutation from
+`audiounit_setup_stream()`. Setup creates and configures route-dependent
+AudioUnits and converters without acquiring the process-wide session lease.
 
-### Route snapshot does not include category/mode/options
+The generated `audiounit_stream_start_internal()` acquires/configures the
+AVAudioSession lease later, immediately before starting the AudioUnits. This
+leaves an important unresolved ordering problem: AudioUnit hardware formats
+and resamplers may already have been created against the route observed during
+setup, while the start-time acquire can still change category, mode, options,
+or preferred output channels. The current lease registry does not by itself
+rebuild those already-created units after a start-time policy transition.
 
-The iOS patch's `cubeb_ios_audio_configuration()` snapshot records current
-input/output port UID and selected data-source IDs, sample rate,
-I/O-buffer duration, and input/output channel counts. It does not include
-AVAudioSession category, mode, or category options.
+Do not restore session mutation to setup as a quick fix. That would again let
+a stopped or merely prepared stream mutate process-wide session policy. The
+required fix is a complete prepare/start transaction that establishes the
+final session/route before route-dependent AudioUnit creation, or safely
+rebuilds all affected units when a start-time transition is unavoidable.
 
-`cubeb_ios_update_audio_route()` compares only that snapshot. A category,
-mode, or options change that leaves those recorded route/format values
-unchanged is not itself detected as a configuration change by this function.
-This matters because the lifecycle setup helper can change category/mode/
-options without committing a stream owner or necessarily changing the
-snapshot fields.
+## Remaining cross-context risk
 
-## Additional risks
+The active and reconfiguring lease maps preserve aggregate stream requirements
+while an individual stream is rebuilt. They do not serialize the complete
+sequence of session-policy reconciliation, route settlement, AudioUnit
+creation/configuration, converter construction, initialization, start, and
+lease publication across all cubeb contexts.
 
-1. **Cross-context stale AudioUnits:** each context is rebuilt separately,
-   while AVAudioSession is process-wide. One context's route/category mutation
-   can invalidate another context's assumptions before that context rebuilds.
-2. **Inactive-stream category mutation:** stopped streams are re-created and
-   setup can apply their requirements even though they are not started.
-3. **Snapshot blind spot:** category/mode/options are omitted from the
-   configuration generation/snapshot, so category-only transitions can evade
-   the route-change comparison.
-4. **Listener lifetime — current ordering is mostly guarded:** context
-   destruction removes its listener under the process-wide synchronized lock,
-   then uses `dispatch_sync(context->serial_queue, ^{});` as a queue barrier
-   before freeing the context. Stream destruction marks `destroy_pending`
-   under the context mutex, then synchronously drains the same serial queue;
-   the internal destroy path removes the stream from `context->streams`
-   before the stream is deleted. Stream initialization also holds the context
-   mutex while registering the stream. This ordering prevents already-queued
-   callbacks from using a freed context/stream, provided the public API
-   contract is followed and context destruction does not occur on its own
-   serial queue. The context destroy path only logs if streams remain; it does
-   not make destroying a context with live streams safe.
-5. **Callback lock ordering:** notification dispatch releases the global
-   synchronized section before the context callback runs. Context callbacks
-   then take the context mutex and may enter the session helper's synchronized
-   section. Listener removal releases the synchronized section before its
-   serial-queue barrier. No current path found here waits for a context queue
-   while holding the global synchronized lock. Preserve this order; a future
-   process-wide coordinator must not synchronously acquire context mutexes in
-   the opposite order.
+The Objective-C synchronized sections serialize individual AVAudioSession
+helper operations. They do not cover the complete AudioUnit transaction.
+Independent context queues can therefore observe different points in a
+process-wide route transition. A process-wide coordinator is still required.
 
-## Design constraints
+A coordinator must not synchronously wait for a context queue while holding a
+lock that the context callback or stream teardown needs. The existing
+listener-removal-before-serial-queue-barrier ordering must remain safe. Never
+hold coordinator/session locks across real-time audio callbacks.
 
-- A process-wide coordinator must own category/mode/options, preferred input,
-  preferred output channels, and route generation across every cubeb context.
-- It must snapshot all active stream requirements and distinguish prepared,
-  running, stopped, suspended, and destroyed streams.
-- A category/route transition must either rebuild every affected active stream
-  before publishing the new generation, or explicitly defer/reject the
-  conflicting stream. Rebuilding only the context that received a notification
-  is insufficient when other contexts share AVAudioSession.
-- Stopped streams must not contribute to active session requirements merely
-  because their AudioUnits are being prepared for a future start.
-- The route generation must include category, mode, options, preferred input,
-  actual current route, sample rate, buffer duration, and channel counts.
-- Preserve the current listener-removal and serial-queue drain ordering; make
-  the API contract explicit that streams are destroyed before their context.
-  Consider a defensive assertion/failure path instead of deleting a context
-  with live streams.
-- Never wait for a route notification while holding a lock required by the
-  notification/reconfiguration path. Keep all AudioUnit stop/start work off
-  the real-time callback.
+## Implementation constraints
 
-## Next inspection
+1. Distinguish prepared, running, stopped, suspended, reconfiguring, and
+   destroyed streams. Only running streams contribute active session
+   requirements.
+2. Establish category/mode/options, preferred input/output policy, and the
+   resulting route before building route-dependent AudioUnits and resamplers.
+3. If a transition invalidates existing running streams, rebuild every
+   affected stream under one process-wide transaction, or explicitly defer or
+   reject the transition. Do not silently leave stale hardware formats.
+4. Preserve per-stream listener lifetime protection and per-context queue
+   serialization; do not collapse listeners using one global route snapshot.
+5. Serialize cross-context route transactions without queue-lock inversion.
+6. Roll back partially started units and session leases on every failure path.
+7. Keep device enumeration non-activating and keep native/background audio
+   mixing behavior intact.
 
-Listener/context and stream lifetime ordering has now been traced and appears
-protected under the normal API contract by synchronized listener removal plus
-serial-queue barriers. The remaining inspection is the full public start/stop/
-init/destroy lock order and how one process-wide coordinator can rebuild
-multiple contexts without synchronous cross-queue waits. Then specify the
-coordinator state machine and static tests for cross-context and stopped-stream
-cases.
+## Status
 
-No runtime source behavior was changed by this audit. No compilation, TIPA
-packaging, or physical-device test was performed.
+- Per-stream listener topology: confirmed from current generator and patch.
+- Per-stream route snapshot includes session policy fields: confirmed.
+- Setup-time AVAudioSession mutation: removed by current generator.
+- Start-time route-dependent AudioUnit ordering: unresolved.
+- Process-wide cross-context AudioUnit transaction: unresolved.
+- Physical iOS 15/16 background-music acceptance tests: not performed.
+
+No compilation, TIPA packaging, or physical-device performance test was
+performed by this audit.
