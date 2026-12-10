@@ -310,8 +310,9 @@ require("setPreferredInput:" in preferred_input,
 require(re.search(r"if \(token == 0\) \{\s*return true;", preferred_input) is not None,
         "A null input token must preserve the system-selected route, not clear it")
 require("!sActiveStreams.empty()" in preferred_input and
+        "!sReconfiguringStreams.empty()" in preferred_input and
         "![currentUID isEqualToString:targetUID]" in preferred_input,
-        "Preferred-input changes must be rejected while another stream owns a different process-wide route")
+        "Preferred-input changes must be rejected while active or rebuilding streams own a different process-wide route")
 
 # The registry must cover playback and recording, not recording alone.
 require("sActiveStreams" in ios, "No unified sActiveStreams ownership registry")
