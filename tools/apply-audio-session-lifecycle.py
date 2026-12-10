@@ -78,6 +78,19 @@ def function_span(source, signature, label):
         elif ch == "/" and nxt == "*":
             block_comment = True
             i += 1
+        elif ch == "R" and nxt == '"':
+            # C++ raw string literals may contain braces and comment markers.
+            delimiter_end = source.find("(", i + 2)
+            if delimiter_end == -1 or delimiter_end - (i + 2) > 16:
+                i += 1
+                continue
+            delimiter = source[i + 2:delimiter_end]
+            terminator = ")" + delimiter + '"'
+            literal_end = source.find(terminator, delimiter_end + 1)
+            if literal_end == -1:
+                raise SystemExit(f"{label}: unterminated C++ raw string literal")
+            i = literal_end + len(terminator)
+            continue
         elif ch in ('"', "'"):
             quote = ch
         elif ch == "{":
