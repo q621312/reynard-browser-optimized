@@ -215,3 +215,12 @@ The pinned `gfx/layers/NativeLayerCA.mm` is compiled for both `cocoa` and `uikit
 This proves Gecko already has an iOS-capable IOSurface -> CVPixelBuffer -> CoreMedia/AVSampleBufferDisplayLayer path for specialized native video presentation. It is a promising alternative to implementing a general EAGL IOSurface texture importer for video frames.
 
 It does not prove that the Reynard iOS build selects this specialized-video route for ordinary web video, that its layer is enabled for the relevant content, or that it covers non-video IOSurface textures. Before choosing it, audit the `mSpecializeVideo` selection and NativeLayerCA activation path under UIKit, then verify frame timing, color/HDR metadata, fence handling, layer teardown, and fallback behavior. Keep this separate from the general WebRender texture-host path.
+
+
+### 13.7 Native video specialization selection is conditional, not a universal fallback
+
+The pinned `NativeLayerCA::ShouldSpecializeVideo()` logic only considers YUV/video surfaces. It returns true for DRM or HDR video; for ordinary SDR video it requires the `gfx.core-animation.specialize-video` preference and a fullscreen root window. The specialized display layer is therefore conditional and cannot be treated as the default route for every webpage video or livestream.
+
+The file's `NativeLayerCARepresentation::EnqueueSurface()` path is real and converts IOSurface -> CVPixelBuffer -> CMVideoFormatDescription -> CMSampleBuffer -> AVSampleBufferDisplayLayer. But the current selection policy and compositor activation still need UIKit-specific validation. In particular, do not change the fullscreen/pref policy or force specialization globally as a shortcut: that could alter compositing, overlays, clipping, and power behavior.
+
+Next audit target: trace where the UIKit compositor creates NativeLayerCA instances and how a WebRender external image is attached to them. Determine whether iOS 15/16 uses this route for normal SDR video, only DRM/HDR, or not at all under the Reynard build configuration.
