@@ -21,12 +21,21 @@ def replace_once(source, old, new, label):
     return source.replace(old, new, 1)
 
 def function_span(source, signature, label):
-    match = re.search(signature, source, re.MULTILINE)
-    if not match:
+    matches = list(re.finditer(signature, source, re.MULTILINE))
+    if not matches:
         raise SystemExit(f"{label}: function signature not found")
-    opening = source.find("{", match.end())
-    if opening < 0:
-        raise SystemExit(f"{label}: function body not found")
+    match = None
+    opening = -1
+    for candidate in matches:
+        cursor = candidate.end()
+        while cursor < len(source) and source[cursor].isspace():
+            cursor += 1
+        if cursor < len(source) and source[cursor] == "{":
+            match = candidate
+            opening = cursor
+            break
+    if match is None:
+        raise SystemExit(f"{label}: no function definition body found (prototype may exist)")
     depth = 0
     quote = None
     escaped = False
