@@ -1,7 +1,7 @@
 diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/apple/AppleVTDecoder.cpp
 --- a/dom/media/platforms/apple/AppleVTDecoder.cpp
 +++ b/dom/media/platforms/apple/AppleVTDecoder.cpp
-@@ -286,7 +286,13 @@ void AppleVTDecoder::ProcessDecode(MediaRawData* aSample) {
+@@ -286,7 +286,16 @@ void AppleVTDecoder::ProcessDecode(MediaRawData* aSample) {
      }
    }
 +  // PlatformCallback takes ownership of the frame reference when VideoToolbox
