@@ -55,6 +55,25 @@ require "browser/Reynard/Client/Preferences/RuntimePreferences.swift" 'media.app
 require "browser/Reynard/SceneDelegate.swift" 'UIApplication.shared.isIdleTimerDisabled = Prefs.ScreenAwakeSettings.isEnabled'
 require "browser/Reynard/SceneDelegate.swift" 'UIApplication.shared.isIdleTimerDisabled = false'
 
+# Defer per-session handler construction/listener registration until the session is opened.
+require "browser/GeckoView/Session/GeckoSession.swift" 'private var didRegisterSessionHandlers = false'
+require "browser/GeckoView/Session/GeckoSession.swift" 'private func registerSessionHandlersIfNeeded()'
+require "browser/GeckoView/Session/GeckoSession.swift" 'guard !didRegisterSessionHandlers else { return }'
+require "browser/GeckoView/Session/GeckoSession.swift" 'didRegisterSessionHandlers = true'
+require "browser/GeckoView/Session/GeckoSession.swift" 'registerSessionHandlersIfNeeded()'
+session_init_block=$(sed -n '/^    public init(/,/^    public func open(/p' "$SOURCE_ROOT/browser/GeckoView/Session/GeckoSession.swift")
+if printf '%s\\n' "$session_init_block" | grep -Fq 'dispatcher.addListener'; then
+  echo "Validation failed: Gecko session handlers are still eagerly registered in init." >&2
+  exit 1
+fi
+session_open_block=$(sed -n '/^    public func open(/,/^    public func isOpen()/p' "$SOURCE_ROOT/browser/GeckoView/Session/GeckoSession.swift")
+register_line=$(printf '%s\\n' "$session_open_block" | grep -n 'registerSessionHandlersIfNeeded()' | head -n 1 | cut -d: -f1)
+window_line=$(printf '%s\\n' "$session_open_block" | grep -n 'GeckoViewOpenWindow(' | head -n 1 | cut -d: -f1)
+if [[ -z "$register_line" || -z "$window_line" || "$register_line" -ge "$window_line" ]]; then
+  echo "Validation failed: session handlers must be registered before GeckoViewOpenWindow." >&2
+  exit 1
+fi
+
 # Existing startup/session behavior and background flush coalescing.
 require "browser/Reynard/Client/TabManagement/TabManager.swift" 'switch HomepageOpeningScreen.lastTab'
 require "browser/Reynard/Client/Interface/Library/Settings/Sections/General/Homepage/HomepagePreferencesViewController.swift" 'let openingScreen = HomepageOpeningScreen.lastTab'

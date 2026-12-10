@@ -193,6 +193,97 @@ PY
     continue
   fi
 
+  # Defer Gecko session handler construction and listener registration until a session is opened.
+  # Background/restored tab models can hold unopened GeckoSession objects; they do not need
+  # twelve handler objects and their dispatcher listeners until GeckoViewOpenWindow is created.
+  if [[ "$name" == "0009-defer-gecko-session-handler-registration.patch" ]]; then
+    python3 - "$SOURCE_ROOT/browser/GeckoView/Session/GeckoSession.swift" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text()
+
+def replace_once_or_already(source, old, new, marker, label):
+    if marker in source:
+        return source
+    count = source.count(old)
+    if count != 1:
+        raise SystemExit(
+            f"GeckoSession lazy-handler override refused at {label}: expected one exact anchor, found {count}"
+        )
+    return source.replace(old, new, 1)
+
+# Keep handler objects lazy, and register their event listeners only when the
+# session is actually opened. Registration is one-shot so close/reopen is safe.
+source = replace_once_or_already(
+    source,
+    "    ]\n    \n    // MARK: - Lifecycle\n",
+    "    ]\n"
+    "    \n"
+    "    private var didRegisterSessionHandlers = false\n"
+    "    \n"
+    "    private func registerSessionHandlersIfNeeded() {\n"
+    "        guard !didRegisterSessionHandlers else { return }\n"
+    "        for sessionHandler in sessionHandlers {\n"
+    "            for type in sessionHandler.events {\n"
+    "                dispatcher.addListener(type: type, listener: sessionHandler)\n"
+    "            }\n"
+    "        }\n"
+    "        didRegisterSessionHandlers = true\n"
+    "    }\n"
+    "    \n"
+    "    // MARK: - Lifecycle\n",
+    "private func registerSessionHandlersIfNeeded()",
+    "lazy session handler registration method",
+)
+source = replace_once_or_already(
+    source,
+    "        for sessionHandler in sessionHandlers {\n"
+    "            for type in sessionHandler.events {\n"
+    "                dispatcher.addListener(type: type, listener: sessionHandler)\n"
+    "            }\n"
+    "        }\n"
+    "        \n"
+    "        AddonRuntime.shared.register(sessionListener: addonSessionListener)",
+    "        AddonRuntime.shared.register(sessionListener: addonSessionListener)",
+    "private func registerSessionHandlersIfNeeded()",
+    "remove eager init registration",
+)
+source = replace_once_or_already(
+    source,
+    "        let modules: [String: Bool] = Dictionary(",
+    "        registerSessionHandlersIfNeeded()\n"
+    "        \n"
+    "        let modules: [String: Bool] = Dictionary(",
+    "        registerSessionHandlersIfNeeded()",
+    "register handlers before opening Gecko window",
+)
+
+# Refuse partial or unsafe transformations before writing.
+required = [
+    "private var didRegisterSessionHandlers = false",
+    "guard !didRegisterSessionHandlers else { return }",
+    "didRegisterSessionHandlers = true",
+    "registerSessionHandlersIfNeeded()",
+]
+if not all(item in source for item in required):
+    raise SystemExit("GeckoSession lazy-handler override incomplete; source was not written")
+init_start = source.index("    public init(")
+open_start = source.index("    public func open(", init_start)
+if "dispatcher.addListener" in source[init_start:open_start]:
+    raise SystemExit("GeckoSession still registers handler listeners during init")
+open_end = source.index("    public func isOpen()", open_start)
+open_block = source[open_start:open_end]
+if open_block.index("registerSessionHandlersIfNeeded()") > open_block.index("GeckoViewOpenWindow("):
+    raise SystemExit("GeckoSession listeners must be registered before GeckoViewOpenWindow")
+
+path.write_text(source)
+print("Applied: 0009-defer-gecko-session-handler-registration.patch (guarded, idempotent source transformation)")
+PY
+    continue
+  fi
+
   # Favicon cache I/O reduction uses guarded exact replacements. The patch's
   # minimal unified-diff context is brittle against upstream whitespace changes.
   if [[ "$name" == "0007-favicon-store-io-reduction.patch" ]]; then
