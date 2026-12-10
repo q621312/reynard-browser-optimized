@@ -338,6 +338,15 @@ require("std::atomic_exchange(&stm->reinit_pending, true)" in ios_rebuild_callba
         "Inline iOS route rebuild does not deduplicate concurrent notifications")
 require("audiounit_reinit_stream(stm, DEV_INPUT | DEV_OUTPUT)" in ios_rebuild_callback,
         "Inline iOS route rebuild does not rebuild AudioUnits directly")
+route_callback = function_body(
+    cpp,
+    r'cubeb_ios_stream_route_callback\s*\(',
+    "cubeb_ios_stream_route_callback",
+)
+require("cubeb_ios_update_audio_route(aContext)" in route_callback,
+        "Route callback does not filter notifications against the route snapshot")
+require("if (cubeb_ios_update_audio_route(aContext))" in route_callback,
+        "Unchanged AVAudioSession routes still trigger AudioUnit rebuilds")
 require("audiounit_reinit_stream_async" not in ios_rebuild_callback,
         "iOS route callback nests another async task behind the destroy barrier")
 require("stm->reinit_pending = false" in ios_rebuild_callback,
