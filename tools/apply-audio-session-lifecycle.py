@@ -786,7 +786,9 @@ audiounit_reinit_stream(cubeb_stream * stm, device_flags_value flags);
 static void
 audiounit_reinit_stream_async(cubeb_stream * stm, device_flags_value flags);
 """,
-    """static void
+    """static int
+audiounit_reinit_stream(cubeb_stream * stm, device_flags_value flags);
+static void
 audiounit_reinit_stream_async(cubeb_stream * stm, device_flags_value flags);
 
 #if TARGET_OS_IPHONE
