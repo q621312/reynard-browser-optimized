@@ -305,13 +305,13 @@ require("setActive:YES" in resume,
 require("AVAudioSessionCategoryOptionMixWithOthers" in ios,
         "Web audio category does not opt into MixWithOthers")
 require(re.search(
-            r"AVAudioSessionCategoryOptions options\\s*=\\s*"
+            r"AVAudioSessionCategoryOptions options\s*=\s*"
             r"AVAudioSessionCategoryOptionMixWithOthers",
             ios,
         ) is not None,
         "Playback category does not default to MixWithOthers")
 require(re.search(
-            r"AVAudioSessionCategoryOptionAllowAirPlay\\s*\\|\\s*"
+            r"AVAudioSessionCategoryOptionAllowAirPlay\s*\\|\s*"
             r"AVAudioSessionCategoryOptionMixWithOthers",
             ios,
         ) is not None,
