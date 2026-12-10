@@ -248,8 +248,8 @@ require(re.search(
         "Common stop release is not inside audiounit_stream_stop_internal at function end")
 
 rollback = re.search(
-    r"auto fail_after_acquire = \\[&\\]\\(int error\\) \\{\\s*"
-    r"cubeb_ios_release_audio_session\\(stm\\);\\s*return error;\\s*\\};",
+    r"auto fail_after_acquire = \[&\]\(int error\) \{\s*"
+    r"cubeb_ios_release_audio_session\(stm\);\s*return error;\s*\};",
     start,
 )
 require(rollback is not None,
