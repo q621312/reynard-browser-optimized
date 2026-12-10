@@ -211,6 +211,12 @@ route_configuration = function_body(
     r'static NSArray\* cubeb_ios_audio_configuration\s*\(',
     "cubeb_ios_audio_configuration",
 )
+
+preferred_input = function_body(
+    ios,
+    r'extern "C" bool cubeb_ios_set_preferred_input\s*\(',
+    "cubeb_ios_set_preferred_input",
+)
 setup = function_body(
     cpp,
     r'audiounit_setup_stream\s*\(cubeb_stream \*\s*stm\s*\)',
@@ -247,6 +253,12 @@ for field in ("session.category", "session.mode", "session.categoryOptions",
               "session.preferredInput.UID", "session.preferredOutputNumberOfChannels"):
     require(field in route_configuration,
             f"Audio route snapshot omits process-wide field: {field}")
+
+# Preferred-input changes share the same process-wide AVAudioSession lock.
+require("@synchronized([AVAudioSession class])" in preferred_input,
+        "Preferred-input mutation is not serialized with session policy changes")
+require("setPreferredInput:" in preferred_input,
+        "Preferred-input setter disappeared from the iOS device-selection path")
 
 # The registry must cover playback and recording, not recording alone.
 require("sActiveStreams" in ios, "No unified sActiveStreams ownership registry")
