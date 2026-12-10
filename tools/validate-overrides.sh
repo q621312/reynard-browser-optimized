@@ -71,6 +71,11 @@ require "browser/Reynard/Client/Stores/FaviconStore.swift" 'Self.pruneInterval'
 
 # Gecko-side patches must be present in the Firefox submodule after apply-patches.sh.
 require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'dispatch_async(ProcessPriorityQueue(), ^{'
+priority_mapping=$(sed -n '/case PROCESS_PRIORITY_PREALLOC:/,/^+  }/p' "$SOURCE_ROOT/patches/ipc/glue/NSExtensionProcessPriority.mm.patch")
+if ! printf '%s\\n' "$priority_mapping" | grep -A2 -F 'case PROCESS_PRIORITY_BACKGROUND_PERCEIVABLE:' | grep -Fq 'return ProcessTier::NonInteractive;'; then
+  echo "Validation failed: BACKGROUND_PERCEIVABLE must map to NonInteractive scheduling." >&2
+  exit 1
+fi
 require "patches/dom/media/platforms/apple/AppleDecoderModule.zzz-ios15-hardware-capability-unknown.patch" 'VT hardware session state is unavailable'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.h" 'CreateDecoderSpecification(bool aRequireHardware)'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'media.apple.hardware-video-decoding.force'
