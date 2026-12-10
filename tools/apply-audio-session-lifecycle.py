@@ -49,7 +49,7 @@ def function_span(source, signature, label):
             break
     if match is None:
         raise SystemExit(f"{label}: no function definition body found (prototype may exist)")
-    depth = 0
+    brace_stack = []
     quote = None
     escaped = False
     line_comment = False
@@ -95,19 +95,26 @@ def function_span(source, signature, label):
         elif ch in ('"', "'"):
             quote = ch
         elif ch == "{":
-            depth += 1
+            brace_stack.append(i)
         elif ch == "}":
-            depth -= 1
-            if depth == 0:
+            if not brace_stack:
+                raise SystemExit(f"{label}: unexpected closing brace at line {source.count(chr(10), 0, i) + 1}")
+            brace_stack.pop()
+            if not brace_stack:
                 return match.start(), i + 1
         i += 1
-    line = source.count("\\n", 0, i) + 1
-    opening_line = source.count("\\n", 0, opening) + 1
-    context = source[max(opening, i - 160):min(len(source), i + 160)]
+    opening_line = source.count("\n", 0, opening) + 1
+    unmatched = [
+        {"line": source.count("\n", 0, pos) + 1,
+         "context": source[max(0, pos - 70):min(len(source), pos + 100)]}
+        for pos in brace_stack[-12:]
+    ]
+    function_line = source.count("\n", 0, match.start()) + 1
     raise SystemExit(
-        f"{label}: unbalanced braces (depth={depth}, opening_line={opening_line}, "
-        f"eof_line={line}, quote={quote!r}, line_comment={line_comment}, "
-        f"block_comment={block_comment}); tail={context!r}"
+        f"{label}: unbalanced braces (function_line={function_line}, "
+        f"opening_line={opening_line}, unmatched_open_braces={len(brace_stack)}, "
+        f"quote={quote!r}, line_comment={line_comment}, "
+        f"block_comment={block_comment}); unmatched={unmatched!r}"
     )
 
 def replace_function(source, signature, label, new_function):
