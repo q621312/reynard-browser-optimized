@@ -1,0 +1,8 @@
+diff --git a/toolkit/moz.configure b/toolkit/moz.configure
+--- a/toolkit/moz.configure
++++ b/toolkit/moz.configure
+@@ -42,2 +42,2 @@
+-    default="server",
+-    choices=("all", "server"),
++    default="none",
++    choices=("all", "server", "none"),

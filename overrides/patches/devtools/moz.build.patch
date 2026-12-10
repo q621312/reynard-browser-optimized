@@ -1,0 +1,28 @@
+diff --git a/devtools/moz.build b/devtools/moz.build
+--- a/devtools/moz.build
++++ b/devtools/moz.build
+@@ -5,12 +5,12 @@
+-if CONFIG["MOZ_DEVTOOLS"] == "all":
+-    DIRS += [
+-        "client",
+-    ]
+-
+-# `platform` contains all native components
+-DIRS += [
+-    "platform",
+-    "server",
+-    "shared",
+-    "startup",
+-]
++if CONFIG["MOZ_DEVTOOLS"] in ("all", "server"):
++    DIRS += [
++        "platform",
++        "server",
++        "shared",
++        "startup",
++    ]
++
++if CONFIG["MOZ_DEVTOOLS"] == "all":
++    DIRS += [
++        "client",
++    ]
