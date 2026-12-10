@@ -1,24 +1,19 @@
 diff --git a/gfx/layers/ImageContainer.cpp b/gfx/layers/ImageContainer.cpp
 --- a/gfx/layers/ImageContainer.cpp
 +++ b/gfx/layers/ImageContainer.cpp
-@@ -101,12 +101,15 @@ void BufferRecycleBin::RecycleBuffer(UniquePtr<uint8_t[]> aBuffer,
+@@ -101,10 +101,16 @@ void BufferRecycleBin::RecycleBuffer(UniquePtr<uint8_t[]> aBuffer,
+                                      uint32_t aSize) {
+   MutexAutoLock lock(mLock);
+
    if (!mRecycledBuffers.IsEmpty() && aSize != mRecycledBufferSize) {
      mRecycledBuffers.Clear();
    }
--  // Keep only a small number of idle decoded frames. In particular, do not
--  // retain an unbounded set of full-resolution video buffers while playback
--  // is paused or the image queue temporarily drains.
-+  // Bound both the number and aggregate size of idle decoded frames. A count
-+  // limit alone can still retain large 4K buffers on memory-constrained iOS
-+  // devices while playback is paused or the image queue temporarily drains.
-   constexpr uint32_t kMaxRecycledBuffers = 2;
--  if (mRecycledBuffers.Length() >= kMaxRecycledBuffers) {
 +  constexpr uint64_t kMaxRecycledBytes = 32ull * 1024 * 1024;
-+  if (mRecycledBuffers.Length() >= kMaxRecycledBuffers ||
++  if (mRecycledBuffers.Length() >= 2 ||
 +      (static_cast<uint64_t>(mRecycledBuffers.Length()) + 1) * aSize >
 +          kMaxRecycledBytes) {
-     return;
-   }
++    return;
++  }
    mRecycledBufferSize = aSize;
    mRecycledBuffers.AppendElement(std::move(aBuffer));
 }
