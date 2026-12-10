@@ -85,6 +85,7 @@ require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'MediaInfo
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'UniquePtr<AppleFrameRef> frameRef(CreateAppleFrameRef(aSample))'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'frameRef.get(), &infoFlags'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'frameRef.release();'
+require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'VTDecodeInfoFlags infoFlags = 0;'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.h" 'if (!mHardwareAccelerationStateKnown)'
 
 if [[ -e "$SOURCE_ROOT/patches/dom/media/platforms/apple/AppleVTDecoder.zz-video-diagnostics.patch" ]]; then
