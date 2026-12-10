@@ -9,7 +9,7 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/
 +    // completed. Keep output suppressed and fail the flush instead of
 +    // advertising that the decoder is ready to accept new samples.
 +    MonitorAutoLock mon(mMonitor);
-+    MediaResult error(NS_ERROR_DOM_MEDIA_DECODE_ERR,
++    MediaResult error(NS_ERROR_DOM_MEDIA_NEED_NEW_DECODER,
 +                      RESULT_DETAIL("VideoToolbox flush wait failed"));
 +    mPromise.RejectIfExists(error, __func__);
 +    return FlushPromise::CreateAndReject(error, __func__);
@@ -24,7 +24,7 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/
 +    // callback output and reject both the outstanding decode and drain.
 +    mIsFlushing = true;
 +    MonitorAutoLock mon(mMonitor);
-+    MediaResult error(NS_ERROR_DOM_MEDIA_DECODE_ERR,
++    MediaResult error(NS_ERROR_DOM_MEDIA_NEED_NEW_DECODER,
 +                      RESULT_DETAIL("VideoToolbox drain wait failed"));
 +    mPromise.RejectIfExists(error, __func__);
 +    return DecodePromise::CreateAndReject(error, __func__);
