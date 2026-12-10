@@ -23,12 +23,6 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/
    AUTO_PROFILER_LABEL("AppleVTDecoder::ProcessShutdown", MEDIA_PLAYBACK);
 +  mIsFlushing = true;
    if (mSession) {
-@@ -354,4 +354,4 @@
- AppleVTDecoder::AppleFrameRef* AppleVTDecoder::CreateAppleFrameRef(
-     const MediaRawData* aSample) {
-   MOZ_ASSERT(aSample);
--  return new AppleFrameRef(*aSample);
-+  return new AppleFrameRef(*aSample, RefPtr<AppleVTDecoder>(this));
 @@ -383,8 +383,14 @@ static void PlatformCallback(void* decompressionOutputRefCon,
 -  AppleVTDecoder* decoder =
 -      static_cast<AppleVTDecoder*>(decompressionOutputRefCon);
