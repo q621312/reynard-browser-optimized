@@ -1,0 +1,313 @@
+#!/usr/bin/env python3
+"""Static invariants for the iOS cubeb AVAudioSession lifecycle redesign.
+
+Run only after Reynard's upstream iOS libcubeb patches have been applied to
+engine/firefox. This is deliberately source-only; it never invokes a compiler.
+"""
+from pathlib import Path
+import re
+import sys
+
+root = Path(sys.argv[1] if len(sys.argv) > 1 else ".")
+ios_path = root / "engine/firefox/media/libcubeb/src/cubeb_audiounit_ios.mm"
+cpp_path = root / "engine/firefox/media/libcubeb/src/cubeb_audiounit.cpp"
+
+for path in (ios_path, cpp_path):
+    if not path.is_file():
+        raise SystemExit(f"Missing post-patch iOS cubeb source: {path}")
+
+ios = ios_path.read_text()
+cpp = cpp_path.read_text()
+errors = []
+
+def require(condition, message):
+    if not condition:
+        errors.append(message)
+
+def function_body(source, signature, label):
+    """Return a C/C++ function body with parameter-list and iOS-branch awareness."""
+    matches = list(re.finditer(signature, source, re.MULTILINE))
+    if not matches:
+        errors.append(f"Missing function: {label}")
+        return ""
+
+    match = None
+    opening = -1
+    for candidate in matches:
+        cursor = candidate.end()
+        paren_depth = 1 if candidate.group(0).rstrip().endswith("(") else 0
+        while cursor < len(source) and paren_depth:
+            ch = source[cursor]
+            if ch == "(":
+                paren_depth += 1
+            elif ch == ")":
+                paren_depth -= 1
+            cursor += 1
+        if paren_depth:
+            continue
+        while cursor < len(source) and source[cursor].isspace():
+            cursor += 1
+        if cursor < len(source) and source[cursor] == "{":
+            match = candidate
+            opening = cursor
+            break
+
+    if match is None:
+        errors.append(f"Missing function definition body: {label}")
+        return ""
+
+    depth = 0
+    quote = None
+    escaped = False
+    line_comment = False
+    block_comment = False
+    pp_active = True
+    pp_stack = []
+
+    def evaluate_ios_condition(kind, expression):
+        expression = re.sub(r"/\*.*?\*/", "", expression)
+        expression = expression.split("//", 1)[0].strip()
+        if kind == "ifdef":
+            if expression == "TARGET_OS_IPHONE":
+                return True
+            raise SystemExit(f"{label}: unsupported #ifdef condition: {expression!r}")
+        if kind == "ifndef":
+            if expression == "TARGET_OS_IPHONE":
+                return False
+            raise SystemExit(f"{label}: unsupported #ifndef condition: {expression!r}")
+        normalized = re.sub(
+            r"defined\s*\(\s*TARGET_OS_IPHONE\s*\)", "TARGET_OS_IPHONE", expression
+        )
+        if normalized in ("TARGET_OS_IPHONE", "1"):
+            return True
+        if normalized in ("!TARGET_OS_IPHONE", "0"):
+            return False
+        raise SystemExit(f"{label}: unsupported #if expression: {expression!r}")
+
+    i = opening
+    while i < len(source):
+        ch = source[i]
+        nxt = source[i + 1] if i + 1 < len(source) else ""
+        at_line_start = i == 0 or source[i - 1] == "\n"
+        if at_line_start and not quote and not line_comment and not block_comment:
+            line_end = source.find("\n", i)
+            if line_end == -1:
+                line_end = len(source)
+            line = source[i:line_end]
+            directive = re.match(
+                r"^[ \t]*#[ \t]*(if|ifdef|ifndef|elif|else|endif)\b(.*)$",
+                line,
+            )
+            if directive:
+                kind, expression = directive.group(1), directive.group(2).strip()
+                if kind in ("if", "ifdef", "ifndef"):
+                    parent_active = pp_active
+                    condition = evaluate_ios_condition(kind, expression) if parent_active else False
+                    pp_stack.append({
+                        "parent_active": parent_active,
+                        "branch_taken": condition,
+                        "else_seen": False,
+                    })
+                    pp_active = parent_active and condition
+                elif kind == "elif":
+                    if not pp_stack or pp_stack[-1]["else_seen"]:
+                        raise SystemExit(f"{label}: malformed #elif in function body")
+                    frame = pp_stack[-1]
+                    condition = (
+                        evaluate_ios_condition("if", expression)
+                        if frame["parent_active"] and not frame["branch_taken"] else False
+                    )
+                    pp_active = frame["parent_active"] and not frame["branch_taken"] and condition
+                    frame["branch_taken"] = frame["branch_taken"] or condition
+                elif kind == "else":
+                    if not pp_stack or pp_stack[-1]["else_seen"]:
+                        raise SystemExit(f"{label}: malformed #else in function body")
+                    frame = pp_stack[-1]
+                    frame["else_seen"] = True
+                    pp_active = frame["parent_active"] and not frame["branch_taken"]
+                    frame["branch_taken"] = True
+                else:
+                    if not pp_stack:
+                        raise SystemExit(f"{label}: unmatched #endif in function body")
+                    frame = pp_stack.pop()
+                    pp_active = frame["parent_active"]
+                i = line_end
+                continue
+
+        if not pp_active:
+            i += 1
+            continue
+        if line_comment:
+            if ch == "\n" and (i == 0 or source[i - 1] != "\\"):
+                line_comment = False
+        elif block_comment:
+            if ch == "*" and nxt == "/":
+                block_comment = False
+                i += 1
+        elif quote:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == quote:
+                quote = None
+        elif ch == "/" and nxt == "/":
+            line_comment = True
+            i += 1
+        elif ch == "/" and nxt == "*":
+            block_comment = True
+            i += 1
+        elif ch == "R" and nxt == '"':
+            delimiter_end = source.find("(", i + 2)
+            if delimiter_end == -1 or delimiter_end - (i + 2) > 16:
+                i += 1
+                continue
+            delimiter = source[i + 2:delimiter_end]
+            terminator = ")" + delimiter + '"'
+            literal_end = source.find(terminator, delimiter_end + 1)
+            if literal_end == -1:
+                raise SystemExit(f"{label}: unterminated raw string literal")
+            i = literal_end + len(terminator)
+            continue
+        elif ch in ('"', "'"):
+            quote = ch
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                if pp_stack:
+                    errors.append(f"Unterminated preprocessor conditional: {label}")
+                    return ""
+                return source[opening + 1:i]
+        i += 1
+
+    errors.append(f"Unbalanced function body: {label}")
+    return ""
+
+release = function_body(
+    ios,
+    r'extern "C" void cubeb_ios_release_audio_session\s*\(',
+    "cubeb_ios_release_audio_session",
+)
+acquire = function_body(
+    ios,
+    r'extern "C" bool cubeb_ios_acquire_audio_session\s*\(',
+    "cubeb_ios_acquire_audio_session",
+)
+configure = function_body(
+    ios,
+    r'static bool cubeb_ios_configure_audio_session_locked\s*\(',
+    "cubeb_ios_configure_audio_session_locked",
+)
+resume = function_body(
+    ios,
+    r'extern "C" bool cubeb_ios_resume_audio_session\s*\(',
+    "cubeb_ios_resume_audio_session",
+)
+setup = function_body(
+    cpp,
+    r'audiounit_setup_stream\s*\(cubeb_stream \*\s*stm\s*\)',
+    "audiounit_setup_stream",
+)
+start = function_body(
+    cpp,
+    r'audiounit_stream_start_internal\s*\(cubeb_stream \*\s*stm\s*\)',
+    "audiounit_stream_start_internal",
+)
+stop = function_body(
+    cpp,
+    r'audiounit_stream_stop_internal\s*\(cubeb_stream \*\s*stm\s*\)',
+    "audiounit_stream_stop_internal",
+)
+destroy = function_body(
+    cpp,
+    r'audiounit_stream_destroy_internal\s*\(cubeb_stream \*\s*stm\s*\)',
+    "audiounit_stream_destroy_internal",
+)
+enumerate_devices = function_body(
+    cpp,
+    r'audiounit_enumerate_devices\s*\(',
+    "audiounit_enumerate_devices",
+)
+
+# The registry must cover playback and recording, not recording alone.
+require("sActiveStreams" in ios, "No unified sActiveStreams ownership registry")
+require("sRecordingStreams" not in ios, "Legacy recording-only registry remains")
+require("cubeb_ios_stream_requirements" in ios or "cubeb_ios_active_stream" in ios,
+        "Active registry entry does not expose per-stream requirements")
+
+# Setup/configuration and enumeration must never activate AVAudioSession.
+require("cubeb_ios_activate_audio_session" not in setup,
+        "audiounit_setup_stream still activates AVAudioSession")
+require("cubeb_ios_acquire_audio_session" not in setup,
+        "audiounit_setup_stream acquires active-stream ownership")
+require("cubeb_ios_activate_audio_session" not in enumerate_devices,
+        "Device enumeration still activates AVAudioSession")
+require("setActive:YES" not in enumerate_devices,
+        "Device enumeration directly activates AVAudioSession")
+
+# A successful start must acquire using the actual stream identity.
+require("cubeb_ios_acquire_audio_session(stm" in start,
+        "Stream start does not acquire ownership using its cubeb_stream identity")
+require("cubeb_ios_release_audio_session(stm" in start,
+        "Failed-start paths do not visibly roll back stream ownership")
+
+# The common stop path must release, including early-return branches.
+require("cubeb_ios_release_audio_session(stm" in stop,
+        "Common stop path does not release stream ownership")
+require(re.search(
+            r"#if TARGET_OS_IPHONE\s+cubeb_ios_release_audio_session\(stm\);\s*#endif\s*$",
+            stop.rstrip(),
+        ) is not None,
+        "Common stop release is not inside audiounit_stream_stop_internal at function end")
+
+rollback = re.search(
+    r"auto fail_after_acquire = \[&\]\(int error\) \{\s*"
+    r"cubeb_ios_release_audio_session\(stm\);\s*return error;\s*\};",
+    start,
+)
+require(rollback is not None,
+        "Failed-start rollback lambda is missing or recursively rewritten")
+require("AudioOutputUnitStop (input rollback)" in start,
+        "Output-start failure does not stop an input AudioUnit already started")
+require("AudioUnitUninitialize/input rollback" in start,
+        "Failed voice-processing start does not unwind input-unit initialization")
+require("audiounit_restore_output(stm)" in start,
+        "Failed voice-processing start does not restore previously shared outputs")
+require("setActive:NO" in release,
+        "Final-owner release does not deactivate AVAudioSession")
+require("AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation" in release,
+        "Final-owner release does not notify other audio apps")
+require("sActiveStreams.empty()" in release,
+        "Release does not guard deactivation on the final owner")
+require("sActiveStreams.erase(aStream)" in release,
+        "Release does not remove the exact stream identity")
+require("sActiveStreams.emplace(aStream, candidate)" in acquire,
+        "Acquire does not commit ownership after successful activation")
+require("setActive:YES" in acquire,
+        "Acquire does not activate the session for a started stream")
+require("setActive:YES" not in configure,
+        "Configuration helper activates the session before stream start")
+require("cubeb_ios_release_audio_session(stm)" in destroy,
+        "Destroy does not provide an idempotent last-resort release")
+require(stop.count("cubeb_ios_release_audio_session(stm)") == 4,
+        "Stop does not release on all three early returns and the common path")
+
+# Resume must not reactivate an idle session.
+require("sActiveStreams.empty()" in resume,
+        "Resume does not check whether logical owners remain")
+require("setActive:YES" in resume,
+        "Resume no longer restores an owned active session")
+
+# The experimental MixWithOthers category option is intentionally excluded.
+require("MixWithOthers" not in ios,
+        "Reverted MixWithOthers experiment has been reintroduced")
+
+if errors:
+    print("Audio-session lifecycle validation FAILED:")
+    for error in errors:
+        print(f" - {error}")
+    raise SystemExit(1)
+
+print("Audio-session lifecycle static invariants passed (no compilation performed).")
