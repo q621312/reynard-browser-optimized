@@ -121,3 +121,36 @@ protects the decoder object's lifetime.
 Next step: select and prove one lifetime strategy across normal shutdown,
 flush failure, drain failure, immediate decode submission error, synchronous
 callback, asynchronous callback, and decoder recreation.
+
+
+## Selected implementation: per-frame strong ownership
+
+The source review supports the per-frame ownership design as the least invasive way to remove the session-level raw decoder pointer:
+
+1. AppleFrameRef now carries a RefPtr<AppleVTDecoder>. It is created from RefPtr<AppleVTDecoder>(this) for each submitted sample.
+2. PlatformCallback() first adopts sourceFrameRefCon into its UniquePtr, validates the frame context, and obtains the decoder from the strong reference. It no longer casts or dereferences decompressionOutputRefCon.
+3. VTDecompressionOutputCallbackRecord is initialized with a null session refcon. There is therefore no remaining raw decoder pointer in the callback's session-level user data.
+4. The existing immediate-submission-error cleanup keeps the AppleFrameRef in a local UniquePtr until VTDecompressionSessionDecodeFrame() returns. On a nonzero return, local destruction releases the decoder reference; Apple documents that this error path does not invoke the callback. On success, ownership transfers to the callback context. This also handles a synchronous callback: calling release() on the already-consumed local owner only clears the local pointer and does not dereference it.
+5. ProcessShutdown() sets mIsFlushing before invalidating the session, so a callback that arrives during teardown keeps the decoder alive but does not publish a frame.
+
+### Lifetime and cycle analysis
+
+The decoder owns the VideoToolbox session, but the session callback record contains a null refcon. VideoToolbox receives the per-frame context only as an opaque pointer; that pointer does not itself increment the C++ RefPtr count. The resulting ownership graph therefore has no C++ strong-reference cycle: the accepted frame context holds the decoder until the callback adopts and destroys that context.
+
+A callback's call to OutputFrame(image, *frameRef) copies the frame context by value; the copied RefPtr keeps the decoder alive for the full method call, even after the callback's UniquePtr is destroyed. Error callbacks likewise obtain a live decoder before calling OnDecodeError().
+
+This design avoids a blocking wait on the shutdown task queue. A successful VTDecompressionSessionWaitForAsynchronousFrames() remains a documented quiescence barrier, but it is not required for decoder-object lifetime once every accepted frame context owns the decoder. If a platform violated the documented successful-submission callback contract or discarded an accepted frame context without invoking its callback, the context could leak and retain the decoder; that is safer than a use-after-free and should be monitored through platform testing. Do not add a speculative manual release path for such a case because the caller cannot safely know whether a callback is still pending.
+
+### Required verification before accepting the patch
+
+- Apply the complete ordered patch series to the exact pinned Gecko revision.
+- Verify the header member is public to the C callback and the constructor initializes it before the timestamp fields.
+- Verify the callback does not dereference decompressionOutputRefCon, and session initialization passes nullptr.
+- Verify every CreateAppleFrameRef() callsite supplies the strong owner.
+- Verify immediate submission errors destroy the local context, while successful synchronous and asynchronous callbacks consume it exactly once.
+- Verify shutdown sets mIsFlushing before invalidation.
+- Compile the Objective-C++/C++ source for supported iOS targets, then test normal playback, seek, flush, drain, decoder recreation, immediate submission failure, and shutdown with frames in flight on iOS 15/16 devices.
+
+## Current implementation status
+
+A new overlay patch has been added: overrides/patches/dom/media/platforms/apple/zzzzzz-callback-decoder-ownership.patch. It contains the ownership changes described above. At the time of this document update, the patch has been committed but its application against the pinned source has not yet been confirmed by a completed source-overlay CI run. No compile, TIPA packaging, device test, or thermal measurement has been performed.
