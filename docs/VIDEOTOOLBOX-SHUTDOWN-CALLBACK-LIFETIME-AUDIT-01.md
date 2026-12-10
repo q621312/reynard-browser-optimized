@@ -219,3 +219,38 @@ Remaining gates: obtain a fresh source-overlay CI pass; review the exact
 post-transform callback and shutdown code; compile the pinned iOS targets;
 then exercise synchronous/asynchronous callbacks, dropped-output seek frames,
 flush/drain failure, decoder recreation, and shutdown with frames in flight.
+
+
+## Shutdown barrier implementation and source-overlay verification
+
+The selected per-frame ownership strategy is now combined with a best-effort
+documented VideoToolbox completion barrier:
+
+1. `ProcessShutdown()` sets `mIsFlushing = true` before waiting, so completed
+   callbacks cannot publish additional frames.
+2. While the session is still valid, shutdown calls
+   `WaitForAsynchronousFrames()`.
+3. If the wait succeeds, all outstanding asynchronous and delayed frames have
+   completed before invalidation.
+4. If the wait fails, shutdown logs the failure and still invalidates the
+   session. It does not manually free any submitted frame context; each
+   accepted context retains the decoder until its callback consumes it.
+
+No decoder monitor is held across the wait. The callback path does not need the
+decoder task queue to finish: it adopts its frame context, registers the
+callback thread, and returns early from `OutputFrame()` while flushing. This
+avoids introducing a task-queue/monitor wait cycle in the reviewed path.
+
+Source-overlay CI run #80 completed successfully:
+
+- Run ID: `48474642097`
+- Complete ordered patch series applied to the pinned Reynard/Gecko source.
+- Callback ownership transform completed.
+- Optimized source invariants passed.
+- Both Gecko and app `git diff --check` passed.
+
+This is still source-overlay validation only. It is not a C++/Objective-C++
+compile, does not prove VideoToolbox runtime behavior, and does not establish
+that the wait succeeds on every device. The wait-failure path intentionally
+keeps per-frame ownership as the lifetime fallback. No TIPA packaging, device
+test, or thermal measurement has been performed.
