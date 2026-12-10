@@ -288,5 +288,13 @@ require "browser/Reynard/Client/SessionManagement/ReaderMode/ReaderModeControlle
 # and when the GPU process singleton is not yet available.
 require "patches/widget/uikit/nsAppShell.mm.patch" 'return u"unknown";'
 require "patches/widget/uikit/nsAppShell.mm.patch" 'if (auto* gpuParent = gfx::GPUParent::GetSingleton()) {'
+# RunningBoard is a private, optional API. Missing classes/selectors or a
+# failed replacement assertion must not crash or discard the current tier.
+require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'if (!attributeClass ||'
+require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'if (!attribute) {'
+require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'if (![assertion acquireWithError:nil]) {'
+require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'preserve the'
+require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'return;'
+
 
 echo "All optimized app and Gecko source checks passed."
