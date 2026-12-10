@@ -1,15 +1,16 @@
 diff --git a/gfx/layers/ImageContainer.cpp b/gfx/layers/ImageContainer.cpp
 --- a/gfx/layers/ImageContainer.cpp
 +++ b/gfx/layers/ImageContainer.cpp
-@@ -101,9 +101,15 @@ void BufferRecycleBin::RecycleBuffer(UniquePtr<uint8_t[]> aBuffer,
+@@ -101,9 +101,16 @@ void BufferRecycleBin::RecycleBuffer(UniquePtr<uint8_t[]> aBuffer,
                                       uint32_t aSize) {
    MutexAutoLock lock(mLock);
  
    if (!mRecycledBuffers.IsEmpty() && aSize != mRecycledBufferSize) {
      mRecycledBuffers.Clear();
    }
++  constexpr uint32_t kMaxRecycledBuffers = 2;
 +  constexpr uint64_t kMaxRecycledBytes = 32ull * 1024 * 1024;
-+  if (mRecycledBuffers.Length() >= 2 ||
++  if (mRecycledBuffers.Length() >= kMaxRecycledBuffers ||
 +      (static_cast<uint64_t>(mRecycledBuffers.Length()) + 1) * aSize >
 +          kMaxRecycledBytes) {
 +    return;
