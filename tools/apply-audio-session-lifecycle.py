@@ -407,6 +407,31 @@ def serialize_preferred_input(function):
     inner = function[opening + 1:closing]
     if "@synchronized([AVAudioSession class])" in inner:
         raise SystemExit("preferred-input helper is already synchronized")
+    old_policy = """    NSString* targetUID = cubeb_ios_uid_for_token(token);
+    AVAudioSessionPortDescription* preferredInput = nil;"""
+    new_policy = """    // A null token means system-selected input, not a request to clear
+    // another stream's process-wide preferred route.
+    if (token == 0) {
+      return true;
+    }
+    NSString* targetUID = cubeb_ios_uid_for_token(token);
+    if (!targetUID.length) {
+      return false;
+    }
+    // AVAudioSession is process-wide. Do not silently move a route while
+    // another cubeb stream owns it; a process-wide rebuild transaction is
+    // required before changing an in-use input route.
+    NSString* currentUID = session.preferredInput.UID;
+    if (!currentUID.length) {
+      currentUID = session.currentRoute.inputs.firstObject.UID;
+    }
+    if (!sActiveStreams.empty() && ![currentUID isEqualToString:targetUID]) {
+      return false;
+    }
+    AVAudioSessionPortDescription* preferredInput = nil;"""
+    if inner.count(old_policy) != 1:
+        raise SystemExit("preferred-input policy anchor must occur exactly once")
+    inner = inner.replace(old_policy, new_policy, 1)
     indented = "\n".join(
         ("  " + line if line else line) for line in inner.strip("\n").split("\n")
     )
