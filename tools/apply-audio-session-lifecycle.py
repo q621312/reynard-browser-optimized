@@ -552,18 +552,18 @@ cpp = replace_function(
 def edit_stop(body):
     branches = [
         (
+            "  if (stm->suspended) {\n    stm->suspended = false;\n    return;\n  }",
             "  if (stm->suspended) {\n    stm->suspended = false;\n    if (!stm->context->reconfiguring) {\n      cubeb_ios_release_audio_session(stm);\n    }\n    return;\n  }",
-            "  if (stm->suspended) {\n    stm->suspended = false;\n    cubeb_ios_release_audio_session(stm);\n    return;\n  }",
             "suspended early return",
         ),
         (
+            "    if (audiounit_unregister_output(stm)) {\n      return;\n    }",
             "    if (audiounit_unregister_output(stm)) {\n      if (!stm->context->reconfiguring) {\n        cubeb_ios_release_audio_session(stm);\n      }\n      return;\n    }",
-            "    if (audiounit_unregister_output(stm)) {\n      cubeb_ios_release_audio_session(stm);\n      return;\n    }",
             "shared-output early return",
         ),
         (
+            "  if (has_voice_input(stm) && !stm->voice_processing_initialized) {\n    return;\n  }",
             "  if (has_voice_input(stm) && !stm->voice_processing_initialized) {\n    if (!stm->context->reconfiguring) {\n      cubeb_ios_release_audio_session(stm);\n    }\n    return;\n  }",
-            "  if (has_voice_input(stm) && !stm->voice_processing_initialized) {\n    cubeb_ios_release_audio_session(stm);\n    return;\n  }",
             "voice-processing early return",
         ),
     ]
