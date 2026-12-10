@@ -45,6 +45,7 @@ jobs:
       - name: Validate optimized source invariants
         run: |
           bash tools/validate-overrides.sh "$GITHUB_WORKSPACE/upstream"
+          python3 tools/validate-audio-session-lifecycle.py "$GITHUB_WORKSPACE/upstream"
           git -C upstream/engine/firefox diff --check
           git -C upstream diff --check
 
