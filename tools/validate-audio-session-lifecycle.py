@@ -449,7 +449,13 @@ require("AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation" in release,
 require("sActiveStreams.empty()" in release,
         "Release does not guard deactivation on the final owner")
 require("sActiveStreams.erase(aStream)" in release,
-        "Release does not remove the exact stream identity")
+        "Release does not remove the exact active stream identity")
+require("sReconfiguringStreams.erase(aStream)" in release,
+        "Release does not remove a destroyed stream's pending rebuild lease")
+require("removedActive && !removedReconfiguring" not in release,
+        "Release must be idempotent across active and reconfiguring ownership")
+require("!removedActive && !removedReconfiguring" in release,
+        "Release does not safely ignore identities with no remaining lease")
 require("sActiveStreams.emplace(aStream, candidate)" in acquire,
         "Acquire does not commit ownership after successful activation")
 require("setActive:YES" in acquire,
