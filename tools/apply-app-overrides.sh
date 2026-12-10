@@ -237,19 +237,28 @@ source = replace_once_or_already(
     "private func registerSessionHandlersIfNeeded()",
     "lazy session handler registration method",
 )
-source = replace_once_or_already(
-    source,
+init_listener_block = (
     "        for sessionHandler in sessionHandlers {\n"
     "            for type in sessionHandler.events {\n"
     "                dispatcher.addListener(type: type, listener: sessionHandler)\n"
     "            }\n"
     "        }\n"
     "        \n"
-    "        AddonRuntime.shared.register(sessionListener: addonSessionListener)",
-    "        AddonRuntime.shared.register(sessionListener: addonSessionListener)",
-    "private func registerSessionHandlersIfNeeded()",
-    "remove eager init registration",
+    "        AddonRuntime.shared.register(sessionListener: addonSessionListener)"
 )
+if init_listener_block in source:
+    if source.count(init_listener_block) != 1:
+        raise SystemExit("GeckoSession lazy-handler override refused: ambiguous eager init block")
+    source = source.replace(
+        init_listener_block,
+        "        AddonRuntime.shared.register(sessionListener: addonSessionListener)",
+        1,
+    )
+else:
+    init_start = source.index("    public init(")
+    open_start = source.index("    public func open(", init_start)
+    if "dispatcher.addListener" in source[init_start:open_start]:
+        raise SystemExit("GeckoSession lazy-handler override refused: unexpected eager init listener")
 source = replace_once_or_already(
     source,
     "        let modules: [String: Bool] = Dictionary(",
