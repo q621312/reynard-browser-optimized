@@ -33,6 +33,7 @@ for file in \
   "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" \
   "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.h" \
   "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" \
+  "engine/firefox/gfx/layers/ImageContainer.cpp" \
   "engine/firefox/dom/media/platforms/apple/AppleDecoderModule.cpp"; do
   [[ -f "$SOURCE_ROOT/$file" ]] || { echo "Missing expected source file: $file" >&2; exit 1; }
 done
@@ -73,6 +74,7 @@ require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'dispatch_async(P
 require "patches/dom/media/platforms/apple/AppleDecoderModule.zzz-ios15-hardware-capability-unknown.patch" 'VT hardware session state is unavailable'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.h" 'CreateDecoderSpecification(bool aRequireHardware)'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'media.apple.hardware-video-decoding.force'
+require "engine/firefox/gfx/layers/ImageContainer.cpp" 'kMaxRecycledBuffers = 2'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'kVTVideoDecoderSpecification_RequireHardwareAcceleratedVideoDecoder'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'retrying with Gecko default selection'
 require "engine/firefox/dom/media/platforms/apple/AppleDecoderModule.cpp" 'VT hardware session state is unavailable on this iOS version'
