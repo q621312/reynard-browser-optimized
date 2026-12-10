@@ -1,0 +1,185 @@
+# iOS Cubeb Process-Wide Audio Session Coordinator Design 09
+
+Date: 2026-12-10
+
+## Goal
+
+Replace per-helper AVAudioSession synchronization and per-context route
+rebuilds with one process-wide state machine. Preserve playback/capture
+functionality, background music mixing, route changes, interruptions, and
+multiple cubeb contexts without blocking AudioUnit real-time callbacks or
+waiting synchronously for notifications.
+
+This is a design artifact, not an implementation. It deliberately does not
+introduce a lock around the existing setup function.
+
+## Current invariants to preserve
+
+- AudioUnit real-time callbacks remain bounded, allocation-free, and
+  non-blocking.
+- AVAudioSession is process-wide; cubeb contexts and their serial queues are
+  not.
+- Route-dependent AudioUnit formats, hardware rates, converters, and
+  resamplers are built only after the intended category and input/output route
+  have been applied and observed.
+- Session activation is delayed until a stream is actually starting.
+- Device enumeration does not activate the session.
+- Existing playback streams are not silently left with stale AudioUnit formats
+  when capture requirements change the category or route.
+- A stopped or merely prepared stream does not contribute to active session
+  requirements.
+- Interruption and media-services-reset state is distinct from ordinary stop.
+
+## Ownership model
+
+The coordinator owns the process-wide logical session state:
+
+- active stream registrations and each stream's playback/capture/voice
+  requirements;
+- stream state: prepared, starting, running, stopped, suspended, stopping,
+  destroying;
+- desired AVAudioSession category, mode, options, preferred input, and
+  preferred output channel count;
+- observed route snapshot and monotonically increasing route generation;
+- interruption and media-services-reset generation;
+- one in-flight transaction and its completion result.
+
+Each cubeb context continues to own its stream objects and its context-local
+serial queue. The coordinator must hold a safe context/stream lifetime token
+or generation-checked registration while work is outstanding; raw pointers
+must not outlive the existing queue-drain protocol.
+
+## Asynchronous transaction model
+
+Use a process-wide serial coordinator queue as the sole owner of logical
+session transitions. It is a state machine, not a mutex held while waiting
+for other queues.
+
+1. **Request:** start, stop, route change, interruption, or reset submits an
+   operation to the coordinator queue. Public synchronous cubeb calls may wait
+   for the operation's completion only from a non-real-time caller and only
+   after releasing context and stream mutexes.
+2. **Snapshot:** the coordinator reads its stream registry and computes the
+   aggregate requirements from running streams plus the candidate start. It
+   excludes stopped, merely prepared, and destroying streams.
+3. **Quiesce:** if the category or route must change, enqueue stop/close work
+   on each affected context's serial queue. Each task takes only its own
+   context/stream locks, performs no AVAudioSession mutation, and reports
+   completion asynchronously to the coordinator.
+4. **Configure:** after affected streams are quiesced, the coordinator applies
+   category/mode/options, preferred input, and preferred output policy. It
+   does not hold context mutexes while doing so.
+5. **Observe:** read the actual current route, sample rate, I/O-buffer
+   duration, channel counts, selected data sources, and effective category
+   settings. Advance the route generation only after the observed snapshot is
+   internally consistent. Do not block waiting for a route-change notification;
+   route notifications are independent events that may complete or supersede
+   this step.
+6. **Build:** enqueue setup work for affected contexts. Setup creates/configures
+   AudioUnits, reads hardware formats, and builds converters/resamplers against
+   the committed route generation. It must not call setCategory,
+   setPreferredInput, setPreferredOutputNumberOfChannels, or setActive.
+7. **Start/commit:** once all required builds succeed, start the candidate and
+   other previously running streams, then publish their running ownership.
+   If any build/start fails, roll back the candidate and rebuild or stop any
+   stream whose previous AudioUnit configuration was invalidated.
+8. **Complete:** resolve the originating request and release the in-flight
+   transaction. New route/interruption events are queued and reconciled against
+   the latest observed generation.
+
+The coordinator queue must never synchronously wait for a context serial queue
+while holding a lock or while that context task can call back into the
+coordinator. Use asynchronous fan-out plus completion aggregation. Avoid
+semaphore waits on coordinator or context serial queues.
+
+## Setup/start split
+
+### Prepare
+
+Stream initialization stores immutable stream parameters and registers the
+stream as prepared. It does not mutate AVAudioSession, select an input route,
+create route-dependent AudioUnits, or initialize them.
+
+### Start
+
+The coordinator applies the aggregate session requirements first. Only after
+the actual route snapshot is established does context-local setup create
+AudioUnits and derive hardware formats, channel layouts, resamplers, and
+buffers. Start ownership is committed after successful AudioUnit start.
+
+### Stop
+
+Stopping a stream first stops its AudioUnits. The coordinator removes its
+running requirement and recomputes the aggregate session policy. If the
+category/route changes, remaining running streams are rebuilt before the new
+generation is committed. The last active owner may deactivate the session
+with NotifyOthersOnDeactivation.
+
+### Route change / interruption / reset
+
+All route, interruption, and media-services-reset notifications enter the
+same coordinator state machine. Route changes increment an observed generation
+and trigger one process-wide reconciliation, not independent category changes
+from each context. Interruption suspends logical owners without treating them
+as ordinary stopped streams. Media-services reset invalidates native units and
+requires a full rebuild before owners resume.
+
+## Lock and queue rules
+
+- No AVAudioSession notification callback waits for a context queue.
+- No context mutex is held while a public caller waits for coordinator
+  completion.
+- Context tasks never synchronously call the coordinator queue.
+- The coordinator queue never holds a lock while waiting for context tasks.
+- Context-local stream operations retain the established lock order:
+  context mutex before stream mutex.
+- The coordinator is the only code allowed to mutate AVAudioSession category,
+  mode, options, preferred input/output, activation, and deactivation.
+- AudioUnit stop/start and route-dependent construction never run on the
+  real-time callback.
+- Keep the existing listener removal and serial-queue drain behavior for safe
+  context lifetime.
+
+## Failure and rollback requirements
+
+- Failure to apply a preferred input must not silently clear a previous
+  explicit route.
+- A null/implicit input token means “preserve system-selected input” unless the
+  public API explicitly requests clearing it.
+- If a route cannot be observed or a requested device disappears, use a
+  documented fallback policy and rebuild against the actual route.
+- If any AudioUnit/converter initialization fails, release partially created
+  resources, keep stream ownership uncommitted, and restore a valid aggregate
+  session configuration.
+- Never reactivate an idle session during resume or enumeration.
+- If a transaction is superseded by a newer route generation, discard stale
+  build results and retry against the newest generation.
+
+## Static validation required before implementation is considered complete
+
+1. Setup contains no AVAudioSession mutation or preferred-input selection.
+2. Only the coordinator mutates AVAudioSession.
+3. Active requirements exclude prepared/stopped/destroying streams.
+4. Every AudioUnit and converter stores the route generation used to build it.
+5. Start checks the generation before publishing the stream as running.
+6. Route change fan-out schedules one process-wide transaction.
+7. Category transitions rebuild every affected running stream across contexts.
+8. Stop/release recomputes the aggregate requirements and handles rollback.
+9. Listener/context lifetime and queue barriers remain valid.
+10. No synchronous cross-queue wait can form a coordinator/context cycle.
+11. iOS 15 and iOS 16 compile-time API availability is respected.
+12. Enumeration remains non-activating and input-device visibility is tested.
+
+## Implementation sequence
+
+A. Add coordinator types and unit-testable aggregate-requirement/snapshot logic.
+B. Register stream states and move session mutations behind the coordinator.
+C. Split route-independent prepare from route-dependent AudioUnit setup.
+D. Replace per-context route reconfiguration with coordinator fan-out.
+E. Add static validators and fault-injection tests for every transaction step.
+F. Run source-only validation; do not package a TIPA yet.
+G. After all source audits and validation pass, perform one formal TIPA build.
+H. Validate audio coexistence, route changes, capture, interruptions, memory,
+   power, and thermals on physical iOS 15/16 devices.
+
+No runtime source behavior was changed by this design document.
