@@ -104,6 +104,10 @@ if grep -Fq '"aboutcheckerboard"' "$SOURCE_ROOT/engine/firefox/toolkit/component
   echo "Validation failed: diagnostic about:checkerboard module remains in the production graph." >&2
   exit 1
 fi
+if grep -Fq '"aboutmemory"' "$SOURCE_ROOT/engine/firefox/toolkit/components/moz.build"; then
+  echo "Validation failed: diagnostic about:memory page remains in the production graph." >&2
+  exit 1
+fi
 if grep -Fq '"aboutprocesses"' "$SOURCE_ROOT/engine/firefox/toolkit/components/moz.build"; then
   echo "Validation failed: diagnostic about:processes module remains in the production graph." >&2
   exit 1
