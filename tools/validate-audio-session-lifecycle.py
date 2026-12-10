@@ -259,6 +259,11 @@ stream_destroy = function_body(
     r'audiounit_stream_destroy\s*\(',
     "audiounit_stream_destroy",
 )
+ios_rebuild_callback = function_body(
+    cpp,
+    r'cubeb_ios_reinit_stream_on_queue\s*\(',
+    "cubeb_ios_reinit_stream_on_queue",
+)
 stop = function_body(
     cpp,
     r'audiounit_stream_stop_internal\s*\(cubeb_stream \*\s*stm\s*\)',
@@ -327,6 +332,16 @@ require("cubeb_ios_stream_route_callback" in stream_init and
         "Stream initialization does not register all three system callbacks")
 require("cubeb_ios_remove_audio_session_listener(stm)" in stream_destroy,
         "Stream destruction does not unregister AVAudioSession listeners")
+require("destroy_pending.load()" in ios_rebuild_callback,
+        "Inline iOS route rebuild does not reject a stream pending destruction")
+require("std::atomic_exchange(&stm->reinit_pending, true)" in ios_rebuild_callback,
+        "Inline iOS route rebuild does not deduplicate concurrent notifications")
+require("audiounit_reinit_stream(stm, DEV_INPUT | DEV_OUTPUT)" in ios_rebuild_callback,
+        "Inline iOS route rebuild does not rebuild AudioUnits directly")
+require("audiounit_reinit_stream_async" not in ios_rebuild_callback,
+        "iOS route callback nests another async task behind the destroy barrier")
+require("stm->reinit_pending = false" in ios_rebuild_callback,
+        "Inline iOS route rebuild does not clear its pending state")
 remove_at = stream_destroy.find("cubeb_ios_remove_audio_session_listener(stm)")
 barrier_at = stream_destroy.find("dispatch_sync(stm->context->serial_queue")
 require(remove_at >= 0 and barrier_at > remove_at,
