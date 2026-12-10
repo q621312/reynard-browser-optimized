@@ -421,13 +421,18 @@ def edit_setup(body):
     LOG("(%p) Could not activate the iOS audio session.", stm);
     return CUBEB_ERROR;
   }"""
-    new = """  if (!cubeb_ios_configure_audio_session(stm, has_input(stm),
-                                         has_voice_input(stm),
-                                         preferred_output_channels)) {
-    LOG("(%p) Could not configure the iOS audio session.", stm);
-    return CUBEB_ERROR;
-  }"""
-    return replace_once(body, old, new, "setup activation-to-configuration")
+    if old not in body:
+        raise SystemExit("setup activation anchor not found")
+    # Setup also rebuilds stopped streams during route changes. It must not
+    # mutate process-wide AVAudioSession state or let an inactive capture
+    # stream change the category used by active playback.
+    new = """  // Stream setup may run for stopped streams during route-change
+  // reconfiguration. Do not mutate the process-wide AVAudioSession here:
+  // ownership and category selection belong to the start transaction.
+  // The AudioUnit is configured against the observed route; start acquires
+  // the session immediately before starting the units.
+"""
+    return replace_once(body, old, new, "remove session mutation from setup")
 
 cpp = replace_function(
     cpp, r'audiounit_setup_stream\s*\(cubeb_stream \*\s*stm\s*\)',
