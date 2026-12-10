@@ -282,3 +282,18 @@ The SWGL route is structurally different: `RenderMacIOSurfaceTextureHost` inheri
 | Native specialized video | `AVSampleBufferDisplayLayer` via `CVPixelBufferCreateWithIOSurface()` | iOS-capable source path exists, but activation is conditional (DRM/HDR, or pref + fullscreen for ordinary SDR). |
 
 This matrix rules out a guard-only fix. A correct implementation must deliberately choose the iOS hardware importer, a validated SWGL route, or a native-layer presentation route with explicit producer-fence synchronization and a clean fallback.
+
+
+### 13.12 Existing Wayland direct-composition bypass provides a concrete implementation pattern
+
+The pinned `RendererOGL.cpp` already has a platform-specific optimization for directly composited Wayland DMABUF images. When `aIsComposited` is true and the compositor type is WAYLAND, it calls `texture->Lock(aChannelIndex, nullptr)` instead of passing a GL context.
+
+`RenderDMABUFTextureHost::Lock()` treats a null GL context as the direct-composition path and returns a zero texture handle with the correct image dimensions. Its comment explicitly says the Wayland compositor attaches the DMABUF as-is and never samples it, so this avoids per-frame EGLImage import and BO mapping.
+
+There is a close structural analogue on Darwin: `RenderCompositorNative::AttachExternalImage()` attaches the RenderTextureHost to a NativeLayer, and `NativeLayerCA::AttachExternalImage()` consumes the IOSurface from `RenderMacIOSurfaceTextureHost` directly. The existing renderer callback already receives `aIsComposited`, and the compositor reports `CORE_ANIMATION` when `UseWebRenderCompositor()` is enabled.
+
+This suggests a narrowly scoped candidate (not yet implemented): for `aIsComposited && CompositorType()==CORE_ANIMATION && texture->AsRenderMacIOSurfaceTextureHost()`, use a dedicated null-GL/native-layer lock path instead of the ordinary EAGL texture lock. That path must return a zero texture handle with the proper dimensions, wait for the producer write fence using a supported bounded wait, and return an invalid image on timeout/failure. It must leave the IOSurface and consumer fence ownership intact for NativeLayerCA.
+
+Do not copy the DMABUF implementation literally: DMABUF's current null-context lock has no equivalent IOSurface producer-fence wait. The MacIOSurface route has an explicit MTLSharedEvent write fence and must preserve it. Also do not apply this bypass when `aIsComposited` is false or the compositor type is DRAW; those cases still need a real EAGL importer or a validated SWGL path.
+
+This candidate is materially safer and smaller than implementing a general CVPixelBuffer-to-EAGL texture cache path, but it depends on the UIKit native compositor actually being enabled for the target configuration. That runtime/configuration question is the next audit item.
