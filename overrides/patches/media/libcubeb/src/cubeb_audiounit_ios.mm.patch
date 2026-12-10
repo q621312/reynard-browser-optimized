@@ -180,7 +180,7 @@ index 000000000000..cfd1e4a21dc9
 +
 +  return @[
 +    inputs, outputs, @(session.sampleRate), @(session.IOBufferDuration),
-+    @(session.inputNumberOfChannels), @(session.outputNumberOfChannels)
++    @(session.inputNumberOfChannels), @(session.outputNumberOfChannels), session.category ?: @"", session.mode ?: @"", @(session.categoryOptions), session.preferredInput.UID ?: @"", @(session.preferredOutputNumberOfChannels)
 +  ];
 +}
 +
