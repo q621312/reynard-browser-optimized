@@ -19,3 +19,9 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/
    if (infoFlags & kVTDecodeInfo_FrameDropped) {
      MonitorAutoLock mon(mMonitor);
      // Smile and nod
+@@ -218,4 +218,4 @@ void AppleVTDecoder::ProcessDecode(MediaRawData* aSample) {
+   AutoCFTypeRef<CMBlockBufferRef> block;
+   AutoCFTypeRef<CMSampleBufferRef> sample;
+-  VTDecodeInfoFlags infoFlags;
++  VTDecodeInfoFlags infoFlags = 0;
+   OSStatus rv;
