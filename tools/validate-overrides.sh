@@ -73,8 +73,8 @@ if "dispatcher.addListener" in source[init_start:open_start]:
     raise SystemExit("Validation failed: Gecko session handlers are still eagerly registered in init.")
 PY
 session_open_block=$(sed -n '/^    public func open(/,/^    public func isOpen()/p' "$SOURCE_ROOT/browser/GeckoView/Session/GeckoSession.swift")
-register_line=$(printf '%s\\n' "$session_open_block" | grep -n 'registerSessionHandlersIfNeeded()' | head -n 1 | cut -d: -f1)
-window_line=$(printf '%s\\n' "$session_open_block" | grep -n 'GeckoViewOpenWindow(' | head -n 1 | cut -d: -f1)
+register_line=$(printf '%s\n' "$session_open_block" | grep -n 'registerSessionHandlersIfNeeded()' | head -n 1 | cut -d: -f1)
+window_line=$(printf '%s\n' "$session_open_block" | grep -n 'GeckoViewOpenWindow(' | head -n 1 | cut -d: -f1)
 if [[ -z "$register_line" || -z "$window_line" || "$register_line" -ge "$window_line" ]]; then
   echo "Validation failed: session handlers must be registered before GeckoViewOpenWindow." >&2
   exit 1
@@ -143,7 +143,7 @@ PY
 # Gecko-side patches must be present in the Firefox submodule after apply-patches.sh.
 require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'dispatch_async(ProcessPriorityQueue(), ^{'
 priority_mapping=$(sed -n '/case PROCESS_PRIORITY_PREALLOC:/,/^+  }/p' "$SOURCE_ROOT/patches/ipc/glue/NSExtensionProcessPriority.mm.patch")
-if ! printf '%s\\n' "$priority_mapping" | grep -A2 -F 'case PROCESS_PRIORITY_BACKGROUND_PERCEIVABLE:' | grep -Fq 'return ProcessTier::NonInteractive;'; then
+if ! printf '%s\n' "$priority_mapping" | grep -A2 -F 'case PROCESS_PRIORITY_BACKGROUND_PERCEIVABLE:' | grep -Fq 'return ProcessTier::NonInteractive;'; then
   echo "Validation failed: BACKGROUND_PERCEIVABLE must map to NonInteractive scheduling." >&2
   exit 1
 fi
@@ -178,8 +178,8 @@ require "engine/firefox/gfx/layers/ipc/IOSurfacePort.cpp" 'if (!aSurface) {'
 require "engine/firefox/gfx/layers/ipc/IOSurfacePort.cpp" 'UniqueMachSendRight port(IOSurfaceCreateMachPort(aSurface.get()));'
 require "engine/firefox/gfx/layers/ipc/IOSurfacePort.cpp" 'if (!port) {'
 surface_lock_block=$(sed -n '/^wr::WrExternalImage RenderMacIOSurfaceTextureHost::Lock(/,/^}/p' "$SOURCE_ROOT/engine/firefox/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp")
-fence_line=$(printf '%s\\n' "$surface_lock_block" | grep -n 'writeFence->ServerWait' | head -n 1 | cut -d: -f1)
-texture_line=$(printf '%s\\n' "$surface_lock_block" | grep -n 'CreateTextureForPlane(0' | head -n 1 | cut -d: -f1)
+fence_line=$(printf '%s\n' "$surface_lock_block" | grep -n 'writeFence->ServerWait' | head -n 1 | cut -d: -f1)
+texture_line=$(printf '%s\n' "$surface_lock_block" | grep -n 'CreateTextureForPlane(0' | head -n 1 | cut -d: -f1)
 if [[ -z "$fence_line" || -z "$texture_line" || "$fence_line" -ge "$texture_line" ]]; then
   echo "Validation failed: IOSurface producer fence must be waited before GL texture import." >&2
   exit 1
