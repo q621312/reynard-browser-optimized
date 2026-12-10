@@ -93,9 +93,27 @@ require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'FlushProm
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'DecodePromise::CreateAndReject(error, __func__)'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'return new AppleFrameRef(*aSample, RefPtr<AppleVTDecoder>(this));'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'frameRef->decoder.get()'
+require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" '(void)decompressionOutputRefCon;'
+require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'if (!frameRef || !frameRef->decoder)'
+require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'AppleVTDecoder* decoder = frameRef->decoder.get();'
+require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'mIsFlushing = true;'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'VTDecompressionOutputCallbackRecord cb = {PlatformCallback, nullptr};'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.h" 'RefPtr<AppleVTDecoder> decoder;'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.h" 'if (!mHardwareAccelerationStateKnown)'
+
+# Fail closed if the callback still dereferences the session-level raw decoder refcon.
+if grep -Eq 'static_cast<AppleVTDecoder[[:space:]]*\\*[[:space:]]*>[[:space:]]*\\([[:space:]]*decompressionOutputRefCon' "$SOURCE_ROOT/engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp"; then
+  echo "Validation failed: callback still casts the non-owning session refcon." >&2
+  exit 1
+fi
+
+# Shutdown must close output before invalidating the VideoToolbox session.
+shutdown_line=$(grep -n 'mIsFlushing = true;' "$SOURCE_ROOT/engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" | tail -n 1 | cut -d: -f1)
+invalidate_line=$(grep -n 'VTDecompressionSessionInvalidate(mSession)' "$SOURCE_ROOT/engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" | head -n 1 | cut -d: -f1)
+if [[ -z "$shutdown_line" || -z "$invalidate_line" || "$shutdown_line" -ge "$invalidate_line" ]]; then
+  echo "Validation failed: shutdown output gate is missing or occurs after invalidation." >&2
+  exit 1
+fi
 
 if [[ -e "$SOURCE_ROOT/patches/dom/media/platforms/apple/AppleVTDecoder.zz-video-diagnostics.patch" ]]; then
   echo "Redundant per-frame decoder diagnostics patch must not be installed." >&2
