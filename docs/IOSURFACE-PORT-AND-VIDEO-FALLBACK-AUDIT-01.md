@@ -150,3 +150,59 @@ WebGPU remains different: dom/webgpu/moz.build explicitly builds SharedTextureMa
 - GLBlitHelper and VR numeric-ID consumers: XP_MACOSX-only; not part of iOS path.
 - Source fix committed: no.
 - Compile/device/thermal validation: not performed.
+
+## 13. UIKit TextureHost dispatch and WebRender import audit (2026-12-10)
+
+This section inspects the pinned Gecko revision directly, including `gfx/layers/opengl/TextureHostOGL.cpp`, `gfx/layers/composite/TextureHost.cpp`, `gfx/layers/moz.build`, `gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp`, `gfx/webrender_bindings/moz.build`, `gfx/2d/MacIOSurface.cpp`, and `gfx/gl/GLContextEAGL.h`.
+
+### 13.1 Build inclusion is not runtime dispatch
+
+The build files include these files for both `cocoa` and `uikit`:
+
+- `gfx/layers/opengl/MacIOSurfaceTextureClientOGL.cpp`
+- `gfx/layers/opengl/MacIOSurfaceTextureHostOGL.cpp`
+- `gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp`
+
+This only proves those translation units are in the source set. It does not prove the UIKit compositor can construct or use the host.
+
+In `TextureHostOGL.cpp`, both the MacIOSurface header include and the `TSurfaceDescriptorMacIOSurface` factory case are guarded by `#ifdef XP_MACOSX`. On UIKit, the factory switch has no MacIOSurface case and reaches its unsupported-type default path.
+
+In `TextureHost.cpp`, the top-level `TextureHost::Create()` switch does contain an unguarded MacIOSurface descriptor case and forwards it to `CreateTextureHostOGL()`. Thus the iOS call reaches the OGL factory but that factory does not construct a host. This is a concrete dispatch gap, not merely a missing source file.
+
+### 13.2 The WebRender host contains an EAGL-shaped path, but its GL import is not implemented for iOS
+
+`RenderMacIOSurfaceTextureHost.cpp` is compiled for UIKit. It conditionally includes `GLContextEAGL.h` outside `XP_MACOSX`, asserts an EAGL context in its lock path, and uses the context's preferred MacIOSurface texture target.
+
+`GLContextEAGL::GetPreferredMacIOSurfaceTextureTarget()` returns `GL_TEXTURE_2D`, which is the correct target family for OpenGL ES; it is not proof that an IOSurface can actually be bound to that texture.
+
+The decisive limitation is in `MacIOSurface::BindTexImage()`: the implementation containing the CGL and EGL IOSurface client-buffer import cases is inside `#ifdef XP_MACOSX`. The non-macOS branch ends in `MOZ_CRASH("unimplemented")`. UIKit/EAGL therefore has no working implementation in this pinned source for the call made by `RenderMacIOSurfaceTextureHost::Lock()` -> `CreateTextureForPlane()` -> `MacIOSurface::BindTexImage()`.
+
+Consequently, simply widening the TextureHost factory guard to include UIKit would not make the hardware WebRender import path safe. It could create a host that later enters an explicitly unimplemented BindTexImage path and crashes.
+
+### 13.3 A separate SWGL CPU-map route exists, but is not yet proven as a complete iOS solution
+
+`RenderMacIOSurfaceTextureHost` derives from `RenderTextureHostSWGL` and implements `MapPlane()` / `UnmapPlanes()` by locking the IOSurface and exposing plane base addresses and row strides. This is a distinct CPU-mapped SWGL route; it does not call `BindTexImage()` in those methods.
+
+This is useful evidence that a software-rendering import path was designed into the shared host class. It does not establish that the iOS build selects SWGL for this descriptor, that all relevant pixel formats are accepted by SWGL, or that the frame synchronization/fence protocol is correct for iOS. Those points need explicit call-path and runtime capability verification before enabling the UIKit dispatch.
+
+### 13.4 Required design decision
+
+Do not solve this by changing only `#ifdef XP_MACOSX` to a broad `XP_DARWIN` or UIKit condition.
+
+The next implementation must choose and validate one of these explicit strategies:
+
+1. **Native EAGL IOSurface importer:** implement a real iOS API path for importing each supported IOSurface plane into GL textures, with format/extension checks, failure handling, texture lifetime, and iOS 15/16 device coverage. The existing EAGL texture target selection is not the importer.
+2. **SWGL-only IOSurface path:** prove that the iOS compositor selects the SWGL MapPlane route for these images, validate all required NV12/P010/RGB layouts and color metadata, and ensure locking/fence synchronization and frame retention are correct. Do not expose the descriptor to an EAGL Lock path that calls the unimplemented BindTexImage.
+3. **Safe rejection / alternate frame path:** until one of the above is complete, reject unsupported UIKit IOSurface descriptors cleanly and route video through an independently validated copy/software path. Do not silently claim the Mach-port change alone enables iOS zero-copy video.
+
+### 13.5 Status update
+
+- UIKit source inclusion for MacIOSurface TextureHost and WebRender host: confirmed.
+- UIKit runtime TextureHost factory case: absent.
+- Top-level descriptor dispatch to OGL factory: present, but factory cannot create the UIKit host.
+- EAGL preferred texture target: GL_TEXTURE_2D.
+- UIKit/EAGL implementation of MacIOSurface::BindTexImage: absent; non-macOS branch crashes as unimplemented.
+- WebRender SWGL MapPlane implementation: present, but iOS selection, supported formats, and synchronization are not yet proven.
+- Safe to widen the factory guard alone: no.
+- Native iOS IOSurface importer / verified SWGL-only path: not implemented or validated.
+- Compile, IPA/TIPA, and device validation: not performed.
