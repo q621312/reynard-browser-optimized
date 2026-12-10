@@ -54,12 +54,24 @@ jobs:
         run: |
           bash tools/fix-callback-decoder-ownership.sh "$GITHUB_WORKSPACE/upstream"
 
+      - name: Inventory Gecko build graph (audit only; no module removal)
+        run: |
+          python3 tools/audit-gecko-build-graph.py "$GITHUB_WORKSPACE/upstream/engine/firefox" "$GITHUB_WORKSPACE/gecko-build-inventory.md"
+
       - name: Validate optimized source invariants
         run: |
           bash tools/validate-overrides.sh "$GITHUB_WORKSPACE/upstream"
           python3 tools/validate-audio-session-lifecycle.py "$GITHUB_WORKSPACE/upstream"
           git -C upstream/engine/firefox diff --check
           git -C upstream diff --check
+
+      - name: Upload Gecko build graph inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: gecko-build-inventory-${{ github.run_number }}
+          path: gecko-build-inventory.md
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Report applied Gecko patch set
         working-directory: upstream/engine/firefox
