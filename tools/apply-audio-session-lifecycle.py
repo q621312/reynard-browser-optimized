@@ -744,6 +744,34 @@ cpp = replace_once(
 if "cubeb_ios_activate_audio_session" in cpp or "sRecordingStreams" in ios:
     raise SystemExit("Legacy audio-session activation/recording-only registry remains")
 
+# Split the reinitialization body from its lock-taking wrapper. The locked
+# variant is the only safe entry point for a future start transaction that
+# already owns Context::mutex; the public callback path keeps its old locking.
+def split_reinit_lock(body):
+    lock = "  auto_lock context_lock(stm->context->mutex);\n"
+    if not body.startswith("{\n" + lock):
+        raise SystemExit("audiounit_reinit_stream: expected Context lock at function entry")
+    inner = body[len("{\n" + lock):]
+    if not inner.rstrip().endswith("}"):
+        raise SystemExit("audiounit_reinit_stream: incomplete function body")
+    locked = (
+        "static int\\naudiounit_reinit_stream_locked(cubeb_stream * stm, "
+        "device_flags_value flags)\\n" + "{\\n" + inner
+    )
+    wrapper = (
+        "\\n\\nstatic int\\naudiounit_reinit_stream(cubeb_stream * stm, "
+        "device_flags_value flags)\\n{\\n"
+        "  auto_lock context_lock(stm->context->mutex);\\n"
+        "  return audiounit_reinit_stream_locked(stm, flags);\\n"
+        "}"
+    )
+    return locked + wrapper
+
+cpp = replace_function(
+    cpp, r'audiounit_reinit_stream\\s*\\(cubeb_stream \\*\\s*stm\\s*,\\s*device_flags_value\\s+flags\\s*\\)',
+    "audiounit_reinit_stream lock split", split_reinit_lock
+)
+
 # Connect process-wide AVAudioSession notifications to each stream's lifetime.
 cpp = replace_once(
     cpp,
