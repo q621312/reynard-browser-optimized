@@ -190,6 +190,16 @@ release = function_body(
     r'extern "C" void cubeb_ios_release_audio_session\s*\(',
     "cubeb_ios_release_audio_session",
 )
+acquire = function_body(
+    ios,
+    r'extern "C" bool cubeb_ios_acquire_audio_session\s*\(',
+    "cubeb_ios_acquire_audio_session",
+)
+configure = function_body(
+    ios,
+    r'static bool cubeb_ios_configure_audio_session_locked\s*\(',
+    "cubeb_ios_configure_audio_session_locked",
+)
 resume = function_body(
     ios,
     r'extern "C" bool cubeb_ios_resume_audio_session\s*\(',
@@ -209,6 +219,11 @@ stop = function_body(
     cpp,
     r'audiounit_stream_stop_internal\s*\(cubeb_stream \*\s*stm\s*\)',
     "audiounit_stream_stop_internal",
+)
+destroy = function_body(
+    cpp,
+    r'audiounit_stream_destroy_internal\s*\(cubeb_stream \*\s*stm\s*\)',
+    "audiounit_stream_destroy_internal",
 )
 enumerate_devices = function_body(
     cpp,
@@ -260,6 +275,18 @@ require("AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation" in release,
         "Final-owner release does not notify other audio apps")
 require("sActiveStreams.empty()" in release,
         "Release does not guard deactivation on the final owner")
+require("sActiveStreams.erase(aStream)" in release,
+        "Release does not remove the exact stream identity")
+require("sActiveStreams.emplace(aStream, candidate)" in acquire,
+        "Acquire does not commit ownership after successful activation")
+require("setActive:YES" in acquire,
+        "Acquire does not activate the session for a started stream")
+require("setActive:YES" not in configure,
+        "Configuration helper activates the session before stream start")
+require("cubeb_ios_release_audio_session(stm)" in destroy,
+        "Destroy does not provide an idempotent last-resort release")
+require(stop.count("cubeb_ios_release_audio_session(stm)") == 4,
+        "Stop does not release on all three early returns and the common path")
 
 # Resume must not reactivate an idle session.
 require("sActiveStreams.empty()" in resume,
