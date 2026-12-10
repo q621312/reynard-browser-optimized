@@ -416,13 +416,20 @@ ios = replace_function(
 
 release_function = r'''extern "C" void cubeb_ios_release_audio_session(void* aStream) {
   @synchronized([AVAudioSession class]) {
-    if (!aStream || sActiveStreams.erase(aStream) == 0) {
+    if (!aStream) {
+      return;
+    }
+    // Destruction and failed rebuilds are terminal for this stream identity.
+    // Remove either kind of lease so a destroy racing with route rebuilding
+    // cannot strand a process-wide AVAudioSession owner.
+    const bool removedActive = sActiveStreams.erase(aStream) != 0;
+    const bool removedReconfiguring = sReconfiguringStreams.erase(aStream) != 0;
+    if (!removedActive && !removedReconfiguring) {
       return;
     }
 
-    // A route rebuild may have temporarily moved another stream into the
-    // reconfiguration registry. Keep AVAudioSession active until every
-    // in-flight stream has either restarted or failed.
+    // Keep AVAudioSession active until every other in-flight stream has
+    // either restarted, failed, or been destroyed.
     if (sActiveStreams.empty() && sReconfiguringStreams.empty()) {
       AVAudioSession* session = [AVAudioSession sharedInstance];
       NSError* error = nil;
