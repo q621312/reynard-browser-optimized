@@ -49,3 +49,4 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/
 @@ -196,2 +201,3 @@ void AppleVTDecoder::ProcessShutdown() {
    AUTO_PROFILER_LABEL("AppleVTDecoder::ProcessShutdown", MEDIA_PLAYBACK);
 +  mIsFlushing = true;
+   if (mSession) {
