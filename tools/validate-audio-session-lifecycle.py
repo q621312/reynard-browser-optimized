@@ -222,6 +222,11 @@ configure = function_body(
     r'static bool cubeb_ios_configure_audio_session_locked\s*\(',
     "cubeb_ios_configure_audio_session_locked",
 )
+add_listener = function_body(
+    ios,
+    r'extern "C" bool cubeb_ios_add_audio_session_listener\\s*\\(',
+    "cubeb_ios_add_audio_session_listener",
+)
 resume = function_body(
     ios,
     r'extern "C" bool cubeb_ios_resume_audio_session\s*\(',
@@ -291,6 +296,10 @@ for field in ("session.category", "session.mode", "session.categoryOptions",
     require(field in route_configuration,
             f"Audio route snapshot omits process-wide field: {field}")
 
+require("return sMediaServicesReset;" in add_listener and
+        "sAudioSessionInterrupted ||" not in add_listener,
+        "Listener registration must defer recovery during an active system interruption")
+
 # Preferred-input changes share the same process-wide AVAudioSession lock.
 require(preferred_input.lstrip().startswith("@synchronized([AVAudioSession class])"),
         "Preferred-input helper does not enter the shared session lock first")
@@ -326,6 +335,10 @@ require("setActive:YES" not in enumerate_devices,
 # lifetime, so system route/interruption/reset events reach AudioUnit rebuild.
 require("cubeb_ios_add_audio_session_listener(" in stream_init,
         "Stream initialization does not register AVAudioSession listeners")
+require("needsMediaServicesRecovery" in stream_init and
+        "dispatch_async(context->serial_queue" in stream_init and
+        "cubeb_ios_resume_audio_session()" in stream_init,
+        "Stream initialization ignores a media-services reset that predates listener registration")
 require("cubeb_ios_stream_route_callback" in stream_init and
         "cubeb_ios_stream_interruption_callback" in stream_init and
         "cubeb_ios_stream_reset_callback" in stream_init,
