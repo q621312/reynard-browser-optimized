@@ -52,6 +52,7 @@ diff --git a/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp b/gfx/webr
 -  } else {
 -    PROFILER_MARKER_UNTYPED("No GpuFence", GRAPHICS);
 -  }
- 
+-
++
    const auto size = GetSize(aChannelIndex);
    return NativeTextureToWrExternalImage(GetGLHandle(aChannelIndex), 0.0, 0.0,
