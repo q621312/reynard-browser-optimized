@@ -24,7 +24,7 @@ diff --git a/browser/Reynard/Client/SessionManagement/SessionManager.swift b/bro
          for session in sessionsRequestedActive.values {
 -            session.setActive(isForeground)
 +            // Do not issue a second flush while the background snapshot is in flight.
-+            session.setActive(isForeground, flushOnDeactivation: isForeground || (!didPersistSessionStateForBackground && sessionStateBackgroundTask == .invalid))
++            session.setActive(isForeground, flushOnDeactivation: isForeground || !didPersistSessionStateForBackground)
          }
      }
      
