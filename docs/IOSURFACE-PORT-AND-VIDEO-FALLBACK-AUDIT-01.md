@@ -110,9 +110,33 @@ gfx/gl/GLBlitHelper.cpp and some legacy consumers still use numeric-ID lookup. T
 - WebRender consumer: its patch changes texture target and error handling; it receives a MacIOSurface from the TextureHost and does not independently construct the descriptor.
 - GLBlitHelper / VR consumers: still use numeric ID in the inspected Gecko baseline; platform/build reachability and same-process assumptions remain to be verified.
 - IOSurfaceCreateMachPort() result validity: no producer-side validity check found in the inspected patches.
-- RetainMachSendRight() failure propagation: no explicit serialization failure propagation found in the inspected IOSurfacePort ParamTraits patch.
+- Empty Mach right serialization: encoded as a valid null marker; sender-side validity gate still absent.
 
 This is a source-level finding only. It has not yet been confirmed by an actual compiler run. Do not label the overall build as failed until a build is attempted; label this as a deterministic constructor-signature mismatch in the inspected source/patch combination.
+
+## 10. IPC empty-right semantics and ownership correction
+
+The pinned Gecko IPC implementation specializes ParamTraitsIPC<UniqueMachSendRight>. Its Write() first writes a boolean indicating whether the right is non-null. If the right is null, it writes the false marker and does not call WriteMachSendRight(); this is a valid serialized null handle, not an automatic serialization failure. On read, false produces a null UniqueMachSendRight and returns true. A true marker requires ConsumeMachSendRight(), and a missing transmitted right makes Read() fail.
+
+The Reynard IOSurfacePort ParamTraits specialization calls WriteParam(writer, std::move(param.mPort)) and ReadParam(reader, &result->mPort). This transfers the owned send right into IPC; it does not call RetainMachSendRight(). The earlier statement in section 1 that this serialization path calls RetainMachSendRight() was incorrect and is superseded by this section. RetainMachSendRight() exists as a separate helper used by other subsystems when they explicitly need another send-right reference; no use of it was found in the inspected IOSurfacePort implementation.
+
+Consequently, if IOSurfaceCreateMachPort() returns MACH_PORT_NULL, the descriptor can still be serialized with a null port. The receiver's GetSurface() will fail to import that null port and then the receiver patch attempts numeric surfaceId lookup. This confirms that the sender currently has no explicit validity gate and that a null port is not surfaced as an IPC serialization error.
+
+## 11. Platform reachability of remaining numeric-ID consumers
+
+The inspected GLBlitHelper MacIOSurface descriptor branch is guarded by XP_MACOSX. The VRManager and OpenVR MacIOSurface code paths are likewise guarded by XP_MACOSX. These are macOS-only consumers in this source configuration and are not part of the iOS XP_IOS TextureHost dispatch path. They should retain their existing same-process/platform assumptions unless a separate macOS change is intended.
+
+WebGPU remains different: dom/webgpu/moz.build explicitly builds SharedTextureMacIOSurface.cpp for both cocoa and uikit. Its old descriptor constructor call therefore remains relevant to the iOS source set and must be updated when the descriptor schema gains IOSurfacePort.
+
+## 12. Revised IPC findings
+
+- Empty UniqueMachSendRight serialization: valid null marker is written; not an automatic IPC serialization failure.
+- Valid UniqueMachSendRight serialization: ownership is moved into the IPC message; no retain operation occurs in IOSurfacePort::ParamTraits.
+- Missing right after a true marker: receiver Read() fails.
+- IOSurfaceCreateMachPort() returning null: currently not checked by IOSurfacePort::FromSurface() or the two producer patches inspected.
+- Numeric-ID fallback after null/failed port import: confirmed by the receiver patch.
+- GLBlitHelper / VR numeric-ID consumer relevance to iOS: excluded by XP_MACOSX guards in the inspected source.
+- WebGPU constructor mismatch: remains in the iOS build source set.
 
 ## Status
 
@@ -123,6 +147,6 @@ This is a source-level finding only. It has not yet been confirmed by an actual 
 - VideoToolbox planar versus bi-planar output distinction confirmed: yes.
 - Existing CPU helpers proven to cover native NV12/P010 fallback: no.
 - Complete Mach/IOSurface/WebRender release proof: no.
-- GLBlitHelper and VR consumer platform reachability: pending.
+- GLBlitHelper and VR numeric-ID consumers: XP_MACOSX-only; not part of iOS path.
 - Source fix committed: no.
 - Compile/device/thermal validation: not performed.
