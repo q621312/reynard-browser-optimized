@@ -206,3 +206,12 @@ The next implementation must choose and validate one of these explicit strategie
 - Safe to widen the factory guard alone: no.
 - Native iOS IOSurface importer / verified SWGL-only path: not implemented or validated.
 - Compile, IPA/TIPA, and device validation: not performed.
+
+
+### 13.6 Existing iOS-native CoreAnimation video route worth evaluating
+
+The pinned `gfx/layers/NativeLayerCA.mm` is compiled for both `cocoa` and `uikit`. Its `NativeLayerCARepresentation::EnqueueSurface()` converts an IOSurface reference to a CVPixelBuffer with `CVPixelBufferCreateWithIOSurface()`, creates a `CMVideoFormatDescription`, and enqueues a sample to an `AVSampleBufferDisplayLayer`. The code includes iOS 14 availability handling for `requiresFlushToResumeDecoding`.
+
+This proves Gecko already has an iOS-capable IOSurface -> CVPixelBuffer -> CoreMedia/AVSampleBufferDisplayLayer path for specialized native video presentation. It is a promising alternative to implementing a general EAGL IOSurface texture importer for video frames.
+
+It does not prove that the Reynard iOS build selects this specialized-video route for ordinary web video, that its layer is enabled for the relevant content, or that it covers non-video IOSurface textures. Before choosing it, audit the `mSpecializeVideo` selection and NativeLayerCA activation path under UIKit, then verify frame timing, color/HDR metadata, fence handling, layer teardown, and fallback behavior. Keep this separate from the general WebRender texture-host path.
