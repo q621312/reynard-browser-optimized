@@ -381,6 +381,8 @@ reinit_wrapper = function_body(
     r'audiounit_reinit_stream\s*\(cubeb_stream \*\s*stm\s*,\s*device_flags_value\s+flags\s*\)',
     "audiounit_reinit_stream",
 )
+require("static int\\naudiounit_reinit_stream(cubeb_stream * stm, device_flags_value flags);" in generator_source,
+        "Per-stream callbacks lack a forward declaration for the lock-taking reinit wrapper")
 require("auto_lock context_lock(stm->context->mutex)" not in reinit_locked,
         "Lock-aware reinit helper reacquires the Context mutex")
 require("audiounit_reinit_stream_locked(stm, flags)" in reinit_wrapper and
