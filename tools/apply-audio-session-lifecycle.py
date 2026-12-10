@@ -206,7 +206,13 @@ def function_span(source, signature, label):
 
 def replace_function(source, signature, label, new_function):
     start, end = function_span(source, signature, label)
-    return source[:start] + new_function + source[end:]
+    original_function = source[start:end]
+    replacement = (
+        new_function(original_function) if callable(new_function) else new_function
+    )
+    if not isinstance(replacement, str):
+        raise SystemExit(f"{label}: replacement must be a string, got {type(replacement).__name__}")
+    return source[:start] + replacement + source[end:]
 
 # iOS registry stores every active stream, not only recording streams.
 ios = replace_once(ios, "#include <map>", "#include <map>\n#include <algorithm>",
