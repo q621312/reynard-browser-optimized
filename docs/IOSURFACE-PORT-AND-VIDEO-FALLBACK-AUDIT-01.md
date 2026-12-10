@@ -603,3 +603,53 @@ Do not simply flip `mUseSoftwareImages` to false on UIKit: the existing EAGL imp
 - The previous IOSurface native-layer candidate is the current default iOS AppleVTDecoder route: no.
 - A safe direct IOSurface decoder output path on iOS 15/16: not established.
 - Runtime code changes, compile, IPA/TIPA, and device validation: not performed.
+
+
+## 18. Confirmed UIKit decoded-frame copy path and a second macOS-only optimization gate (2026-12-10)
+
+The pinned `dom/media/MediaData.cpp` confirms that the UIKit software-image path performs a second explicit copy into Gecko-owned image storage, and that the alternate MacIOSurfaceImage construction optimization is compiled only for `XP_MACOSX`.
+
+Pinned source:
+https://github.com/mozilla-firefox/firefox/blob/33d569888c777e03a147c8318550602589eca55d/dom/media/MediaData.cpp
+
+### 18.1 The optional MacIOSurfaceImage conversion is macOS-only
+
+Inside `VideoData::CreateAndCopyData()`, Gecko has an optimization branch guarded by `#if XP_MACOSX`. When a non-software WebRender compositor is available, it constructs `MacIOSurfaceImage`, builds `PlanarYCbCrData`, and calls `MacIOSurfaceImage::SetData()`. If successful, it returns that image directly.
+
+UIKit does not define `XP_MACOSX`, so this branch is excluded from iOS builds regardless of whether the device is AArch64 or the compositor uses hardware WebRender. This is a separate platform gate from the `MOZ_WIDGET_UIKIT` software-image selection in AppleVTDecoder.
+
+### 18.2 The normal UIKit path explicitly copies the decoded planes
+
+Outside that macOS-only branch, `CreateAndCopyData()` creates a `PlanarYCbCrImage`, then calls `VideoData::SetVideoDataToImage(..., true /* aCopyData */)`. That helper constructs `PlanarYCbCrData` and calls `aVideoImage->CopyData(data)` when `aCopyData` is true.
+
+Combined with section 17, the current iOS path is therefore:
+
+1. VideoToolbox outputs three-plane 8-bit planar YUV because UIKit forces `mUseSoftwareImages(true)`.
+2. AppleVTDecoder locks the CVPixelBuffer and exposes its Y, Cb, and Cr plane pointers and independent strides.
+3. `VideoData::CreateAndCopyData()` selects the PlanarYCbCrImage path because its MacIOSurfaceImage fast path is guarded by `XP_MACOSX`.
+4. `SetVideoDataToImage(..., true)` calls `PlanarYCbCrImage::CopyData()`, copying the decoded planes into Gecko-owned storage.
+
+The `MediaStage::CopyDecodedVideo` performance recorder around this function also identifies this operation as decoded-video copy work; this is a useful instrumentation point for later measurements, not proof of a measured thermal cost.
+
+### 18.3 Optimization implication
+
+The immediate, source-supported optimization target for ordinary UIKit VideoToolbox output is not the NativeLayerCA IOSurface bypass. It is the CPU plane-copy and subsequent upload path, while preserving the CVPixelBuffer's valid read lifetime and all plane/color metadata.
+
+Potential work items, in order:
+- Trace `PlanarYCbCrImage::CopyData()` implementation and its allocation/reuse behavior on the UIKit allocator.
+- Trace the resulting PlanarYCbCrImage through ImageBridge/TextureClient and WebRender upload to identify whether another full-frame copy occurs.
+- Determine whether a safe ownership/adoption path can keep the VideoToolbox pixel buffer or its mapped planes alive long enough to avoid the first copy, without allowing VideoToolbox to recycle the source while Gecko reads it.
+- If adoption is not safe, evaluate reusable Gecko-owned destination buffers and upload reuse before attempting a cross-process IOSurface path.
+- Measure copy bytes, allocation churn, CPU time, GPU upload time, and thermal behavior on iOS 15/16 devices before choosing the change.
+
+Do not remove `aCopyData=true` or simply retain the raw plane pointers after the callback. The current source frame lifetime and VideoToolbox pool-reuse contract must be preserved. A zero-copy/adopt path requires an explicit owner that retains the source CVPixelBuffer (or another documented lifetime token), plus a release point after all CPU/GPU consumers are finished.
+
+### 18.4 Status
+
+- UIKit excludes the `#if XP_MACOSX` MacIOSurfaceImage fast path: confirmed.
+- UIKit uses `PlanarYCbCrImage` in `CreateAndCopyData()`: confirmed.
+- The helper invokes `PlanarYCbCrImage::CopyData()` with `aCopyData=true`: confirmed.
+- The full decoded-frame CPU copy into Gecko-owned planar image storage: confirmed.
+- Whether ImageBridge/WebRender performs an additional full-frame copy or upload: not yet traced.
+- Whether a source-buffer adoption path can safely retain VideoToolbox output buffers through downstream consumption: not yet established.
+- Runtime code changes, compile, IPA/TIPA, and device validation: not performed.
