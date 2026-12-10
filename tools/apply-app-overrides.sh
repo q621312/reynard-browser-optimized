@@ -159,7 +159,17 @@ manager_replacements = [
 ]
 
 def apply_guarded(source, replacements, label):
-    for old, new in replacements:
+    for replacement in replacements:
+        if len(replacement) == 2:
+            old, new = replacement
+        elif len(replacement) == 3:
+            # A three-part entry separates an explanatory comment from the
+            # replacement statement; join them as distinct source lines.
+            old = replacement[0]
+            new = "\\n".join(replacement[1:])
+        else:
+            raise SystemExit(f"{label} override refused: invalid replacement entry")
+
         old_count = source.count(old)
         new_count = source.count(new)
         if old_count == 1:
