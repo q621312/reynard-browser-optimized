@@ -91,6 +91,10 @@ require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'VideoTool
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'NS_ERROR_DOM_MEDIA_NEED_NEW_DECODER'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'FlushPromise::CreateAndReject(error, __func__)'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'DecodePromise::CreateAndReject(error, __func__)'
+require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'return new AppleFrameRef(*aSample, RefPtr<AppleVTDecoder>(this));'
+require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'frameRef->decoder.get()'
+require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'VTDecompressionOutputCallbackRecord cb = {PlatformCallback, nullptr};'
+require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.h" 'RefPtr<AppleVTDecoder> decoder;'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.h" 'if (!mHardwareAccelerationStateKnown)'
 
 if [[ -e "$SOURCE_ROOT/patches/dom/media/platforms/apple/AppleVTDecoder.zz-video-diagnostics.patch" ]]; then
