@@ -691,7 +691,9 @@ if "cubeb_ios_activate_audio_session" in cpp or "sRecordingStreams" in ios:
 # Connect process-wide AVAudioSession notifications to each stream's lifetime.
 cpp = replace_once(
     cpp,
-    """static void
+    """static int
+audiounit_reinit_stream(cubeb_stream * stm, device_flags_value flags);
+static void
 audiounit_reinit_stream_async(cubeb_stream * stm, device_flags_value flags);
 """,
     """static void
@@ -718,6 +720,25 @@ has_input(cubeb_stream * stm)""",
     """};
 
 #if TARGET_OS_IPHONE
+// These callbacks already run on the owning context's serial queue.
+// Do not enqueue a second task: the destroy barrier must drain the actual
+// rebuild operation before the stream object can be released.
+static void cubeb_ios_reinit_stream_on_queue(void* aContext) {
+  cubeb_stream* stm = static_cast<cubeb_stream*>(aContext);
+  if (!stm || stm->destroy_pending.load() ||
+      std::atomic_exchange(&stm->reinit_pending, true)) {
+    return;
+  }
+
+  stm->switching_device = true;
+  if (audiounit_reinit_stream(stm, DEV_INPUT | DEV_OUTPUT) != CUBEB_OK) {
+    stm->state_callback(stm, stm->user_ptr, CUBEB_STATE_ERROR);
+    LOG("(%p) Could not reopen the stream after an iOS audio-session change.", stm);
+  }
+  stm->switching_device = false;
+  stm->reinit_pending = false;
+}
+
 static void cubeb_ios_stream_interruption_callback(void* aContext,
                                                     bool aInterrupted,
                                                     bool aShouldResume) {
@@ -725,20 +746,17 @@ static void cubeb_ios_stream_interruption_callback(void* aContext,
     return;
   }
   if (cubeb_ios_resume_audio_session()) {
-    audiounit_reinit_stream_async(static_cast<cubeb_stream*>(aContext),
-                                  DEV_INPUT | DEV_OUTPUT);
+    cubeb_ios_reinit_stream_on_queue(aContext);
   }
 }
 
 static void cubeb_ios_stream_route_callback(void* aContext) {
-  audiounit_reinit_stream_async(static_cast<cubeb_stream*>(aContext),
-                                DEV_INPUT | DEV_OUTPUT);
+  cubeb_ios_reinit_stream_on_queue(aContext);
 }
 
 static void cubeb_ios_stream_reset_callback(void* aContext) {
   if (cubeb_ios_resume_audio_session()) {
-    audiounit_reinit_stream_async(static_cast<cubeb_stream*>(aContext),
-                                  DEV_INPUT | DEV_OUTPUT);
+    cubeb_ios_reinit_stream_on_queue(aContext);
   }
 }
 #endif
