@@ -273,7 +273,11 @@ session_api = r'''static bool cubeb_ios_configure_audio_session_locked(
   if (sMediaServicesReset || ![session.category isEqualToString:category] ||
       ![session.mode isEqualToString:mode] ||
       session.categoryOptions != options) {
-    if (![session setCategory:category mode:mode options:options error:nil]) {
+    NSError* categoryError = nil;
+    if (![session setCategory:category mode:mode options:options
+                        error:&categoryError]) {
+      NSLog(@"cubeb: AVAudioSession category configuration failed: %@",
+            categoryError);
       return false;
     }
   }
@@ -282,7 +286,13 @@ session_api = r'''static bool cubeb_ios_configure_audio_session_locked(
     NSInteger channels = MIN(static_cast<NSInteger>(preferredOutputChannels),
                              session.maximumOutputNumberOfChannels);
     if (channels > 0 && session.preferredOutputNumberOfChannels != channels) {
-      [session setPreferredOutputNumberOfChannels:channels error:nil];
+      NSError* channelError = nil;
+      if (![session setPreferredOutputNumberOfChannels:channels
+                                                  error:&channelError]) {
+        NSLog(@"cubeb: preferred output channel configuration failed: %@",
+              channelError);
+        return false;
+      }
     }
   }
   return true;
