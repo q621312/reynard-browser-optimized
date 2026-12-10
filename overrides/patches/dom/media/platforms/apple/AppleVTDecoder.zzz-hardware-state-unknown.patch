@@ -21,14 +21,7 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.h b/dom/media/platforms/ap
 diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/apple/AppleVTDecoder.cpp
 --- a/dom/media/platforms/apple/AppleVTDecoder.cpp
 +++ b/dom/media/platforms/apple/AppleVTDecoder.cpp
-@@ -190,2 +190,4 @@
--    flag |= (mIsHardwareAccelerated ? MediaInfoFlag::HardwareDecoding
--                                    : MediaInfoFlag::SoftwareDecoding);
-+    if (mHardwareAccelerationStateKnown) {
-+      flag |= (mIsHardwareAccelerated ? MediaInfoFlag::HardwareDecoding
-+                                      : MediaInfoFlag::SoftwareDecoding);
-+    }
-@@ -785,4 +787,5 @@
+@@ -800,4 +800,5 @@
      if (rv == noErr) {
        mIsHardwareAccelerated = isUsingHW == kCFBooleanTrue;
 +      mHardwareAccelerationStateKnown = true;
