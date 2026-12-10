@@ -205,6 +205,12 @@ resume = function_body(
     r'extern "C" bool cubeb_ios_resume_audio_session\s*\(',
     "cubeb_ios_resume_audio_session",
 )
+
+route_configuration = function_body(
+    ios,
+    r'static NSArray\* cubeb_ios_audio_configuration\s*\(',
+    "cubeb_ios_audio_configuration",
+)
 setup = function_body(
     cpp,
     r'audiounit_setup_stream\s*\(cubeb_stream \*\s*stm\s*\)',
@@ -235,6 +241,12 @@ enumerate_devices = function_body(
     r'audiounit_enumerate_devices\s*\(',
     "audiounit_enumerate_devices",
 )
+
+# Route generations must include process-wide session policy, not only hardware ports.
+for field in ("session.category", "session.mode", "session.categoryOptions",
+              "session.preferredInput.UID", "session.preferredOutputNumberOfChannels"):
+    require(field in route_configuration,
+            f"Audio route snapshot omits process-wide field: {field}")
 
 # The registry must cover playback and recording, not recording alone.
 require("sActiveStreams" in ios, "No unified sActiveStreams ownership registry")
