@@ -1,11 +1,12 @@
 #!/bin/bash
 set -euo pipefail
 
-SOURCE_ROOT="${1:?Usage: $0 /path/to/reynard-browser}"
+SOURCE_ROOT="\${1:?Usage: $0 /path/to/reynard-browser}"
 TARGET="$SOURCE_ROOT/engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp"
 
 python3 - "$TARGET" <<'PY'
 from pathlib import Path
+import re
 import sys
 
 path = Path(sys.argv[1])
@@ -33,45 +34,56 @@ replace_once(
     "ProcessShutdown entry",
 )
 
-# Move callback ownership from the session's raw refcon to sourceFrameRefCon.
+# Transform only PlatformCallback. Do not depend on LOG/LOGEX formatting.
 callback_start = source.find("static void PlatformCallback(")
 if callback_start < 0:
     raise SystemExit("PlatformCallback definition not found")
 body_start = source.find("{", callback_start)
-marker = "  // Validate our arguments."
-marker_pos = source.find(marker, body_start)
-if body_start < 0 or marker_pos < 0:
-    raise SystemExit("PlatformCallback prefix markers not found")
-prefix = source[body_start + 1:marker_pos]
-expected_prefix = (
-    "\n"
-    "  AppleVTDecoder* decoder =\n"
-    "      static_cast<AppleVTDecoder*>(decompressionOutputRefCon);\n"
-    '  LOGEX(decoder, "AppleVideoDecoder {} status {} flags {}", __func__,\n'
-    "        static_cast<int>(status), static_cast<int>(flags));\n\n"
+body_end = source.find("\n}\n", body_start)
+if body_start < 0 or body_end < 0:
+    raise SystemExit("PlatformCallback body boundaries not found")
+callback = source[callback_start:body_end + 2]
+
+raw_decoder = re.compile(
+    r"  AppleVTDecoder\s*\*\s*decoder\s*=\s*"
+    r"static_cast<AppleVTDecoder\s*\*>\s*\(\s*"
+    r"decompressionOutputRefCon\s*\)\s*;\n"
 )
-if prefix != expected_prefix:
+callback, count = raw_decoder.subn(
+    "  (void)decompressionOutputRefCon;\n", callback, count=1
+)
+if count != 1:
     raise SystemExit(
-        "PlatformCallback prefix differs from audited upstream shape; "
-        "refusing an unsafe rewrite"
+        f"Expected exactly one raw decoder callback refcon cast; found {count}"
     )
-replacement_prefix = (
-    "\n"
-    "  (void)decompressionOutputRefCon;\n"
-    "  UniquePtr<AppleVTDecoder::AppleFrameRef> frameRef(\n"
-    "      static_cast<AppleVTDecoder::AppleFrameRef*>(sourceFrameRefCon));\n"
+
+# LOGEX(decoder, ...) relies on the raw pointer; preserve its message via LOG.
+callback, count = re.subn(r"\bLOGEX\s*\(\s*decoder\s*,", "LOG(", callback, count=1)
+if count != 1:
+    raise SystemExit(f"Expected exactly one decoder LOGEX call; found {count}")
+
+frame_ref = re.compile(
+    r"(  UniquePtr<AppleVTDecoder::AppleFrameRef>\s+frameRef\s*\(\s*"
+    r"static_cast<AppleVTDecoder::AppleFrameRef\s*\*>\s*"
+    r"\(\s*sourceFrameRefCon\s*\)\s*\)\s*;\n)"
+)
+owner_guard = (
+    r"\1"
     "  if (!frameRef || !frameRef->decoder) {\n"
     '    NS_WARNING("VideoToolbox callback received no live frame owner");\n'
     "    return;\n"
     "  }\n"
-    "  // The per-frame context owns the decoder. Do not dereference the session's\n"
-    "  // non-owning callback refcon: callbacks may outlive session invalidation.\n"
+    "  // The per-frame context owns the decoder; never dereference the session's\n"
+    "  // non-owning callback refcon after session invalidation.\n"
     "  AppleVTDecoder* decoder = frameRef->decoder.get();\n"
-    '  LOG("AppleVideoDecoder {} status {} flags {}", __func__,\n'
-    "      static_cast<int>(status),\n"
-    "      static_cast<int>(flags));\n"
 )
-source = source[:body_start + 1] + replacement_prefix + source[marker_pos:]
+callback, count = frame_ref.subn(owner_guard, callback, count=1)
+if count != 1:
+    raise SystemExit(
+        f"Expected exactly one sourceFrameRefCon frame owner; found {count}"
+    )
+
+source = source[:callback_start] + callback + source[body_end + 2:]
 
 replace_once(
     "  VTDecompressionOutputCallbackRecord cb = {PlatformCallback, this};",
@@ -80,5 +92,5 @@ replace_once(
 )
 
 path.write_text(source)
-print("Applied exact callback decoder ownership, shutdown, and session-refcon bindings.")
+print("Applied guarded per-frame decoder ownership and callback lifetime transforms.")
 PY
