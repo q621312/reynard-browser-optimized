@@ -16,33 +16,3 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.h b/dom/media/platforms/ap
            duration(aSample.mDuration),
            byte_offset(aSample.mOffset),
            is_sync_point(aSample.mKeyframe) {}
-diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/apple/AppleVTDecoder.cpp
---- a/dom/media/platforms/apple/AppleVTDecoder.cpp
-+++ b/dom/media/platforms/apple/AppleVTDecoder.cpp
-@@ -309,2 +309,3 @@ void AppleVTDecoder::ProcessShutdown() {
-   AUTO_PROFILER_LABEL("AppleVTDecoder::ProcessShutdown", MEDIA_PLAYBACK);
-+  mIsFlushing = true;
-   if (mSession) {
-@@ -383,8 +383,14 @@ static void PlatformCallback(void* decompressionOutputRefCon,
--  AppleVTDecoder* decoder =
--      static_cast<AppleVTDecoder*>(decompressionOutputRefCon);
--  LOGEX(decoder, "AppleVideoDecoder {} status {} flags {}", __func__,
--        static_cast<int>(status), static_cast<int>(flags));
--
-+  (void)decompressionOutputRefCon;
-   UniquePtr<AppleVTDecoder::AppleFrameRef> frameRef(
-       static_cast<AppleVTDecoder::AppleFrameRef*>(sourceFrameRefCon));
-+  if (!frameRef || !frameRef->decoder) {
-+    NS_WARNING("VideoToolbox callback received no live frame owner");
-+    return;
-+  }
-+  // The per-frame context owns the decoder. Do not dereference the session's
-+  // non-owning callback refcon: callbacks may outlive session invalidation.
-+  AppleVTDecoder* decoder = frameRef->decoder.get();
-+  LOG("AppleVideoDecoder {} status {} flags {}", __func__,
-+      static_cast<int>(status),
-+      static_cast<int>(flags));
-   // Validate our arguments.
-@@ -755,1 +755,1 @@ MediaResult AppleVTDecoder::InitializeSession() {
--  VTDecompressionOutputCallbackRecord cb = {PlatformCallback, this};
-+  VTDecompressionOutputCallbackRecord cb = {PlatformCallback, nullptr};
