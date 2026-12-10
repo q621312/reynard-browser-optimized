@@ -311,7 +311,7 @@ require(re.search(
         ) is not None,
         "Playback category does not default to MixWithOthers")
 require(re.search(
-            r"AVAudioSessionCategoryOptionAllowAirPlay\s*\\|\s*"
+            r"AVAudioSessionCategoryOptionAllowAirPlay\s*\|\s*"
             r"AVAudioSessionCategoryOptionMixWithOthers",
             ios,
         ) is not None,
