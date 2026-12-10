@@ -551,3 +551,55 @@ This is a public-API documentation audit, not runtime instrumentation. It does n
 - AVSampleBuffer readiness documented as per-sample IOSurface release acknowledgement: no.
 - A public, documented per-frame UIKit CoreAnimation consumer-release API identified in this pass: no.
 - Runtime code changes, compile, IPA/TIPA, and device validation: not performed.
+
+
+## 17. Critical path correction: AppleVTDecoder selects software images on UIKit (2026-12-10)
+
+A direct read of the pinned Gecko revision's `dom/media/platforms/apple/AppleVTDecoder.cpp` and `.h` shows that the iOS decoder path does not currently select the IOSurface-backed output branch described as the hardware/native candidate in sections 3 and 13–16.
+
+### 17.1 UIKit constructor forces the software-image path
+
+In `AppleVTDecoder::AppleVTDecoder()`, the `MOZ_WIDGET_UIKIT` compile-time branch initializes:
+
+```cpp
+mUseSoftwareImages(true)
+```
+
+The alternate branch, used outside UIKit, derives this flag from the WebRender compositor type. The UIKit branch does not consult that compositor type and does not select IOSurface output based on hardware WebRender/native compositor availability.
+
+Pinned source:
+https://github.com/mozilla-firefox/firefox/blob/33d569888c777e03a147c8318550602589eca55d/dom/media/platforms/apple/AppleVTDecoder.cpp
+
+### 17.2 Consequence for VideoToolbox output and frame conversion
+
+Because `mUseSoftwareImages` is true on UIKit:
+
+- `CreateOutputConfiguration()` requests `kCVPixelFormatType_420YpCbCr8Planar`, not the bi-planar NV12/P010 IOSurface configuration in its alternate branch.
+- `OutputFrame()` enters the software-image branch, locks the CVPixelBuffer base address, reads three Y/Cb/Cr planes and their individual row strides, then calls `VideoData::CreateAndCopyData()` to copy the planes into Gecko-owned video image storage.
+- The IOSurface-backed branch that calls `CVPixelBufferGetIOSurface()`, wraps it in `MacIOSurface`, and constructs `MacIOSurfaceImage` is the `else` branch and is not selected by this UIKit constructor setting.
+
+This is a decisive correction to the assumption that ordinary iOS AppleVTDecoder output currently feeds the MacIOSurface/NativeLayerCA direct-attach path. The inspected decoder path instead performs a CPU-readable planar output and copy into Gecko image storage.
+
+### 17.3 Scope boundary
+
+This does not make the NativeLayerCA and IOSurface audits irrelevant. Other producers, SharedSurface/WebGPU, or future decoder configuration changes may still create IOSurface-backed external surfaces. It does mean that a native IOSurface bypass is not a direct optimization of the current ordinary UIKit AppleVTDecoder output path unless the decoder's software-image policy is changed.
+
+Do not simply flip `mUseSoftwareImages` to false on UIKit: the existing EAGL importer still reaches the explicitly unimplemented UIKit `MacIOSurface::BindTexImage()` path, and the native compositor only handles frames that are actually promoted to external native surfaces. A blanket switch could therefore turn a working planar-copy path into an unsupported IOSurface import path.
+
+### 17.4 Revised next implementation sequence
+
+1. Trace the planar `VideoData::CreateAndCopyData()` result through `PlanarYCbCrImage`, `ImageContainer`, WebRender upload, and video compositing on UIKit. Determine where CPU copies, texture uploads, and color conversions occur.
+2. Quantify which copies are unavoidable for iOS and which are duplicated by the optimized patch set.
+3. Audit whether a CVPixelBuffer-backed frame can be retained as a VideoToolbox output object (not merely retain its IOSurface) and consumed through a proven iOS-native presentation route without relying on the unsupported EAGL importer.
+4. Only consider changing `mUseSoftwareImages` after the complete UIKit presentation path, pixel formats, ownership, and release semantics are established.
+5. Preserve the existing planar fallback until an alternate path passes source validation and device tests.
+
+### 17.5 Status
+
+- `MOZ_WIDGET_UIKIT` forces `mUseSoftwareImages(true)`: confirmed in pinned source.
+- UIKit `CreateOutputConfiguration()` requests three-plane 8-bit planar YUV: confirmed.
+- UIKit `OutputFrame()` copies Y/Cb/Cr into Gecko-owned storage through `VideoData::CreateAndCopyData()`: confirmed.
+- The ordinary UIKit AppleVTDecoder output branch constructs `MacIOSurfaceImage`: no; that is the alternate branch.
+- The previous IOSurface native-layer candidate is the current default iOS AppleVTDecoder route: no.
+- A safe direct IOSurface decoder output path on iOS 15/16: not established.
+- Runtime code changes, compile, IPA/TIPA, and device validation: not performed.
