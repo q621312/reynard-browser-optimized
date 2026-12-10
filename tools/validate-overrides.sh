@@ -295,6 +295,7 @@ require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'if (!attribute) 
 require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'if (![assertion acquireWithError:nil]) {'
 require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" '- (void)invalidate;'
 require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'if (tier == ProcessTier::Idle) {'
+require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'dispatch_sync(ProcessPriorityQueue(), ^{'
 require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'if (!names) {'
 require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'preserve the'
 require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'return;'
