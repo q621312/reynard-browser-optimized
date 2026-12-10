@@ -36,6 +36,11 @@ jobs:
           bash tools/apply-app-overrides.sh "$GITHUB_WORKSPACE/upstream"
           bash tools/set-bundle-id.sh "$GITHUB_WORKSPACE/upstream"
 
+      - name: Install zsh required by upstream patch scripts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zsh
+
       - name: Pin Gecko and apply complete patch series
         working-directory: upstream
         run: |
