@@ -153,7 +153,7 @@ This design avoids a blocking wait on the shutdown task queue. A successful VTDe
 
 ## Current implementation status
 
-A new overlay patch has been added: overrides/patches/dom/media/platforms/apple/zzzzzz-callback-decoder-ownership.patch. It contains the ownership changes described above. At the time of this document update, the patch has been committed but its application against the pinned source has not yet been confirmed by a completed source-overlay CI run. No compile, TIPA packaging, device test, or thermal measurement has been performed.
+The per-frame ownership patch and its exact-source transformation have now been applied successfully by source-overlay CI run #60 (run ID 48470393707, commit 7e84c1c3568fef83f1cf70e9ff26d590c85efa12). The run completed all source-overlay steps, including the callback transformation and source-invariant checks. This is not a C++/Objective-C++ compile and does not establish runtime correctness. No TIPA packaging, device test, or thermal measurement has been performed.
 
 
 ### Follow-up patch hygiene
@@ -165,3 +165,57 @@ The callback ownership overlay was refined after static review:
 - The constructor copies the RefPtr into the frame context; no additional move/include dependency is introduced.
 - All seven unified-diff hunks were mechanically checked for matching old/new line counts and ordered by source location. This checks patch-file structure only; it does not prove that git apply succeeds against the pinned source.
 - The latest patch commit is 67fbc0ba3ebfda38453761ad749df7cfe27734e1. A completed Actions run for this latest patch has not yet been retrieved, so source-overlay application remains unverified.
+
+
+## Follow-up API-contract verification: dropped-output frames and ownership transfer
+
+The Apple API documentation was checked against the seek-skip path that sets
+`kVTDecodeFrame_DoNotOutputFrame`:
+
+- Apple describes this flag as a hint not to return a frame and specifically
+  says the callback image for that frame is NULL. It does not document the flag
+  as suppressing the output callback.
+- The `VTDecompressionSessionDecodeFrame` contract states that an error return
+  produces no callback; otherwise the callback supplied at session creation is
+  called. The same documentation explains that asynchronous decompression may
+  defer the callback until after the decode call returns.
+- The Gecko caller constructs a one-sample CMSampleBuffer, so this callsite
+  expects one callback for each successful submission.
+
+Sources:
+- https://developer.apple.com/documentation/videotoolbox/vtdecodeframeflags/kvtdecodeframe_donotoutputframe
+- https://developer.apple.com/documentation/videotoolbox/vtdecompressionsessiondecodeframe%28_%3Asamplebuffer%3Aflags%3Aframerefcon%3Ainfoflagsout%3A%29
+
+Ownership outcome matrix for the current code:
+
+| DecodeFrame outcome | Frame context owner | Expected cleanup |
+| --- | --- | --- |
+| Immediate nonzero return | Local UniquePtr in ProcessDecode | Local destructor; Apple contract says no callback |
+| Successful synchronous callback | Callback UniquePtr; temporary local UniquePtr still holds same address until return | Callback consumes context; caller's release() clears its non-owning local holder |
+| Successful asynchronous callback | Local UniquePtr until DecodeFrame returns, then callback context | Callback consumes context later |
+| Successful DoNotOutputFrame submission | Callback UniquePtr | Callback receives NULL image and consumes context |
+| Callback error status | Callback UniquePtr | Callback obtains strong decoder, calls OnDecodeError, then destroys context |
+
+The successful synchronous case relies on the exact ownership protocol:
+the callback adopts the raw pointer once, while the submitting side only
+calls `release()` after a successful return. `release()` does not dereference
+the pointer. This must still be compile- and runtime-tested on target devices.
+
+## Strengthened source-validator coverage
+
+The source validator now additionally checks that:
+
+- the callback obtains its decoder from `frameRef->decoder.get()`;
+- the callback validates the frame context and strong decoder owner;
+- the session-level refcon is explicitly unused and no raw decoder cast remains;
+- shutdown sets `mIsFlushing` before invalidating the VideoToolbox session.
+
+The validator update is in commit
+`2368dfda7902fc924e62455599747ef6ce7c3e37`. A new CI run for that validator
+commit has not yet been retrieved. The prior #60 pass therefore does not cover
+these newly added checks.
+
+Remaining gates: obtain a fresh source-overlay CI pass; review the exact
+post-transform callback and shutdown code; compile the pinned iOS targets;
+then exercise synchronous/asynchronous callbacks, dropped-output seek frames,
+flush/drain failure, decoder recreation, and shutdown with frames in flight.
