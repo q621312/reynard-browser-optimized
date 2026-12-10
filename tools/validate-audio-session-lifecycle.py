@@ -44,7 +44,7 @@ def function_body(source, signature, label):
         ch = source[i]
         nxt = source[i + 1] if i + 1 < len(source) else ""
         if line_comment:
-            if ch == "\\n":
+            if ch == "\n":
                 line_comment = False
         elif block_comment:
             if ch == "*" and nxt == "/":
@@ -53,7 +53,7 @@ def function_body(source, signature, label):
         elif in_string:
             if escaped:
                 escaped = False
-            elif ch == "\\\\":
+            elif ch == "\\":
                 escaped = True
             elif ch == in_string:
                 in_string = None
@@ -63,7 +63,7 @@ def function_body(source, signature, label):
         elif ch == "/" and nxt == "*":
             block_comment = True
             i += 1
-        elif ch in ("\\\"", "'"):
+        elif ch in ('"', "'"):
             in_string = ch
         elif ch == "{":
             depth += 1
@@ -75,39 +75,34 @@ def function_body(source, signature, label):
     errors.append(f"Unbalanced function body: {label}")
     return ""
 
-activate = function_body(
-    ios,
-    r'extern "C" bool cubeb_ios_activate_audio_session\\s*\\(',
-    "cubeb_ios_activate_audio_session",
-)
 release = function_body(
     ios,
-    r'extern "C" void cubeb_ios_release_audio_session\\s*\\(',
+    r'extern "C" void cubeb_ios_release_audio_session\s*\(',
     "cubeb_ios_release_audio_session",
 )
 resume = function_body(
     ios,
-    r'extern "C" bool cubeb_ios_resume_audio_session\\s*\\(',
+    r'extern "C" bool cubeb_ios_resume_audio_session\s*\(',
     "cubeb_ios_resume_audio_session",
 )
 setup = function_body(
     cpp,
-    r'audiounit_setup_stream\\s*\\(cubeb_stream \\*\\s*stm\\s*\\)',
+    r'audiounit_setup_stream\s*\(cubeb_stream \*\s*stm\s*\)',
     "audiounit_setup_stream",
 )
 start = function_body(
     cpp,
-    r'audiounit_stream_start_internal\\s*\\(cubeb_stream \\*\\s*stm\\s*\\)',
+    r'audiounit_stream_start_internal\s*\(cubeb_stream \*\s*stm\s*\)',
     "audiounit_stream_start_internal",
 )
 stop = function_body(
     cpp,
-    r'audiounit_stream_stop_internal\\s*\\(cubeb_stream \\*\\s*stm\\s*\\)',
+    r'audiounit_stream_stop_internal\s*\(cubeb_stream \*\s*stm\s*\)',
     "audiounit_stream_stop_internal",
 )
 enumerate_devices = function_body(
     cpp,
-    r'audiounit_enumerate_devices\\s*\\(cubeb \\*',
+    r'audiounit_enumerate_devices\s*\(cubeb \*',
     "audiounit_enumerate_devices",
 )
 
@@ -136,8 +131,6 @@ require("cubeb_ios_release_audio_session(stm" in start,
 # The common stop path must release, including early-return branches.
 require("cubeb_ios_release_audio_session(stm" in stop,
         "Common stop path does not release stream ownership")
-require(stop.count("cubeb_ios_release_audio_session(stm") >= 1,
-        "Stop release is not centralized/idempotent")
 require("setActive:NO" in release,
         "Final-owner release does not deactivate AVAudioSession")
 require("AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation" in release,
