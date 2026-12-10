@@ -388,7 +388,10 @@ ios = replace_function(
 
 resume_function = r'''extern "C" bool cubeb_ios_resume_audio_session(void) {
   @synchronized([AVAudioSession class]) {
-    if (sActiveStreams.empty()) {
+    // A stream may be temporarily absent from the active registry while
+    // its context queue rebuilds the AudioUnit. Those leases still require
+    // the process-wide category and route to remain configured and active.
+    if (sActiveStreams.empty() && sReconfiguringStreams.empty()) {
       sAudioSessionInterrupted = false;
       sMediaServicesReset = false;
       return true;
