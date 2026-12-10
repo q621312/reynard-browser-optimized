@@ -7,7 +7,7 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.h b/dom/media/platforms/ap
 +    // Keep the decoder alive until VideoToolbox consumes this frame context.
 +    // The session callback refcon is deliberately non-owning (nullptr).
 +    RefPtr<AppleVTDecoder> decoder;
-@@ -37,7 +40,9 @@
+@@ -37,6 +40,8 @@
 -    explicit AppleFrameRef(const MediaRawData& aSample)
 -        : decode_timestamp(aSample.mTimecode),
 +    explicit AppleFrameRef(const MediaRawData& aSample,
@@ -28,7 +28,7 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/
 @@ -355,1 +355,1 @@ AppleVTDecoder::AppleFrameRef* AppleVTDecoder::CreateAppleFrameRef(
 -  return new AppleFrameRef(*aSample);
 +  return new AppleFrameRef(*aSample, RefPtr<AppleVTDecoder>(this));
-@@ -383,8 +383,13 @@ static void PlatformCallback(void* decompressionOutputRefCon,
+@@ -383,8 +383,16 @@ static void PlatformCallback(void* decompressionOutputRefCon,
 -  AppleVTDecoder* decoder =
 -      static_cast<AppleVTDecoder*>(decompressionOutputRefCon);
 -  LOGEX(decoder, "AppleVideoDecoder {} status {} flags {}", __func__,
