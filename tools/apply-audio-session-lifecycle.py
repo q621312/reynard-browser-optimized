@@ -588,12 +588,12 @@ cpp = replace_function(
 # A stream whose AudioUnit cannot be rebuilt no longer owns the session.
 # Other streams retain their ownership while the context is reconfigured.
 cpp = replace_function(
-    cpp, r'audiounit_reconfigure_context\\s*\\(cubeb \\*\\s*context\\s*\\)',
+    cpp, r'audiounit_reconfigure_context\s*\(cubeb \*\s*context\s*\)',
     "audiounit_reconfigure_context",
     lambda body: replace_once(
         body,
-        "      stream->shutdown = true;\\n      failed.push_back(stream);",
-        "      stream->shutdown = true;\\n#if TARGET_OS_IPHONE\\n      cubeb_ios_release_audio_session(stream);\\n#endif\\n      failed.push_back(stream);",
+        "      stream->shutdown = true;\n      failed.push_back(stream);",
+        "      stream->shutdown = true;\n#if TARGET_OS_IPHONE\n      cubeb_ios_release_audio_session(stream);\n#endif\n      failed.push_back(stream);",
         "release ownership for failed route rebuild",
     ),
 )
