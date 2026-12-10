@@ -12,7 +12,7 @@ diff --git a/gfx/layers/ipc/IOSurfacePort.cpp b/gfx/layers/ipc/IOSurfacePort.cpp
    }
    return {};
  }
-@@ -24,5 +27,12 @@
+@@ -24,4 +27,11 @@
  IOSurfacePort IOSurfacePort::FromSurface(
      const CFTypeRefPtr<IOSurfaceRef>& aSurface) {
 -  return {UniqueMachSendRight(IOSurfaceCreateMachPort(aSurface.get()))};
