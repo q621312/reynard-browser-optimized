@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-SOURCE_ROOT="\${1:?Usage: $0 /path/to/reynard-browser}"
+SOURCE_ROOT="${1:?Usage: $0 /path/to/reynard-browser}"
 TARGET="$SOURCE_ROOT/engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp"
 
 python3 - "$TARGET" <<'PY'
