@@ -443,7 +443,10 @@ if init_listener_block in source:
         1,
     )
 else:
-    init_start = source.index("    public init(")
+    # Scope both anchors to GeckoSession: preceding value types also define
+    # public init methods, so a file-global search produces a false failure.
+    class_start = source.index("public class GeckoSession {")
+    init_start = source.index("    public init(", class_start)
     open_start = source.index("    public func open(", init_start)
     if "dispatcher.addListener" in source[init_start:open_start]:
         raise SystemExit("GeckoSession lazy-handler override refused: unexpected eager init listener")
