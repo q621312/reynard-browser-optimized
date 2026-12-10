@@ -342,9 +342,16 @@ settings = replace_or_already(
     "\n"
     "    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {\n"
     "        super.init(style: .default, reuseIdentifier: reuseIdentifier)\n"
-    '        textLabel?.text = NSLocalizedString("Force Hardware Video Decoding", comment: "Requests Apple VideoToolbox hardware decoding.")\n'
+    '        textLabel?.text = NSLocalizedString("Force Hardware Video Decoding (iOS 17+)", comment: "Requests Apple VideoToolbox hardware decoding; the force option requires iOS 17 or later.")\n'
     "        selectionStyle = .none\n"
     "        hardwareSwitch.isOn = Prefs.VideoDecoderSettings.forceHardware\n"
+    "        if #available(iOS 17.0, *) {\n"
+    "            hardwareSwitch.isEnabled = true\n"
+    "        } else {\n"
+    "            // The Gecko VideoToolbox force-hardware specification is only\n"
+    "            // enabled on iOS 17+; avoid presenting a non-functional control.\n"
+    "            hardwareSwitch.isEnabled = false\n"
+    "        }\n"
     "        hardwareSwitch.addTarget(self, action: #selector(hardwareSwitchChanged(_:)), for: .valueChanged)\n"
     "        accessoryView = hardwareSwitch\n"
     "    }\n"
