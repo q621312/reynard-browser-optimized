@@ -1,0 +1,11 @@
+diff --git a/gfx/layers/ipc/IOSurfacePort.h b/gfx/layers/ipc/IOSurfacePort.h
+--- a/gfx/layers/ipc/IOSurfacePort.h
++++ b/gfx/layers/ipc/IOSurfacePort.h
+@@ -37,6 +37,7 @@ struct IOSurfacePort {
+ 
+   CFTypeRefPtr<IOSurfaceRef> GetSurface() const;
+   static IOSurfacePort FromSurface(const CFTypeRefPtr<IOSurfaceRef>& aSurface);
++  bool IsValid() const { return mPort != nullptr; }
+ 
+   bool operator==(const IOSurfacePort& aOther) const;
+ #endif

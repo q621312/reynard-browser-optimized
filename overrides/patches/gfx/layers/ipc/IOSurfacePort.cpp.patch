@@ -1,0 +1,29 @@
+diff --git a/gfx/layers/ipc/IOSurfacePort.cpp b/gfx/layers/ipc/IOSurfacePort.cpp
+--- a/gfx/layers/ipc/IOSurfacePort.cpp
++++ b/gfx/layers/ipc/IOSurfacePort.cpp
+@@ -14,6 +14,9 @@ namespace mozilla::layers {
+ 
+ #ifdef XP_DARWIN
+ CFTypeRefPtr<IOSurfaceRef> IOSurfacePort::GetSurface() const {
++  if (!IsValid()) {
++    return {};
++  }
+   // Note that IOSurfaceLookupFromMachPort does *not* consume the port.
+   if (IOSurfaceRef s = IOSurfaceLookupFromMachPort(mPort.get())) {
+     return CFTypeRefPtr<IOSurfaceRef>::WrapUnderCreateRule(s);
+@@ -23,7 +26,13 @@ CFTypeRefPtr<IOSurfaceRef> IOSurfacePort::GetSurface() const {
+ 
+ IOSurfacePort IOSurfacePort::FromSurface(
+     const CFTypeRefPtr<IOSurfaceRef>& aSurface) {
+-  return {UniqueMachSendRight(IOSurfaceCreateMachPort(aSurface.get()))};
++  if (!aSurface) {
++    return {};
++  }
++  UniqueMachSendRight port(IOSurfaceCreateMachPort(aSurface.get()));
++  if (!port) {
++    return {};
++  }
++  return {std::move(port)};
+ }
+ 
+ bool IOSurfacePort::operator==(const IOSurfacePort& aOther) const {

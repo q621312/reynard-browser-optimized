@@ -90,6 +90,12 @@ require "engine/firefox/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp
 require "engine/firefox/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp" 'return InvalidToWrExternalImage();'
 require "engine/firefox/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp" 'if (!CreateTextureForPlane(0, mGL, mSurface, &(mTextureHandles[0]))) {'
 require "engine/firefox/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp" 'DeleteTextureHandle();'
+# IOSurface Mach-send-right transport must fail closed on invalid surfaces/ports.
+require "engine/firefox/gfx/layers/ipc/IOSurfacePort.h" 'bool IsValid() const { return mPort != nullptr; }'
+require "engine/firefox/gfx/layers/ipc/IOSurfacePort.cpp" 'if (!IsValid()) {'
+require "engine/firefox/gfx/layers/ipc/IOSurfacePort.cpp" 'if (!aSurface) {'
+require "engine/firefox/gfx/layers/ipc/IOSurfacePort.cpp" 'UniqueMachSendRight port(IOSurfaceCreateMachPort(aSurface.get()));'
+require "engine/firefox/gfx/layers/ipc/IOSurfacePort.cpp" 'if (!port) {'
 surface_lock_block=$(sed -n '/^wr::WrExternalImage RenderMacIOSurfaceTextureHost::Lock(/,/^}/p' "$SOURCE_ROOT/engine/firefox/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp")
 fence_line=$(printf '%s\\n' "$surface_lock_block" | grep -n 'writeFence->ServerWait' | head -n 1 | cut -d: -f1)
 texture_line=$(printf '%s\\n' "$surface_lock_block" | grep -n 'CreateTextureForPlane(0' | head -n 1 | cut -d: -f1)
