@@ -218,7 +218,7 @@ def transform(path, replacements, label):
 transform(
     "browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift",
     [
-        ("        case addons\n", "", "case .addons:"),
+        ("        case addons\n", "        // Third-party add-ons are disabled in this build.\n", "Third-party add-ons are disabled in this build"),
         ("        case .addons:\n            return SettingsViewUtils.disclosureCell(title: NSLocalizedString(\"Add-ons\", comment: \"\"))\n", "", "Add-ons settings cell removed"),
         ("        case .addons:\n            destination = AddonsPreferencesViewController()\n", "", "Add-ons settings destination removed"),
     ],
