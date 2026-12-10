@@ -87,7 +87,11 @@ require "browser/Reynard/Client/Interface/Library/Settings/Sections/General/Home
 require "browser/GeckoView/Session/GeckoSession.swift" 'flushOnDeactivation: Bool = true'
 require "browser/GeckoView/Session/GeckoSession.swift" 'if !active && flushOnDeactivation'
 require "browser/Reynard/Client/SessionManagement/SessionManager.swift" 'didPersistSessionStateForBackground'
-require "browser/Reynard/Client/SessionManagement/SessionManager.swift" 'flushOnDeactivation: isForeground || (!didPersistSessionStateForBackground && sessionStateBackgroundTask == .invalid)'
+require "browser/Reynard/Client/SessionManagement/SessionManager.swift" 'flushOnDeactivation: isForeground || !didPersistSessionStateForBackground'
+if grep -Fq 'sessionStateBackgroundTask == .invalid)' "$SOURCE_ROOT/browser/Reynard/Client/SessionManagement/SessionManager.swift"; then
+  echo "Validation failed: background flush fallback must not depend on background-task token state." >&2
+  exit 1
+fi
 
 # Favicon cache maintenance must not run a full expiry sweep on every read.
 require "browser/Reynard/Client/Stores/FaviconStore.swift" 'private static let pruneInterval: TimeInterval = 24 * 60 * 60'
