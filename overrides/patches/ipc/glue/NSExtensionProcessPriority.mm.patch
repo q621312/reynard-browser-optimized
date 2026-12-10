@@ -151,33 +151,64 @@ index 000000000000..db409809794d
 +}
 +
 +static void UpdateAssertion(NSNumber* aPid) {
-+  id assertion = nil;
-+  if (NSArray<NSString*>* names = AttributeNames(TierForProcess(aPid))) {
-+    NSMutableArray* attributes = [NSMutableArray array];
-+    for (NSString* name in names) {
-+      [attributes addObject:[NSClassFromString(@"RBSDomainAttribute")
-+                                attributeWithDomain:@"com.apple.frontboard"
-+                                               name:name]];
-+    }
++  ProcessTier tier = TierForProcess(aPid);
++  NSArray<NSString*>* names = AttributeNames(tier);
 +
-+    assertion = [[NSClassFromString(@"RBSAssertion") alloc]
-+        initWithExplanation:@"Gecko process priority"
-+                     target:[NSClassFromString(@"RBSTarget")
-+                                targetWithPid:aPid.intValue]
-+                 attributes:attributes];
-+    if (![assertion acquireWithError:nil]) {
-+      [assertion release];
-+      assertion = nil;
++  // An idle tier intentionally removes the old assertion. For every other
++  // tier, failure to construct or acquire a replacement must preserve the
++  // current assertion rather than silently dropping the process protection.
++  if (!names) {
++    id oldAssertion = [sAssertions[aPid] retain];
++    [sAssertions removeObjectForKey:aPid];
++    [oldAssertion invalidate];
++    [oldAssertion release];
++    return;
++  }
++
++  Class attributeClass = NSClassFromString(@"RBSDomainAttribute");
++  Class assertionClass = NSClassFromString(@"RBSAssertion");
++  Class targetClass = NSClassFromString(@"RBSTarget");
++  if (!attributeClass ||
++      ![attributeClass respondsToSelector:@selector(attributeWithDomain:name:)] ||
++      !assertionClass ||
++      ![assertionClass instancesRespondToSelector:@selector(initWithExplanation:target:attributes:)] ||
++      ![assertionClass instancesRespondToSelector:@selector(acquireWithError:)] ||
++      ![assertionClass instancesRespondToSelector:@selector(invalidate)] ||
++      !targetClass ||
++      ![targetClass respondsToSelector:@selector(targetWithPid:)]) {
++    return;
++  }
++
++  id target = [targetClass targetWithPid:aPid.intValue];
++  if (!target) {
++    return;
++  }
++
++  NSMutableArray* attributes = [NSMutableArray arrayWithCapacity:names.count];
++  for (NSString* name in names) {
++    id attribute =
++        [attributeClass attributeWithDomain:@"com.apple.frontboard" name:name];
++    if (!attribute) {
++      return;
 +    }
++    [attributes addObject:attribute];
++  }
++
++  id assertion = [[assertionClass alloc]
++      initWithExplanation:@"Gecko process priority"
++                   target:target
++               attributes:attributes];
++  if (!assertion) {
++    return;
++  }
++  if (![assertion acquireWithError:nil]) {
++    [assertion release];
++    return;
 +  }
 +
 +  id oldAssertion = [sAssertions[aPid] retain];
-+  if (assertion) {
-+    sAssertions[aPid] = assertion;
-+    [assertion release];
-+  } else {
-+    [sAssertions removeObjectForKey:aPid];
-+  }
++  sAssertions[aPid] = assertion;
++  [assertion release];
 +  [oldAssertion invalidate];
 +  [oldAssertion release];
 +}
