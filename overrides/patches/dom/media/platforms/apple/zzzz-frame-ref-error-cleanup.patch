@@ -1,0 +1,21 @@
+diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/apple/AppleVTDecoder.cpp
+--- a/dom/media/platforms/apple/AppleVTDecoder.cpp
++++ b/dom/media/platforms/apple/AppleVTDecoder.cpp
+@@ -286,8 +286,16 @@ void AppleVTDecoder::ProcessDecode(MediaRawData* aSample) {
+     }
+   }
++  // PlatformCallback takes ownership of the frame reference when VideoToolbox
++  // accepts the decode request. On an immediate error, Apple guarantees that
++  // no callback will run, so keep local ownership and release it here.
++  UniquePtr<AppleFrameRef> frameRef(CreateAppleFrameRef(aSample));
+   rv = VTDecompressionSessionDecodeFrame(
+-      mSession, sample, decodeFlags, CreateAppleFrameRef(aSample), &infoFlags);
++      mSession, sample, decodeFlags, frameRef.get(), &infoFlags);
++  if (rv == noErr) {
++    // The callback may already have run synchronously; release() only clears
++    // this local owner and does not dereference the callback-owned pointer.
++    frameRef.release();
++  }
+   if (infoFlags & kVTDecodeInfo_FrameDropped) {
+     MonitorAutoLock mon(mMonitor);
+     // Smile and nod
