@@ -314,7 +314,9 @@ index 000000000000..cfd1e4a21dc9
 +        [cubeb_ios_input_device_snapshot() copy],
 +        [outputs copy],
 +    };
-+    return sAudioSessionInterrupted || sMediaServicesReset;
++    // Only media-services reset can be recovered immediately. An active
++    // interruption must wait for the system's interruption-ended notification.
++    return sMediaServicesReset;
 +  }
 +}
 +
