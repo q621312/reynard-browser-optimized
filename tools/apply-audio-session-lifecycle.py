@@ -399,6 +399,31 @@ ios = replace_function(
     "release helper", release_function
 )
 
+def serialize_preferred_input(function):
+    opening = function.find("{")
+    closing = function.rfind("}")
+    if opening < 0 or closing <= opening:
+        raise SystemExit("preferred-input helper has no complete function body")
+    inner = function[opening + 1:closing]
+    if "@synchronized([AVAudioSession class])" in inner:
+        raise SystemExit("preferred-input helper is already synchronized")
+    indented = "\n".join(
+        ("  " + line if line else line) for line in inner.strip("\n").split("\n")
+    )
+    return (
+        function[:opening + 1]
+        + "\n  @synchronized([AVAudioSession class]) {\n"
+        + indented
+        + "\n  }\n"
+        + function[closing:]
+    )
+
+ios = replace_function(
+    ios, r'extern "C" bool cubeb_ios_set_preferred_input\s*\(',
+    "preferred-input helper", serialize_preferred_input
+)
+
+
 # Update the C++ declarations and split setup/configure from start/acquire.
 cpp = replace_once(
     cpp,
