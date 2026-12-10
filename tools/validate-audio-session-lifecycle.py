@@ -26,13 +26,22 @@ def require(condition, message):
 
 def function_body(source, signature, label):
     """Return a C/C++ function body using balanced-brace scanning."""
-    match = re.search(signature, source, re.MULTILINE)
-    if not match:
+    matches = list(re.finditer(signature, source, re.MULTILINE))
+    if not matches:
         errors.append(f"Missing function: {label}")
         return ""
-    opening = source.find("{", match.end())
-    if opening < 0:
-        errors.append(f"Missing function body: {label}")
+    match = None
+    opening = -1
+    for candidate in matches:
+        cursor = candidate.end()
+        while cursor < len(source) and source[cursor].isspace():
+            cursor += 1
+        if cursor < len(source) and source[cursor] == "{":
+            match = candidate
+            opening = cursor
+            break
+    if match is None:
+        errors.append(f"Missing function definition body: {label}")
         return ""
     depth = 0
     in_string = None
