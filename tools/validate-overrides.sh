@@ -293,6 +293,9 @@ require "patches/widget/uikit/nsAppShell.mm.patch" 'if (auto* gpuParent = gfx::G
 require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'if (!attributeClass ||'
 require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'if (!attribute) {'
 require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'if (![assertion acquireWithError:nil]) {'
+require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" '- (void)invalidate;'
+require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'if (tier == ProcessTier::Idle) {'
+require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'if (!names) {'
 require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'preserve the'
 require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'return;'
 
