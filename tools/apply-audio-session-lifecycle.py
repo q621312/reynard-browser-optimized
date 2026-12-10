@@ -597,6 +597,16 @@ cpp = replace_function(
         "release ownership for failed route rebuild",
     ),
 )
+cpp = replace_function(
+    cpp, r'audiounit_reconfigure_context\s*\(cubeb \*\s*context\s*\)',
+    "audiounit_reconfigure_context",
+    lambda body: replace_once(
+        body,
+        "    if (audiounit_stream_start_internal(stream) != CUBEB_OK) {\\n      stream->shutdown = true;\\n      audiounit_stream_stop_internal(stream);\\n      failed.push_back(stream);",
+        "    if (audiounit_stream_start_internal(stream) != CUBEB_OK) {\\n      stream->shutdown = true;\\n      audiounit_stream_stop_internal(stream);\\n#if TARGET_OS_IPHONE\\n      cubeb_ios_release_audio_session(stream);\\n#endif\\n      failed.push_back(stream);",
+        "release ownership after failed route restart",
+    ),
+)
 
 # Destroy is an idempotent last-resort release for playback and capture alike.
 cpp = replace_once(
