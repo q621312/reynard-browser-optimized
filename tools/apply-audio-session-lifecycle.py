@@ -60,7 +60,7 @@ def function_span(source, signature, label):
     pp_stack = []
 
     def evaluate_ios_condition(kind, expression):
-        expression = re.sub(r"/\\*.*?\\*/", "", expression)
+        expression = re.sub(r"/\*.*?\*/", "", expression)
         expression = expression.split("//", 1)[0].strip()
         if kind == "ifdef":
             if expression == "TARGET_OS_IPHONE":
@@ -71,7 +71,7 @@ def function_span(source, signature, label):
                 return False
             raise SystemExit(f"{label}: unsupported #ifndef condition in iOS source: {expression!r}")
         normalized = re.sub(
-            r"defined\\s*\\(\\s*TARGET_OS_IPHONE\\s*\\)", "TARGET_OS_IPHONE", expression
+            r"defined\s*\(\s*TARGET_OS_IPHONE\s*\)", "TARGET_OS_IPHONE", expression
         )
         if normalized in ("TARGET_OS_IPHONE", "1"):
             return True
@@ -89,14 +89,14 @@ def function_span(source, signature, label):
         # Conditional directives are recognized only at physical line starts,
         # outside comments and literals. Inactive branches are masked from the
         # brace lexer while preserving every source offset and line number.
-        at_line_start = i == 0 or source[i - 1] == "\\n"
+        at_line_start = i == 0 or source[i - 1] == "\n"
         if at_line_start and not quote and not line_comment and not block_comment:
-            line_end = source.find("\\n", i)
+            line_end = source.find("\n", i)
             if line_end == -1:
                 line_end = len(source)
             line = source[i:line_end]
             directive = re.match(
-                r"^[ \\t]*#[ \\t]*(if|ifdef|ifndef|elif|else|endif)\\b(.*)$",
+                r"^[ \t]*#[ \t]*(if|ifdef|ifndef|elif|else|endif)\b(.*)$",
                 line,
             )
             if directive:
@@ -145,7 +145,7 @@ def function_span(source, signature, label):
 
         if line_comment:
             # A backslash-newline keeps a // comment active in C/C++.
-            if ch == "\\n" and (i == 0 or source[i - 1] != "\\\\"):
+            if ch == "\n" and (i == 0 or source[i - 1] != "\\"):
                 line_comment = False
         elif block_comment:
             if ch == "*" and nxt == "/":
@@ -154,7 +154,7 @@ def function_span(source, signature, label):
         elif quote:
             if escaped:
                 escaped = False
-            elif ch == "\\\\":
+            elif ch == "\\":
                 escaped = True
             elif ch == quote:
                 quote = None
