@@ -94,6 +94,17 @@ require "browser/Reynard/Client/Stores/FaviconStore.swift" 'private static let p
 require "browser/Reynard/Client/Stores/FaviconStore.swift" 'private var lastPruneAt: Date?'
 require "browser/Reynard/Client/Stores/FaviconStore.swift" 'Self.pruneInterval'
 
+# Drop diagnostic-only about:checkerboard and about:processes UI from the Gecko
+# production directory graph. These pages are not browser runtime services.
+if grep -Fq '"aboutcheckerboard"' "$SOURCE_ROOT/engine/firefox/toolkit/components/moz.build"; then
+  echo "Validation failed: diagnostic about:checkerboard module remains in the production graph." >&2
+  exit 1
+fi
+if grep -Fq '"aboutprocesses"' "$SOURCE_ROOT/engine/firefox/toolkit/components/moz.build"; then
+  echo "Validation failed: diagnostic about:processes module remains in the production graph." >&2
+  exit 1
+fi
+
 # Gecko-side patches must be present in the Firefox submodule after apply-patches.sh.
 require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'dispatch_async(ProcessPriorityQueue(), ^{'
 priority_mapping=$(sed -n '/case PROCESS_PRIORITY_PREALLOC:/,/^+  }/p' "$SOURCE_ROOT/patches/ipc/glue/NSExtensionProcessPriority.mm.patch")
