@@ -42,6 +42,10 @@ jobs:
           ./tools/development/update-gecko.sh
           ./tools/development/apply-patches.sh
 
+      - name: Apply guarded audio-session lifecycle redesign
+        run: |
+          python3 tools/apply-audio-session-lifecycle.py "$GITHUB_WORKSPACE/upstream"
+
       - name: Validate optimized source invariants
         run: |
           bash tools/validate-overrides.sh "$GITHUB_WORKSPACE/upstream"
