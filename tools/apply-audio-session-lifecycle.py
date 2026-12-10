@@ -76,6 +76,12 @@ def replace_function(source, signature, label, transform):
 # ---- Objective-C++ shared AVAudioSession ownership ----
 ios = replace_once(
     ios,
+    "#include <map>",
+    "#include <map>\\n#include <algorithm>",
+    "include algorithm for aggregate requirements",
+)
+ios = replace_once(
+    ios,
     "static std::map<void*, bool> sRecordingStreams;",
     """struct cubeb_ios_stream_requirements {
   bool recording;
@@ -321,11 +327,6 @@ def edit_start(body):
     suffix = suffix.replace("return CUBEB_ERROR;", "return fail_after_acquire(CUBEB_ERROR);")
     suffix = suffix.replace("return r;", "return fail_after_acquire(r);")
     # The acquire failure itself must not attempt to release an unowned stream.
-    suffix = suffix.replace(
-        "return fail_after_acquire(CUBEB_ERROR);",
-        "return CUBEB_ERROR;",
-        1
-    )
     return prefix + suffix
 
 cpp = replace_function(
