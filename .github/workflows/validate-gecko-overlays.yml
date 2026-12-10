@@ -44,7 +44,7 @@ jobs:
         run: |
           zsh ./tools/development/update-gecko.sh
           # The upstream patch script prompts on conflicts; answer q so CI fails closed.
-          printf 'q\\n' | zsh ./tools/development/apply-patches.sh
+          echo q | zsh ./tools/development/apply-patches.sh
 
       - name: Validate optimized source invariants
         run: |
