@@ -88,6 +88,7 @@ require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'frameRef.
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'VTDecodeInfoFlags infoFlags = 0;'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'VideoToolbox flush wait failed'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'VideoToolbox drain wait failed'
+require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'NS_ERROR_DOM_MEDIA_NEED_NEW_DECODER'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'FlushPromise::CreateAndReject(error, __func__)'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'DecodePromise::CreateAndReject(error, __func__)'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.h" 'if (!mHardwareAccelerationStateKnown)'
