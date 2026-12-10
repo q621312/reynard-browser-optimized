@@ -1,0 +1,599 @@
+#!/usr/bin/env python3
+"""Apply guarded iOS AVAudioSession lifecycle changes to post-patch Gecko sources."""
+from pathlib import Path
+import re
+import sys
+
+root = Path(sys.argv[1] if len(sys.argv) > 1 else ".")
+ios_path = root / "engine/firefox/media/libcubeb/src/cubeb_audiounit_ios.mm"
+cpp_path = root / "engine/firefox/media/libcubeb/src/cubeb_audiounit.cpp"
+for path in (ios_path, cpp_path):
+    if not path.is_file():
+        raise SystemExit(f"Missing post-upstream-patch source: {path}")
+
+ios = ios_path.read_text()
+cpp = cpp_path.read_text()
+
+def replace_once(source, old, new, label):
+    count = source.count(old)
+    if count != 1:
+        raise SystemExit(f"{label}: expected one exact anchor, found {count}")
+    return source.replace(old, new, 1)
+
+def function_span(source, signature, label):
+    matches = list(re.finditer(signature, source, re.MULTILINE))
+    if not matches:
+        raise SystemExit(f"{label}: function signature not found")
+    match = None
+    opening = -1
+    for candidate in matches:
+        cursor = candidate.end()
+        # Some patterns intentionally match only the function name and opening
+        # parenthesis (the iOS extern-C helpers); others match the full signature.
+        # Consume the remaining parameter list before looking for the body.
+        paren_depth = 1 if candidate.group(0).rstrip().endswith("(") else 0
+        while cursor < len(source) and paren_depth:
+            ch = source[cursor]
+            if ch == "(":
+                paren_depth += 1
+            elif ch == ")":
+                paren_depth -= 1
+            cursor += 1
+        if paren_depth:
+            continue
+        while cursor < len(source) and source[cursor].isspace():
+            cursor += 1
+        if cursor < len(source) and source[cursor] == "{":
+            match = candidate
+            opening = cursor
+            break
+    if match is None:
+        raise SystemExit(f"{label}: no function definition body found (prototype may exist)")
+    brace_stack = []
+    quote = None
+    escaped = False
+    line_comment = False
+    block_comment = False
+    # Parse only the iOS-active side of conditional compilation. Counting both
+    # sides of #if/#else creates artificial unmatched braces in this function.
+    pp_active = True
+    pp_stack = []
+
+    def evaluate_ios_condition(kind, expression):
+        expression = re.sub(r"/\*.*?\*/", "", expression)
+        expression = expression.split("//", 1)[0].strip()
+        if kind == "ifdef":
+            if expression == "TARGET_OS_IPHONE":
+                return True
+            raise SystemExit(f"{label}: unsupported #ifdef condition in iOS source: {expression!r}")
+        if kind == "ifndef":
+            if expression == "TARGET_OS_IPHONE":
+                return False
+            raise SystemExit(f"{label}: unsupported #ifndef condition in iOS source: {expression!r}")
+        normalized = re.sub(
+            r"defined\s*\(\s*TARGET_OS_IPHONE\s*\)", "TARGET_OS_IPHONE", expression
+        )
+        if normalized in ("TARGET_OS_IPHONE", "1"):
+            return True
+        if normalized in ("!TARGET_OS_IPHONE", "0"):
+            return False
+        raise SystemExit(
+            f"{label}: unsupported #if expression in iOS source: {expression!r}"
+        )
+
+    i = opening
+    while i < len(source):
+        ch = source[i]
+        nxt = source[i + 1] if i + 1 < len(source) else ""
+
+        # Conditional directives are recognized only at physical line starts,
+        # outside comments and literals. Inactive branches are masked from the
+        # brace lexer while preserving every source offset and line number.
+        at_line_start = i == 0 or source[i - 1] == "\n"
+        if at_line_start and not quote and not line_comment and not block_comment:
+            line_end = source.find("\n", i)
+            if line_end == -1:
+                line_end = len(source)
+            line = source[i:line_end]
+            directive = re.match(
+                r"^[ \t]*#[ \t]*(if|ifdef|ifndef|elif|else|endif)\b(.*)$",
+                line,
+            )
+            if directive:
+                kind, expression = directive.group(1), directive.group(2).strip()
+                if kind in ("if", "ifdef", "ifndef"):
+                    parent_active = pp_active
+                    condition = (
+                        evaluate_ios_condition(kind, expression)
+                        if parent_active else False
+                    )
+                    pp_stack.append({
+                        "parent_active": parent_active,
+                        "branch_taken": condition,
+                        "else_seen": False,
+                    })
+                    pp_active = parent_active and condition
+                elif kind == "elif":
+                    if not pp_stack or pp_stack[-1]["else_seen"]:
+                        raise SystemExit(f"{label}: malformed #elif in function body")
+                    frame = pp_stack[-1]
+                    condition = (
+                        evaluate_ios_condition("if", expression)
+                        if frame["parent_active"] and not frame["branch_taken"]
+                        else False
+                    )
+                    pp_active = frame["parent_active"] and not frame["branch_taken"] and condition
+                    frame["branch_taken"] = frame["branch_taken"] or condition
+                elif kind == "else":
+                    if not pp_stack or pp_stack[-1]["else_seen"]:
+                        raise SystemExit(f"{label}: malformed #else in function body")
+                    frame = pp_stack[-1]
+                    frame["else_seen"] = True
+                    pp_active = frame["parent_active"] and not frame["branch_taken"]
+                    frame["branch_taken"] = True
+                else:  # endif
+                    if not pp_stack:
+                        raise SystemExit(f"{label}: unmatched #endif in function body")
+                    frame = pp_stack.pop()
+                    pp_active = frame["parent_active"]
+                i = line_end
+                continue
+
+        if not pp_active:
+            i += 1
+            continue
+
+        if line_comment:
+            # A backslash-newline keeps a // comment active in C/C++.
+            if ch == "\n" and (i == 0 or source[i - 1] != "\\"):
+                line_comment = False
+        elif block_comment:
+            if ch == "*" and nxt == "/":
+                block_comment = False
+                i += 1
+        elif quote:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == quote:
+                quote = None
+        elif ch == "/" and nxt == "/":
+            line_comment = True
+            i += 1
+        elif ch == "/" and nxt == "*":
+            block_comment = True
+            i += 1
+        elif ch == "R" and nxt == '"':
+            # C++ raw string literals may contain braces and comment markers.
+            delimiter_end = source.find("(", i + 2)
+            if delimiter_end == -1 or delimiter_end - (i + 2) > 16:
+                i += 1
+                continue
+            delimiter = source[i + 2:delimiter_end]
+            terminator = ")" + delimiter + '"'
+            literal_end = source.find(terminator, delimiter_end + 1)
+            if literal_end == -1:
+                raise SystemExit(f"{label}: unterminated C++ raw string literal")
+            i = literal_end + len(terminator)
+            continue
+        elif ch in ('"', "'"):
+            quote = ch
+        elif ch == "{":
+            brace_stack.append(i)
+        elif ch == "}":
+            if not brace_stack:
+                raise SystemExit(f"{label}: unexpected closing brace at line {source.count(chr(10), 0, i) + 1}")
+            brace_stack.pop()
+            if not brace_stack:
+                if pp_stack:
+                    raise SystemExit(f"{label}: unterminated preprocessor conditional in function body")
+                return match.start(), i + 1
+        i += 1
+    opening_line = source.count("\n", 0, opening) + 1
+    unmatched = [
+        {"line": source.count("\n", 0, pos) + 1,
+         "context": source[max(0, pos - 70):min(len(source), pos + 100)]}
+        for pos in brace_stack[-12:]
+    ]
+    function_line = source.count("\n", 0, match.start()) + 1
+    raise SystemExit(
+        f"{label}: unbalanced braces (function_line={function_line}, "
+        f"opening_line={opening_line}, unmatched_open_braces={len(brace_stack)}, "
+        f"quote={quote!r}, line_comment={line_comment}, "
+        f"block_comment={block_comment}); unmatched={unmatched!r}"
+    )
+
+def replace_function(source, signature, label, new_function):
+    start, end = function_span(source, signature, label)
+    original_function = source[start:end]
+    replacement = (
+        new_function(original_function) if callable(new_function) else new_function
+    )
+    if not isinstance(replacement, str):
+        raise SystemExit(f"{label}: replacement must be a string, got {type(replacement).__name__}")
+    return source[:start] + replacement + source[end:]
+
+# iOS registry stores every active stream, not only recording streams.
+ios = replace_once(ios, "#include <map>", "#include <map>\n#include <algorithm>",
+                   "include algorithm")
+ios = replace_once(
+    ios,
+    "static std::map<void*, bool> sRecordingStreams;",
+    """struct cubeb_ios_stream_requirements {
+  bool recording;
+  bool voice_processing;
+  uint32_t preferred_output_channels;
+};
+
+static std::map<void*, cubeb_ios_stream_requirements> sActiveStreams;""",
+    "replace recording-only registry",
+)
+
+session_api = r'''static bool cubeb_ios_configure_audio_session_locked(
+    const cubeb_ios_stream_requirements* aCandidate) {
+  bool recording = false;
+  bool voiceProcessing = false;
+  uint32_t preferredOutputChannels = 0;
+
+  auto include = [&](const cubeb_ios_stream_requirements& requirements) {
+    recording = recording || requirements.recording;
+    voiceProcessing = voiceProcessing || requirements.voice_processing;
+    preferredOutputChannels =
+        std::max(preferredOutputChannels,
+                 requirements.preferred_output_channels);
+  };
+
+  for (const auto& entry : sActiveStreams) {
+    include(entry.second);
+  }
+  if (aCandidate) {
+    include(*aCandidate);
+  }
+
+  AVAudioSession* session = [AVAudioSession sharedInstance];
+  NSString* category = AVAudioSessionCategoryPlayback;
+  NSString* mode = AVAudioSessionModeMoviePlayback;
+  AVAudioSessionCategoryOptions options = 0;
+  if (recording) {
+    category = AVAudioSessionCategoryPlayAndRecord;
+    mode = voiceProcessing ? AVAudioSessionModeVideoChat
+                           : AVAudioSessionModeDefault;
+    options = AVAudioSessionCategoryOptionDefaultToSpeaker |
+              AVAudioSessionCategoryOptionAllowBluetoothHFP |
+              AVAudioSessionCategoryOptionAllowBluetoothA2DP |
+              AVAudioSessionCategoryOptionAllowAirPlay;
+  }
+
+  if (sMediaServicesReset || ![session.category isEqualToString:category] ||
+      ![session.mode isEqualToString:mode] ||
+      session.categoryOptions != options) {
+    if (![session setCategory:category mode:mode options:options error:nil]) {
+      return false;
+    }
+  }
+
+  if (preferredOutputChannels && session.maximumOutputNumberOfChannels > 0) {
+    NSInteger channels = MIN(static_cast<NSInteger>(preferredOutputChannels),
+                             session.maximumOutputNumberOfChannels);
+    if (channels > 0 && session.preferredOutputNumberOfChannels != channels) {
+      [session setPreferredOutputNumberOfChannels:channels error:nil];
+    }
+  }
+  return true;
+}
+
+extern "C" bool cubeb_ios_configure_audio_session(
+    void* aStream, bool aRecording, bool aVoiceProcessing,
+    uint32_t aPreferredOutputChannels) {
+  @synchronized([AVAudioSession class]) {
+    cubeb_ios_stream_requirements candidate = {
+        aRecording, aVoiceProcessing, aPreferredOutputChannels};
+    return cubeb_ios_configure_audio_session_locked(
+        aStream ? &candidate : nullptr);
+  }
+}
+
+extern "C" bool cubeb_ios_acquire_audio_session(
+    void* aStream, bool aRecording, bool aVoiceProcessing,
+    uint32_t aPreferredOutputChannels) {
+  if (!aStream) {
+    return false;
+  }
+  @synchronized([AVAudioSession class]) {
+    auto existing = sActiveStreams.find(aStream);
+    if (existing != sActiveStreams.end()) {
+      return cubeb_ios_configure_audio_session_locked(nullptr);
+    }
+
+    cubeb_ios_stream_requirements candidate = {
+        aRecording, aVoiceProcessing, aPreferredOutputChannels};
+    if (!cubeb_ios_configure_audio_session_locked(&candidate)) {
+      return false;
+    }
+    if (sAudioSessionInterrupted || sMediaServicesReset) {
+      return false;
+    }
+    if (![[AVAudioSession sharedInstance] setActive:YES error:nil]) {
+      return false;
+    }
+
+    // Commit stream ownership only after activation succeeds.
+    sActiveStreams.emplace(aStream, candidate);
+    return true;
+  }
+}'''
+
+ios = replace_function(
+    ios,
+    r'extern "C" bool cubeb_ios_activate_audio_session\s*\(',
+    "legacy activation helper",
+    session_api,
+)
+
+resume_function = r'''extern "C" bool cubeb_ios_resume_audio_session(void) {
+  @synchronized([AVAudioSession class]) {
+    if (sActiveStreams.empty()) {
+      sAudioSessionInterrupted = false;
+      sMediaServicesReset = false;
+      return true;
+    }
+
+    if (!cubeb_ios_configure_audio_session_locked(nullptr)) {
+      return false;
+    }
+    if (![[AVAudioSession sharedInstance] setActive:YES error:nil]) {
+      return false;
+    }
+
+    sAudioSessionInterrupted = false;
+    sMediaServicesReset = false;
+    return true;
+  }
+}'''
+ios = replace_function(
+    ios, r'extern "C" bool cubeb_ios_resume_audio_session\s*\(',
+    "resume helper", resume_function
+)
+
+release_function = r'''extern "C" void cubeb_ios_release_audio_session(void* aStream) {
+  @synchronized([AVAudioSession class]) {
+    if (!aStream || sActiveStreams.erase(aStream) == 0) {
+      return;
+    }
+
+    if (sActiveStreams.empty()) {
+      AVAudioSession* session = [AVAudioSession sharedInstance];
+      NSError* error = nil;
+      BOOL deactivated = [session
+          setActive:NO
+        withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation
+              error:&error];
+      if (!deactivated && error) {
+        NSLog(@"cubeb: AVAudioSession deactivation failed: %@", error);
+      }
+      return;
+    }
+
+    // Do not deactivate while any other stream still owns the session.
+    cubeb_ios_configure_audio_session_locked(nullptr);
+  }
+}'''
+ios = replace_function(
+    ios, r'extern "C" void cubeb_ios_release_audio_session\s*\(',
+    "release helper", release_function
+)
+
+# Update the C++ declarations and split setup/configure from start/acquire.
+cpp = replace_once(
+    cpp,
+    """extern "C" bool cubeb_ios_activate_audio_session(
+    void * aStream, bool aRecording, bool aVoiceProcessing,
+    uint32_t aPreferredOutputChannels);""",
+    """extern "C" bool cubeb_ios_configure_audio_session(
+    void * aStream, bool aRecording, bool aVoiceProcessing,
+    uint32_t aPreferredOutputChannels);
+extern "C" bool cubeb_ios_acquire_audio_session(
+    void * aStream, bool aRecording, bool aVoiceProcessing,
+    uint32_t aPreferredOutputChannels);""",
+    "replace C++ helper declarations",
+)
+
+def edit_setup(body):
+    old = """  if (!cubeb_ios_activate_audio_session(stm, has_input(stm),
+                                        has_voice_input(stm),
+                                        preferred_output_channels)) {
+    LOG("(%p) Could not activate the iOS audio session.", stm);
+    return CUBEB_ERROR;
+  }"""
+    new = """  if (!cubeb_ios_configure_audio_session(stm, has_input(stm),
+                                         has_voice_input(stm),
+                                         preferred_output_channels)) {
+    LOG("(%p) Could not configure the iOS audio session.", stm);
+    return CUBEB_ERROR;
+  }"""
+    return replace_once(body, old, new, "setup activation-to-configuration")
+
+cpp = replace_function(
+    cpp, r'audiounit_setup_stream\s*\(cubeb_stream \*\s*stm\s*\)',
+    "audiounit_setup_stream", lambda body: edit_setup(body)
+)
+
+def edit_start(body):
+    old = """  if (!cubeb_ios_activate_audio_session(nullptr, false, false, 0)) {
+    return CUBEB_ERROR;
+  }"""
+    new = """  uint32_t preferred_output_channels =
+      has_output(stm) ? stm->output_stream_params.channels : 0;
+  if (!cubeb_ios_acquire_audio_session(stm, has_input(stm),
+                                       has_voice_input(stm),
+                                       preferred_output_channels)) {
+    return CUBEB_ERROR;
+  }
+  auto fail_after_acquire = [&](int error) {
+    cubeb_ios_release_audio_session(stm);
+    return error;
+  };"""
+    marker = "__CUBEB_IOS_ACQUIRE_INSERTION__"
+    body = replace_once(body, old, marker, "start acquire by stream identity")
+    pos = body.index(marker)
+    prefix, suffix = body[:pos], body[pos + len(marker):]
+
+    # Roll back an input unit that started successfully if a later output start
+    # fails. Also unwind voice-processing initialization on failed starts.
+    old_input_failure = """  if (stm->input_unit != NULL) {
+    r = AudioOutputUnitStart(stm->input_unit);
+    if (r != noErr) {
+      LOG("AudioOutputUnitStart (input) rv=%d", r);
+#if TARGET_OS_IPHONE
+      audiounit_restore_output(stm);
+#endif
+      return CUBEB_ERROR;
+    }
+  }"""
+    new_input_failure = """  if (stm->input_unit != NULL) {
+    r = AudioOutputUnitStart(stm->input_unit);
+    if (r != noErr) {
+      LOG("AudioOutputUnitStart (input) rv=%d", r);
+#if TARGET_OS_IPHONE
+      audiounit_restore_output(stm);
+      if (stm->voice_processing_initialized) {
+        OSStatus uninitialize_result = AudioUnitUninitialize(stm->input_unit);
+        if (uninitialize_result == noErr) {
+          stm->voice_processing_initialized = false;
+        } else {
+          LOG("AudioUnitUninitialize/input rollback rv=%d", uninitialize_result);
+        }
+      }
+#endif
+      return CUBEB_ERROR;
+    }
+  }"""
+    suffix = replace_once(
+        suffix, old_input_failure, new_input_failure,
+        "input-start failure rollback"
+    )
+
+    old_output_failure = """#if TARGET_OS_IPHONE
+  if (stm->output_unit != NULL && stm->output_unit != stm->input_unit) {
+#else
+  if (stm->output_unit != NULL) {
+#endif
+    r = AudioOutputUnitStart(stm->output_unit);
+    if (r != noErr) {
+      LOG("AudioOutputUnitStart (output) rv=%d", r);
+      return CUBEB_ERROR;
+    }
+  }"""
+    new_output_failure = """#if TARGET_OS_IPHONE
+  if (stm->output_unit != NULL && stm->output_unit != stm->input_unit) {
+#else
+  if (stm->output_unit != NULL) {
+#endif
+    r = AudioOutputUnitStart(stm->output_unit);
+    if (r != noErr) {
+      LOG("AudioOutputUnitStart (output) rv=%d", r);
+#if TARGET_OS_IPHONE
+      if (stm->input_unit != NULL) {
+        OSStatus stop_input_result = AudioOutputUnitStop(stm->input_unit);
+        if (stop_input_result != noErr) {
+          LOG("AudioOutputUnitStop (input rollback) rv=%d", stop_input_result);
+        }
+      }
+      if (stm->voice_processing_initialized) {
+        OSStatus uninitialize_result = AudioUnitUninitialize(stm->input_unit);
+        if (uninitialize_result == noErr) {
+          stm->voice_processing_initialized = false;
+        } else {
+          LOG("AudioUnitUninitialize/input rollback rv=%d", uninitialize_result);
+        }
+      }
+      audiounit_restore_output(stm);
+#endif
+      return CUBEB_ERROR;
+    }
+  }"""
+    suffix = replace_once(
+        suffix, old_output_failure, new_output_failure,
+        "output-start failure rollback"
+    )
+
+    # Rewrite only the original start-function tail. Never rewrite the rollback
+    # lambda itself, which would otherwise recurse on its own error return.
+    suffix = suffix.replace("return CUBEB_ERROR;", "return fail_after_acquire(CUBEB_ERROR);")
+    suffix = suffix.replace("return r;", "return fail_after_acquire(r);")
+    return prefix + new + suffix
+
+cpp = replace_function(
+    cpp, r'audiounit_stream_start_internal\s*\(cubeb_stream \*\s*stm\s*\)',
+    "audiounit_stream_start_internal", edit_start
+)
+
+def edit_stop(body):
+    branches = [
+        (
+            "  if (stm->suspended) {\n    stm->suspended = false;\n    return;\n  }",
+            "  if (stm->suspended) {\n    stm->suspended = false;\n    cubeb_ios_release_audio_session(stm);\n    return;\n  }",
+            "suspended early return",
+        ),
+        (
+            "    if (audiounit_unregister_output(stm)) {\n      return;\n    }",
+            "    if (audiounit_unregister_output(stm)) {\n      cubeb_ios_release_audio_session(stm);\n      return;\n    }",
+            "shared-output early return",
+        ),
+        (
+            "  if (has_voice_input(stm) && !stm->voice_processing_initialized) {\n    return;\n  }",
+            "  if (has_voice_input(stm) && !stm->voice_processing_initialized) {\n    cubeb_ios_release_audio_session(stm);\n    return;\n  }",
+            "voice-processing early return",
+        ),
+    ]
+    for old, new, label in branches:
+        body = replace_once(body, old, new, label)
+    trimmed = body.rstrip()
+    if not trimmed.endswith("}"):
+        raise SystemExit("audiounit_stream_stop_internal: function closing brace not found")
+    # Insert the common release before the function's closing brace, not after it.
+    return (trimmed[:-1] +
+            "\n\n#if TARGET_OS_IPHONE\n"
+            "  cubeb_ios_release_audio_session(stm);\n"
+            "#endif\n}")
+
+cpp = replace_function(
+    cpp, r'audiounit_stream_stop_internal\s*\(cubeb_stream \*\s*stm\s*\)',
+    "audiounit_stream_stop_internal", edit_stop
+)
+
+# Destroy is an idempotent last-resort release for playback and capture alike.
+cpp = replace_once(
+    cpp,
+    """#if TARGET_OS_IPHONE
+  if (has_input(stm)) {
+    cubeb_ios_release_audio_session(stm);
+  }
+#endif""",
+    """#if TARGET_OS_IPHONE
+  cubeb_ios_release_audio_session(stm);
+#endif""",
+    "destroy release for all streams",
+)
+
+# Enumeration reads device information but must not activate AVAudioSession.
+cpp = replace_once(
+    cpp,
+    """  if (!cubeb_ios_activate_audio_session(nullptr, type & CUBEB_DEVICE_TYPE_INPUT,
+                                        false, 0)) {
+    return CUBEB_ERROR;
+  }
+
+""",
+    "",
+    "remove activation from device enumeration",
+)
+
+if "cubeb_ios_activate_audio_session" in cpp or "sRecordingStreams" in ios:
+    raise SystemExit("Legacy audio-session activation/recording-only registry remains")
+
+# Persist only after all transformations have passed their exact-match guards.
+ios_path.write_text(ios)
+cpp_path.write_text(cpp)
+print("Applied guarded iOS audio-session lifecycle transformations.")
