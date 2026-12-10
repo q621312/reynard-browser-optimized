@@ -83,6 +83,20 @@ require "engine/firefox/gfx/layers/ImageContainer.cpp" 'kMaxRecycledBuffers = 2'
 require "engine/firefox/gfx/layers/ImageContainer.cpp" 'kMaxRecycledBytes = 32ull * 1024 * 1024'
 require "engine/firefox/gfx/layers/ImageContainer.cpp" 'static_cast<uint64_t>(mRecycledBuffers.Length()) + 1'
 require "engine/firefox/gfx/layers/ImageContainer.cpp" 'mRecycledBuffers.Length() >= kMaxRecycledBuffers ||'
+
+# The IOSurface producer fence must complete before GL texture import. A
+# timeout is a dropped frame, never a successful external-image lock.
+require "engine/firefox/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp" 'if (!writeFence->ServerWait(mGL, TimeDuration::FromMilliseconds(10000))) {'
+require "engine/firefox/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp" 'return InvalidToWrExternalImage();'
+require "engine/firefox/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp" 'if (!CreateTextureForPlane(0, mGL, mSurface, &(mTextureHandles[0]))) {'
+require "engine/firefox/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp" 'DeleteTextureHandle();'
+surface_lock_block=$(sed -n '/^wr::WrExternalImage RenderMacIOSurfaceTextureHost::Lock(/,/^}/p' "$SOURCE_ROOT/engine/firefox/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp")
+fence_line=$(printf '%s\\n' "$surface_lock_block" | grep -n 'writeFence->ServerWait' | head -n 1 | cut -d: -f1)
+texture_line=$(printf '%s\\n' "$surface_lock_block" | grep -n 'CreateTextureForPlane(0' | head -n 1 | cut -d: -f1)
+if [[ -z "$fence_line" || -z "$texture_line" || "$fence_line" -ge "$texture_line" ]]; then
+  echo "Validation failed: IOSurface producer fence must be waited before GL texture import." >&2
+  exit 1
+fi
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'kVTVideoDecoderSpecification_RequireHardwareAcceleratedVideoDecoder'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'retrying with Gecko default selection'
 require "engine/firefox/dom/media/platforms/apple/AppleDecoderModule.cpp" 'VT hardware session state is unavailable on this iOS version'
