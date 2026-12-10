@@ -408,7 +408,7 @@ source = replace_once_or_already(
     source,
     "    ]\n    \n    // MARK: - Lifecycle\n",
     "    ]\n"
-    "    \n"
+    "\n"
     "    private var didRegisterSessionHandlers = false\n"
     "    \n"
     "    private func registerSessionHandlersIfNeeded() {\n"
@@ -420,7 +420,7 @@ source = replace_once_or_already(
     "        }\n"
     "        didRegisterSessionHandlers = true\n"
     "    }\n"
-    "    \n"
+    "\n"
     "    // MARK: - Lifecycle\n",
     "private func registerSessionHandlersIfNeeded()",
     "lazy session handler registration method",
@@ -454,7 +454,7 @@ source = replace_once_or_already(
     source,
     "        let modules: [String: Bool] = Dictionary(",
     "        registerSessionHandlersIfNeeded()\n"
-    "        \n"
+    "\n"
     "        let modules: [String: Bool] = Dictionary(",
     "        registerSessionHandlersIfNeeded()",
     "register handlers before opening Gecko window",
