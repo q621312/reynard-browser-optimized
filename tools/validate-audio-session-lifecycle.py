@@ -373,6 +373,15 @@ require("audiounit_reinit_stream_async" in cpp and
         "Route/interruption/reset callbacks do not request a complete stream rebuild")
 
 # A successful start must acquire using the actual stream identity.
+require("sReconfiguringStreams" in ios,
+        "No process-wide registry preserves stream requirements during route rebuilds")
+require("sReconfiguringStreams" in configure,
+        "Session policy aggregation omits streams temporarily rebuilding in another context")
+require("cubeb_ios_begin_audio_session_reconfiguration(stm)" in ios_rebuild_callback and
+        "cubeb_ios_end_audio_session_reconfiguration(stm)" in ios_rebuild_callback,
+        "Route rebuild does not hold and release process-wide session requirements")
+require("sActiveStreams.empty() && sReconfiguringStreams.empty()" in release,
+        "Session deactivation does not wait for all cross-context route rebuilds")
 require("cubeb_ios_acquire_audio_session(stm" in start,
         "Stream start does not acquire ownership using its cubeb_stream identity")
 require("cubeb_ios_release_audio_session(stm" in start,
