@@ -46,9 +46,16 @@ diff --git a/browser/Reynard/Client/Interface/Library/Settings/Sections/General/
 +
 +    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
 +        super.init(style: .default, reuseIdentifier: reuseIdentifier)
-+        textLabel?.text = NSLocalizedString("Force Hardware Video Decoding", comment: "Requests Apple VideoToolbox hardware decoding.")
++        textLabel?.text = NSLocalizedString("Force Hardware Video Decoding (iOS 17+)", comment: "Requests Apple VideoToolbox hardware decoding; the force option requires iOS 17 or later.")
 +        selectionStyle = .none
 +        hardwareSwitch.isOn = Prefs.VideoDecoderSettings.forceHardware
++        if #available(iOS 17.0, *) {
++            hardwareSwitch.isEnabled = true
++        } else {
++            // The Gecko VideoToolbox force-hardware specification is only
++            // enabled on iOS 17+; avoid presenting a non-functional control.
++            hardwareSwitch.isEnabled = false
++        }
 +        hardwareSwitch.addTarget(self, action: #selector(hardwareSwitchChanged(_:)), for: .valueChanged)
 +        accessoryView = hardwareSwitch
 +    }
