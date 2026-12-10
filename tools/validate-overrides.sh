@@ -234,6 +234,17 @@ fi
 require "browser/Reynard/Client/Startup/BrowserUpdates.swift" 'private(set) var hasUpdate = false'
 require "browser/Reynard/Client/Startup/BrowserUpdates.swift" 'private override init()'
 
+for needle in RemoteDebuggingSettingController DeveloperPreferencesViewController remoteDebuggingEnabled remoteDebuggingPort devtools.debugger.remote-enabled; do
+  if grep -R -Fq "$needle" "$SOURCE_ROOT/browser/Reynard/Client"; then
+    echo "Validation failed: remote-debugging reference remains: $needle" >&2
+    exit 1
+  fi
+done
+if [[ -e "$SOURCE_ROOT/browser/Reynard/Client/Interface/Library/Settings/Sections/Advanced/Developer/DeveloperPreferencesViewController.swift" ]] || [[ -e "$SOURCE_ROOT/browser/Reynard/Client/Interface/Library/Settings/Sections/Advanced/Developer/RemoteDebuggingSettingController.swift" ]]; then
+  echo "Validation failed: remote-debugging implementation files remain." >&2
+  exit 1
+fi
+
 # Third-party WebExtensions are removed from the app surface; built-in Reader View messaging remains.
 require "browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift" 'case .browsing:'
 if grep -Fq 'case addons' "$SOURCE_ROOT/browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift"; then

@@ -38,6 +38,7 @@ jobs:
           bash tools/prepare-upstream-overrides.sh "$GITHUB_WORKSPACE/upstream"
           bash tools/apply-app-overrides.sh "$GITHUB_WORKSPACE/upstream"
           python3 tools/remove-browser-update-network.py "$GITHUB_WORKSPACE/upstream"
+          python3 tools/remove-remote-debugging-app.py "$GITHUB_WORKSPACE/upstream"
           bash tools/set-bundle-id.sh "$GITHUB_WORKSPACE/upstream"
 
       - name: Pin Gecko and apply complete patch series
