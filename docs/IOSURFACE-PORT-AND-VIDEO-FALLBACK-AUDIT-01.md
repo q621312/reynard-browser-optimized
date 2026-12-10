@@ -86,12 +86,43 @@ The existing audit `SURFACEDESCRIPTOR-MACIOSURFACE-CALLSITE-AUDIT-01.md` predate
 5. Preserve the existing compositor and WebRender reference lifetime until synchronization proves release is safe.
 6. Only after source overlays and invariants pass should the unified iOS 15/16 compile and TrollStore packaging begin.
 
+## 8. Follow-up: platform dispatch and complete producer inventory
+
+The Gecko pinned source routes SurfaceDescriptorMacIOSurface through CreateTextureHostOGL() under XP_MACOSX. The OGL factory constructs MacIOSurfaceTextureHostOGL. The Reynard 0.24.3 receiver patch adds a local LookupSurface() helper which tries surfacePort().GetSurface() first and then falls back to surfaceId(). The earlier observation of an ID-only constructor was the unpatched Gecko baseline; the patch does replace that constructor initialization.
+
+The upstream 0.24.3 patch inventory contains these relevant producer/consumer changes:
+
+- MacIOSurfaceTextureData::Serialize() (layers/opengl/MacIOSurfaceTextureClientOGL.cpp.patch): adds IOSurfacePort::FromSurface(...).
+- SharedSurface_IOSurface::ToSurfaceDescriptor() (gl/SharedSurfaceIO.cpp.patch): adds IOSurfacePort::FromSurface(...).
+- MacIOSurfaceTextureHostOGL receiver (layers/opengl/MacIOSurfaceTextureHostOGL.cpp.patch): imports by port, then falls back to numeric ID.
+- RenderMacIOSurfaceTextureHost.cpp.patch: changes GL texture target handling and checks texture creation failures; it does not change the descriptor producer.
+
+A further producer was found in dom/webgpu/SharedTextureMacIOSurface.cpp. Its ToSurfaceDescriptor() still constructs SurfaceDescriptorMacIOSurface with the pre-port argument sequence. dom/webgpu/moz.build includes SharedTextureMacIOSurface.cpp whenever MOZ_WIDGET_TOOLKIT is either cocoa or uikit, so this is in the relevant iOS build source set. The Reynard 0.24.3 graphics patch inventory contains no corresponding WebGPU source patch. Since the descriptor schema patch inserts IOSurfacePort immediately after surfaceId, the unchanged WebGPU constructor call is incompatible with the new generated constructor signature and is a source-level compile blocker unless another patch or build exclusion not present in the inspected tree addresses it.
+
+gfx/gl/GLBlitHelper.cpp and some legacy consumers still use numeric-ID lookup. These are separate same-process/legacy descriptor consumers and should be reviewed individually; they are not evidence that the cross-process TextureHost receiver ignores the new port. The VRManager / OpenVR paths likewise use numeric IDs in the inspected baseline and need classification against the supported iOS build configuration before being changed.
+
+## 9. Revised producer/consumer assessment
+
+- Mach-port receiver fallback: confirmed in the upstream receiver patch.
+- TextureClient producer: port-aware patch exists.
+- SharedSurface producer: port-aware patch exists.
+- WebGPU producer: no port-aware patch found; old constructor call conflicts with the descriptor schema change.
+- WebRender consumer: its patch changes texture target and error handling; it receives a MacIOSurface from the TextureHost and does not independently construct the descriptor.
+- GLBlitHelper / VR consumers: still use numeric ID in the inspected Gecko baseline; platform/build reachability and same-process assumptions remain to be verified.
+- IOSurfaceCreateMachPort() result validity: no producer-side validity check found in the inspected patches.
+- RetainMachSendRight() failure propagation: no explicit serialization failure propagation found in the inspected IOSurfacePort ParamTraits patch.
+
+This is a source-level finding only. It has not yet been confirmed by an actual compiler run. Do not label the overall build as failed until a build is attempted; label this as a deterministic constructor-signature mismatch in the inspected source/patch combination.
+
 ## Status
 
 - Creation/serialization gap identified: yes.
+- Port-aware TextureClient and SharedSurface producers confirmed: yes.
+- WebGPU producer constructor mismatch identified: yes (source-level compile blocker; not compiler-run verified).
 - Numeric-ID fallback confirmed: yes.
 - VideoToolbox planar versus bi-planar output distinction confirmed: yes.
 - Existing CPU helpers proven to cover native NV12/P010 fallback: no.
 - Complete Mach/IOSurface/WebRender release proof: no.
+- GLBlitHelper and VR consumer platform reachability: pending.
 - Source fix committed: no.
 - Compile/device/thermal validation: not performed.
