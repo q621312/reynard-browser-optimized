@@ -241,6 +241,19 @@ require("cubeb_ios_release_audio_session(stm" in start,
 # The common stop path must release, including early-return branches.
 require("cubeb_ios_release_audio_session(stm" in stop,
         "Common stop path does not release stream ownership")
+require(re.search(
+            r"#if TARGET_OS_IPHONE\\s+cubeb_ios_release_audio_session\\(stm\\);\\s*#endif\\s*$",
+            stop.rstrip(),
+        ) is not None,
+        "Common stop release is not inside audiounit_stream_stop_internal at function end")
+
+rollback = re.search(
+    r"auto fail_after_acquire = \\[&\\]\\(int error\\) \\{\\s*"
+    r"cubeb_ios_release_audio_session\\(stm\\);\\s*return error;\\s*\\};",
+    start,
+)
+require(rollback is not None,
+        "Failed-start rollback lambda is missing or recursively rewritten")
 require("setActive:NO" in release,
         "Final-owner release does not deactivate AVAudioSession")
 require("AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation" in release,
