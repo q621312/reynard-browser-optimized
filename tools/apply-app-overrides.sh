@@ -193,6 +193,194 @@ PY
     continue
   fi
 
+  # Remove user-facing third-party WebExtension management while retaining the
+  # built-in Reader View extension bridge used by ReaderModeController.
+  if [[ "$name" == "0010-disable-third-party-addons.patch" ]]; then
+    python3 - "$SOURCE_ROOT" <<'PY'
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+
+def transform(path, replacements, label):
+    file = root / path
+    source = file.read_text()
+    for old, new, marker in replacements:
+        if marker in source:
+            continue
+        count = source.count(old)
+        if count != 1:
+            raise SystemExit(f"{label} refused at {marker}: expected one exact source block, found {count}")
+        source = source.replace(old, new, 1)
+    file.write_text(source)
+
+# Remove the Add-ons destination from General Settings.
+transform(
+    "browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift",
+    [
+        ("        case addons\n", "", "case .addons:"),
+        ("        case .addons:\n            return SettingsViewUtils.disclosureCell(title: NSLocalizedString(\"Add-ons\", comment: \"\"))\n", "", "Add-ons settings cell removed"),
+        ("        case .addons:\n            destination = AddonsPreferencesViewController()\n", "", "Add-ons settings destination removed"),
+    ],
+    "General settings",
+)
+
+# Do not create or start the third-party add-on coordinator at browser startup.
+transform(
+    "browser/Reynard/Client/Interface/BrowserViewController.swift",
+    [
+        (
+            "    lazy var addonCoordinator = AddonCoordinator(\n"
+            "        delegate: self,\n"
+            "        sessionManager: sessionManager,\n"
+            "        tabManager: tabManager\n"
+            "    )\n",
+            "",
+            "lazy var addonCoordinator removed",
+        ),
+        (
+            "        Task { @MainActor [weak self] in\n"
+            "            guard let self else {\n"
+            "                return\n"
+            "            }\n"
+            "            \n"
+            "            await self.addonCoordinator.start()\n"
+            "            if let session = self.tabManager.selectedTab?.session {\n"
+            "                session.setAddonTabActive(true)\n"
+            "            }\n"
+            "        }\n"
+            "        \n",
+            "",
+            "addon coordinator startup removed",
+        ),
+    ],
+    "Browser startup",
+)
+
+# Keep the AddressBarDelegate contract but expose no third-party add-on items.
+transform(
+    "browser/Reynard/Client/Interface/BrowserViewController+AddressBar.swift",
+    [
+        ("        addonCoordinator.prepareMenuIcons()\n", "", "addon menu icon preparation removed"),
+        (
+            "        addonCoordinator.currentSiteMenuItems().map { item in\n"
+            "            AddressBarMenu.AddonItem(\n"
+            "                menuItem: item,\n"
+            "                image: addonCoordinator.menuIcon(for: item.addon)\n"
+            "            )\n"
+            "        }",
+            "        []",
+            "third-party address bar actions disabled",
+        ),
+        (
+            "        addonCoordinator.activateMenuItem(item)",
+            "        _ = item",
+            "third-party action activation disabled",
+        ),
+    ],
+    "Address bar",
+)
+
+# Remove per-tab add-on action updates and .xpi interception.
+transform(
+    "browser/Reynard/Client/Interface/BrowserViewController+TabManager.swift",
+    [
+        ("        addonCoordinator.handleTabSelectionChange(from: previousTab, to: tab)\n", "", "tab add-on activation removed"),
+        ("        addonCoordinator.handleSelectedTabSessionReplacement(from: previousSession, to: replacementSession)\n", "", "session replacement add-on activation removed"),
+        (
+            "        if addonCoordinator.handleExternalResponse(response) {\n"
+            "            return\n"
+            "        }\n"
+            "        \n",
+            "",
+            "external XPI interception removed",
+        ),
+    ],
+    "Tab lifecycle",
+)
+
+# Block public/user extension installation. Reader View uses ensureBuiltIn(), not install().
+transform(
+    "browser/GeckoView/Addons/AddonRuntimeCommands.swift",
+    [
+        (
+            "    func install(url: String, installMethod: AddonInstallMethod? = nil) async throws -> Addon {\n"
+            "        installCounter += 1\n"
+            "        let response = try await GeckoEventDispatcherWrapper.runtimeInstance.query(\n"
+            "            type: \"GeckoView:WebExtension:Install\",\n"
+            "            message: [\n"
+            "                \"locationUri\": url,\n"
+            "                \"installId\": \"reynard-\\(installCounter)\",\n"
+            "                \"installMethod\": installMethod?.rawValue as Any,\n"
+            "            ]\n"
+            "        )\n"
+            "        guard let payload = response as? [String: Any?],\n"
+            "              let addonPayload = payload[\"extension\"] as? [String: Any?] else {\n"
+            "            throw GeckoHandlerError(\"Invalid install response\")\n"
+            "        }\n"
+            "        let addon = upsertAddon(from: addonPayload)\n"
+            "        delegate?.addonController(self, didUpdate: addon)\n"
+            "        return addon\n"
+            "    }",
+            "    func install(url: String, installMethod: AddonInstallMethod? = nil) async throws -> Addon {\n"
+            "        _ = url\n"
+            "        _ = installMethod\n"
+            "        throw GeckoHandlerError(\"Third-party add-on installation is disabled in this build\")\n"
+            "    }",
+            "Third-party add-on installation is disabled in this build",
+        ),
+    ],
+    "Add-on runtime",
+)
+
+# No global WebExtension-management event listeners; retain per-session connect/message
+# listeners required by the built-in Reader View extension.
+transform(
+    "browser/GeckoView/Addons/AddonRuntime.swift",
+    [
+        (
+            "        super.init()\n"
+            "        for event in AddonRuntimeEvent.allCases {\n"
+            "            GeckoEventDispatcherWrapper.runtimeInstance.addListener(type: event.rawValue, listener: self)\n"
+            "        }",
+            "        super.init()",
+            "global AddonRuntime event listener registration removed",
+        ),
+    ],
+    "Add-on runtime event lifecycle",
+)
+
+transform(
+    "browser/GeckoView/Addons/AddonSession.swift",
+    [
+        (
+            "    let events: [String] = [\n"
+            "        \"GeckoView:BrowserAction:Update\",\n"
+            "        \"GeckoView:BrowserAction:OpenPopup\",\n"
+            "        \"GeckoView:PageAction:Update\",\n"
+            "        \"GeckoView:PageAction:OpenPopup\",\n"
+            "        \"GeckoView:WebExtension:OpenOptionsPage\",\n"
+            "        \"GeckoView:WebExtension:NewTab\",\n"
+            "        \"GeckoView:WebExtension:UpdateTab\",\n"
+            "        \"GeckoView:WebExtension:CloseTab\",\n"
+            "        \"GeckoView:WebExtension:Connect\",\n"
+            "        \"GeckoView:WebExtension:Message\",\n"
+            "    ]",
+            "    let events: [String] = [\n"
+            "        \"GeckoView:WebExtension:Connect\",\n"
+            "        \"GeckoView:WebExtension:Message\",\n"
+            "    ]",
+            "only Reader View message bridge events retained",
+        ),
+    ],
+    "Per-session extension events",
+)
+
+print("Applied: 0010-disable-third-party-addons.patch (third-party management removed; Reader View retained)")
+PY
+    continue
+  fi
+
   # Defer Gecko session handler construction and listener registration until a session is opened.
   # Background/restored tab models can hold unopened GeckoSession objects; they do not need
   # twelve handler objects and their dispatcher listeners until GeckoViewOpenWindow is created.

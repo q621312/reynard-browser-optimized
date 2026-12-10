@@ -61,11 +61,17 @@ require "browser/GeckoView/Session/GeckoSession.swift" 'private func registerSes
 require "browser/GeckoView/Session/GeckoSession.swift" 'guard !didRegisterSessionHandlers else { return }'
 require "browser/GeckoView/Session/GeckoSession.swift" 'didRegisterSessionHandlers = true'
 require "browser/GeckoView/Session/GeckoSession.swift" 'registerSessionHandlersIfNeeded()'
-session_init_block=$(sed -n '/^    public init(/,/^    public func open(/p' "$SOURCE_ROOT/browser/GeckoView/Session/GeckoSession.swift")
-if printf '%s\\n' "$session_init_block" | grep -Fq 'dispatcher.addListener'; then
-  echo "Validation failed: Gecko session handlers are still eagerly registered in init." >&2
-  exit 1
-fi
+python3 - "$SOURCE_ROOT/browser/GeckoView/Session/GeckoSession.swift" <<'PY'
+from pathlib import Path
+import sys
+
+source = Path(sys.argv[1]).read_text()
+class_start = source.index("public class GeckoSession")
+init_start = source.index("    public init(", class_start)
+open_start = source.index("    public func open(", init_start)
+if "dispatcher.addListener" in source[init_start:open_start]:
+    raise SystemExit("Validation failed: Gecko session handlers are still eagerly registered in init.")
+PY
 session_open_block=$(sed -n '/^    public func open(/,/^    public func isOpen()/p' "$SOURCE_ROOT/browser/GeckoView/Session/GeckoSession.swift")
 register_line=$(printf '%s\\n' "$session_open_block" | grep -n 'registerSessionHandlersIfNeeded()' | head -n 1 | cut -d: -f1)
 window_line=$(printf '%s\\n' "$session_open_block" | grep -n 'GeckoViewOpenWindow(' | head -n 1 | cut -d: -f1)
@@ -184,5 +190,26 @@ if grep -Fq '        fetchUpdates()' "$SOURCE_ROOT/browser/Reynard/Client/Startu
   echo "Upstream update check is still invoked from BrowserUpdates.init." >&2
   exit 1
 fi
+
+# Third-party WebExtensions are removed from the app surface; built-in Reader View messaging remains.
+require "browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift" 'case .browsing:'
+if grep -Fq 'case addons' "$SOURCE_ROOT/browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift"; then
+  echo "Validation failed: Add-ons settings row is still exposed." >&2
+  exit 1
+fi
+require "browser/Reynard/Client/Interface/BrowserViewController+AddressBar.swift" 'third-party action activation disabled'
+require "browser/GeckoView/Addons/AddonRuntimeCommands.swift" 'Third-party add-on installation is disabled in this build'
+require "browser/GeckoView/Addons/AddonRuntime.swift" 'super.init()'
+if grep -Fq 'runtimeInstance.addListener(type: event.rawValue, listener: self)' "$SOURCE_ROOT/browser/GeckoView/Addons/AddonRuntime.swift"; then
+  echo "Validation failed: global third-party add-on event listeners are still registered." >&2
+  exit 1
+fi
+require "browser/GeckoView/Addons/AddonSession.swift" '"GeckoView:WebExtension:Connect"'
+require "browser/GeckoView/Addons/AddonSession.swift" '"GeckoView:WebExtension:Message"'
+if grep -Fq '"GeckoView:BrowserAction:Update"' "$SOURCE_ROOT/browser/GeckoView/Addons/AddonSession.swift"; then
+  echo "Validation failed: third-party browser/page action listeners remain registered." >&2
+  exit 1
+fi
+require "browser/Reynard/Client/SessionManagement/ReaderMode/ReaderModeController.swift" 'ensureBuiltIn('
 
 echo "All optimized app and Gecko source checks passed."
