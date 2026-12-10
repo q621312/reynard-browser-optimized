@@ -16,7 +16,7 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/
    }
    MonitorAutoLock mon(mMonitor);
    mPromise.RejectIfExists(NS_ERROR_DOM_MEDIA_CANCELED, __func__);
-@@ -343,6 +350,14 @@ RefPtr<MediaDataDecoder::DecodePromise> AppleVTDecoder::ProcessDrain() {
+@@ -343,6 +351,14 @@ RefPtr<MediaDataDecoder::DecodePromise> AppleVTDecoder::ProcessDrain() {
    nsresult rv = WaitForAsynchronousFrames();
    if (NS_FAILED(rv)) {
      LOG("AppleVTDecoder::Drain failed waiting for platform decoder");
