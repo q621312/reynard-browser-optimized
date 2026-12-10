@@ -2,7 +2,7 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.h b/dom/media/platforms/ap
 --- a/dom/media/platforms/apple/AppleVTDecoder.h
 +++ b/dom/media/platforms/apple/AppleVTDecoder.h
 @@ -28,2 +28,5 @@
-  class AppleFrameRef {
+   class AppleFrameRef {
     public:
 +    // Keep the decoder alive until VideoToolbox consumes this frame context.
 +    // The session callback refcon is deliberately non-owning (nullptr).
@@ -25,10 +25,7 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/
    AUTO_PROFILER_LABEL("AppleVTDecoder::ProcessShutdown", MEDIA_PLAYBACK);
 +  mIsFlushing = true;
    if (mSession) {
-@@ -355,4 +355,4 @@
- AppleVTDecoder::AppleFrameRef* AppleVTDecoder::CreateAppleFrameRef(
-     const MediaRawData* aSample) {
-   MOZ_ASSERT(aSample);
+@@ -358,1 +358,1 @@
 -  return new AppleFrameRef(*aSample);
 +  return new AppleFrameRef(*aSample, RefPtr<AppleVTDecoder>(this));
 @@ -383,8 +383,14 @@ static void PlatformCallback(void* decompressionOutputRefCon,
