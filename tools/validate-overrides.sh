@@ -234,7 +234,7 @@ fi
 require "browser/Reynard/Client/Startup/BrowserUpdates.swift" 'private(set) var hasUpdate = false'
 require "browser/Reynard/Client/Startup/BrowserUpdates.swift" 'private override init()'
 
-for needle in RemoteDebuggingSettingController DeveloperPreferencesViewController remoteDebuggingEnabled remoteDebuggingPort devtools.debugger.remote-enabled; do
+for needle in RemoteDebuggingSettingController DeveloperPreferencesViewController DeveloperSettings remoteDebuggingEnabled remoteDebuggingPort devtools.debugger.remote-enabled; do
   if grep -R -Fq "$needle" "$SOURCE_ROOT/browser/Reynard/Client"; then
     echo "Validation failed: remote-debugging reference remains: $needle" >&2
     exit 1
