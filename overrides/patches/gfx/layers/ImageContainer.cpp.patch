@@ -1,7 +1,7 @@
 diff --git a/gfx/layers/ImageContainer.cpp b/gfx/layers/ImageContainer.cpp
 --- a/gfx/layers/ImageContainer.cpp
 +++ b/gfx/layers/ImageContainer.cpp
-@@
+@@ -101,9 +101,15 @@
  void BufferRecycleBin::RecycleBuffer(UniquePtr<uint8_t[]> aBuffer,
                                       uint32_t aSize) {
    MutexAutoLock lock(mLock);
