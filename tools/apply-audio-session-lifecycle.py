@@ -434,13 +434,15 @@ def edit_start(body):
     cubeb_ios_release_audio_session(stm);
     return error;
   };"""
-    body = replace_once(body, old, new, "start acquire by stream identity")
-    marker = "auto fail_after_acquire"
+    marker = "__CUBEB_IOS_ACQUIRE_INSERTION__"
+    body = replace_once(body, old, marker, "start acquire by stream identity")
     pos = body.index(marker)
-    prefix, suffix = body[:pos], body[pos:]
+    prefix, suffix = body[:pos], body[pos + len(marker):]
+    # Rewrite only the original start-function tail. Never rewrite the rollback
+    # lambda itself, which would otherwise recurse on its own error return.
     suffix = suffix.replace("return CUBEB_ERROR;", "return fail_after_acquire(CUBEB_ERROR);")
     suffix = suffix.replace("return r;", "return fail_after_acquire(r);")
-    return prefix + suffix
+    return prefix + new + suffix
 
 cpp = replace_function(
     cpp, r'audiounit_stream_start_internal\s*\(cubeb_stream \*\s*stm\s*\)',
@@ -467,7 +469,14 @@ def edit_stop(body):
     ]
     for old, new, label in branches:
         body = replace_once(body, old, new, label)
-    return body.rstrip() + "\n\n#if TARGET_OS_IPHONE\n  cubeb_ios_release_audio_session(stm);\n#endif\n"
+    trimmed = body.rstrip()
+    if not trimmed.endswith("}"):
+        raise SystemExit("audiounit_stream_stop_internal: function closing brace not found")
+    # Insert the common release before the function's closing brace, not after it.
+    return (trimmed[:-1] +
+            "\n\n#if TARGET_OS_IPHONE\n"
+            "  cubeb_ios_release_audio_session(stm);\n"
+            "#endif\n}")
 
 cpp = replace_function(
     cpp, r'audiounit_stream_stop_internal\s*\(cubeb_stream \*\s*stm\s*\)',
