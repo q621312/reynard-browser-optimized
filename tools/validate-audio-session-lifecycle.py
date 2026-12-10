@@ -225,6 +225,11 @@ destroy = function_body(
     r'audiounit_stream_destroy_internal\s*\(cubeb_stream \*\s*stm\s*\)',
     "audiounit_stream_destroy_internal",
 )
+reconfigure = function_body(
+    cpp,
+    r'audiounit_reconfigure_context\s*\(cubeb \*\s*context\s*\)',
+    "audiounit_reconfigure_context",
+)
 enumerate_devices = function_body(
     cpp,
     r'audiounit_enumerate_devices\s*\(',
@@ -297,6 +302,12 @@ require("channelError" in configure and "error:&channelError" in configure,
         "Preferred output channel failure is not captured and reported")
 require("cubeb_ios_release_audio_session(stm)" in destroy,
         "Destroy does not provide an idempotent last-resort release")
+require(re.search(
+            r"if \(audiounit_setup_stream\(stream\) != CUBEB_OK\) \{"
+            r"[\s\S]*?cubeb_ios_release_audio_session\(stream\);",
+            reconfigure,
+        ) is not None,
+        "Failed route rebuild leaves a stale AVAudioSession stream owner")
 require(stop.count("cubeb_ios_release_audio_session(stm)") == 4,
         "Stop does not release on all three early returns and the common path")
 require(stop.count("!stm->context->reconfiguring") == 4,
