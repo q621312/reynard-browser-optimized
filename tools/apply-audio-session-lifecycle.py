@@ -705,6 +705,7 @@ extern "C" bool cubeb_ios_add_audio_session_listener(
     void (*aInterruptionCallback)(void*, bool, bool),
     void (*aRouteCallback)(void*), void (*aResetCallback)(void*));
 extern "C" void cubeb_ios_remove_audio_session_listener(void* aContext);
+extern "C" bool cubeb_ios_update_audio_route(void* aContext);
 extern "C" bool cubeb_ios_resume_audio_session(void);
 #endif
 """,
@@ -751,7 +752,11 @@ static void cubeb_ios_stream_interruption_callback(void* aContext,
 }
 
 static void cubeb_ios_stream_route_callback(void* aContext) {
-  cubeb_ios_reinit_stream_on_queue(aContext);
+  // Ignore notifications that do not change this stream's effective route
+  // or process-wide AVAudioSession configuration.
+  if (cubeb_ios_update_audio_route(aContext)) {
+    cubeb_ios_reinit_stream_on_queue(aContext);
+  }
 }
 
 static void cubeb_ios_stream_reset_callback(void* aContext) {
