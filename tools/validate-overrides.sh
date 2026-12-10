@@ -105,6 +105,15 @@ if grep -Fq '"aboutprocesses"' "$SOURCE_ROOT/engine/firefox/toolkit/components/m
   exit 1
 fi
 
+# Keep Gecko's remote debugging server but exclude the Firefox desktop DevTools client.
+require "engine/firefox/browser/moz.configure" 'imply_option("MOZ_DEVTOOLS", "server")'
+if grep -Fq 'imply_option("MOZ_DEVTOOLS", "all")' "$SOURCE_ROOT/engine/firefox/browser/moz.configure"; then
+  echo "Validation failed: Firefox desktop DevTools client is still implied by the browser configuration." >&2
+  exit 1
+fi
+require "engine/firefox/devtools/moz.build" 'if CONFIG["MOZ_DEVTOOLS"] == "all":'
+require "engine/firefox/toolkit/moz.configure" 'default="server"'
+
 # Gecko-side patches must be present in the Firefox submodule after apply-patches.sh.
 require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'dispatch_async(ProcessPriorityQueue(), ^{'
 priority_mapping=$(sed -n '/case PROCESS_PRIORITY_PREALLOC:/,/^+  }/p' "$SOURCE_ROOT/patches/ipc/glue/NSExtensionProcessPriority.mm.patch")
