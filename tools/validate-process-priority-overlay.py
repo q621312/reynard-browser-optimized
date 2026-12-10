@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Guard the non-blocking iOS Gecko child-process priority overlay."""
+"""Guard the iOS Gecko child-process priority overlay."""
 from pathlib import Path
 import re
 import sys
@@ -33,10 +33,8 @@ unregister = function_body("Unregister")
 priority = function_body("SetProcessPriority")
 
 checks = [
-    ("Register must enqueue assertion work asynchronously",
-     "dispatch_async(ProcessPriorityQueue()" in register),
-    ("Register must not synchronously wait for RunningBoard",
-     "dispatch_sync(" not in register),
+    ("Register must finish assertion acquisition before returning",
+     "dispatch_sync(ProcessPriorityQueue()" in register),
     ("Unregister must remain ordered on the serial priority queue",
      "dispatch_async(ProcessPriorityQueue()" in unregister),
     ("Priority updates must remain ordered on the serial priority queue",
