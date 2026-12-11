@@ -322,6 +322,12 @@ extern "C" bool cubeb_ios_acquire_audio_session(
     return false;
   }
   @synchronized([AVAudioSession class]) {
+    // Do not mutate the process-wide category while the session is known to
+    // be interrupted or its media services are being rebuilt.
+    if (sAudioSessionInterrupted || sMediaServicesReset) {
+      return false;
+    }
+
     auto existing = sActiveStreams.find(aStream);
     if (existing != sActiveStreams.end()) {
       return cubeb_ios_configure_audio_session_locked(nullptr);
@@ -330,12 +336,21 @@ extern "C" bool cubeb_ios_acquire_audio_session(
     cubeb_ios_stream_requirements candidate = {
         aRecording, aVoiceProcessing, aPreferredOutputChannels};
     if (!cubeb_ios_configure_audio_session_locked(&candidate)) {
+      // The candidate may have partially changed category/options before a
+      // later channel-policy call failed. Restore the policy for current
+      // owners rather than leaving an unowned candidate configuration behind.
+      cubeb_ios_configure_audio_session_locked(nullptr);
       return false;
     }
-    if (sAudioSessionInterrupted || sMediaServicesReset) {
-      return false;
-    }
-    if (![[AVAudioSession sharedInstance] setActive:YES error:nil]) {
+
+    NSError* activationError = nil;
+    if (![[AVAudioSession sharedInstance] setActive:YES error:&activationError]) {
+      NSLog(@"cubeb: AVAudioSession activation failed: %@", activationError);
+      // The candidate is not a lease until activation succeeds. Roll back
+      // to the aggregate requirements of streams that already own the session.
+      if (!cubeb_ios_configure_audio_session_locked(nullptr)) {
+        NSLog(@"cubeb: failed to restore audio-session policy after acquire rollback");
+      }
       return false;
     }
 
