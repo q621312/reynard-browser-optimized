@@ -1,0 +1,42 @@
+diff --git a/browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift b/browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift
+--- a/browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift
++++ b/browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift
+@@ -63,37 +63,3 @@
+     func handleExternalResponse(_ response: WebResponse) -> Bool {
+-        guard shouldInterceptAMOInstall(response),
+-              let body = response.body else {
+-            return false
+-        }
+-        
+-        let packageFileURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).xpi", isDirectory: false)
+-        Task { @MainActor [weak self] in
+-            defer {
+-                try? FileManager.default.removeItem(at: packageFileURL)
+-            }
+-            
+-            guard let data = await Task.detached(operation: { body.readData() }).value,
+-                  (try? data.write(to: packageFileURL)) != nil else {
+-                return
+-            }
+-            
+-            do {
+-                _ = try await AddonRuntime.shared.install(
+-                    url: packageFileURL.absoluteString,
+-                    installMethod: .manager
+-                )
+-            } catch {
+-                guard let self else {
+-                    return
+-                }
+-                let presentation = AddonErrorPresenter.installErrorPresentation(
+-                    for: error,
+-                    addonName: nil
+-                )
+-                if !presentation.isUserCancelled {
+-                    self.delegate?.presentAddonAlert(self, title: nil, message: presentation.alertMessage)
+-                }
+-            }
+-        }
+-        return true
++        return false
+     }
