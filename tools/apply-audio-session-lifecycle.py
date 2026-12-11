@@ -1002,14 +1002,6 @@ cpp = replace_function(
 # its AudioUnit; the monotonically increasing generation closes that ABA gap.
 ios = replace_once(
     ios,
-    """  NSArray* pending_configuration;
-  NSArray* input_devices;""",
-    """  NSArray* pending_configuration;
-  NSArray* input_devices;""",
-    "retain pending route snapshot declaration",
-)
-ios = replace_once(
-    ios,
     """  NSArray* output_devices;
 };""",
     """  NSArray* output_devices;
@@ -1091,7 +1083,7 @@ ios = replace_once(
 )
 ios = replace_function(
     ios,
-    r'extern "C" bool cubeb_ios_update_audio_route\\s*\\(',
+    r'extern "C" bool cubeb_ios_update_audio_route\s*\(',
     "cubeb_ios_update_audio_route generation guard",
     r'''extern "C" bool cubeb_ios_update_audio_route(void* aContext) {
   @synchronized([AVAudioSession class]) {
@@ -1120,7 +1112,7 @@ ios = replace_function(
 )
 ios = replace_function(
     ios,
-    r'extern "C" void cubeb_ios_commit_audio_route\\s*\\(',
+    r'extern "C" void cubeb_ios_commit_audio_route\s*\(',
     "cubeb_ios_commit_audio_route generation guard",
     r'''extern "C" void cubeb_ios_commit_audio_route(void* aContext) {
   @synchronized([AVAudioSession class]) {
