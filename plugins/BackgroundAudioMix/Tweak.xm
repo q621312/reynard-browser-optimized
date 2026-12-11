@@ -75,7 +75,7 @@ static void BAMInstallHook(Class cls, SEL selector, IMP replacement, IMP *origin
 __attribute__((constructor))
 static void BAMInitialize(void) {
     @autoreleasepool {
-        NSString *bundleID = (__bridge_transfer NSString *)
+        NSString *bundleID = (__bridge NSString *)
             CFBundleGetIdentifier(CFBundleGetMainBundle());
         if (![bundleID isEqualToString:@"com.r2"] || gDidInstall) return;
 
