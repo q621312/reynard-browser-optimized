@@ -77,8 +77,10 @@ if "AddonRuntime.shared.register(sessionListener: addonSessionListener)" in sour
     raise SystemExit("Validation failed: Reader View bridge is still initialized for unopened sessions.")
 if "for sessionHandler in sessionHandlers" in source[init_start:open_start]:
     raise SystemExit("Validation failed: session handler objects are still eagerly materialized in init.")
-addon_registration_start = source.index("    private func registerAddonSessionListenerIfNeeded()", open_start)
+addon_registration_start = source.index("    private func registerAddonSessionListenerIfNeeded()", class_start)
 addon_registration_end = source.index("    private func registerSessionHandlersIfNeeded()", addon_registration_start)
+if addon_registration_start >= init_start or addon_registration_end >= init_start:
+    raise SystemExit("Validation failed: deferred registration helpers must be defined before init.")
 addon_registration_block = source[addon_registration_start:addon_registration_end]
 if "guard !didRegisterAddonSessionListener else { return }" not in addon_registration_block:
     raise SystemExit("Validation failed: Reader View bridge registration is not one-shot.")
@@ -86,7 +88,7 @@ if "didRegisterAddonSessionListener = true" not in addon_registration_block:
     raise SystemExit("Validation failed: Reader View bridge registration guard is never committed.")
 if "AddonRuntime.shared.register(sessionListener: addonSessionListener)" not in addon_registration_block:
     raise SystemExit("Validation failed: deferred Reader View bridge registration is incomplete.")
-registration_start = source.index("    private func registerSessionHandlersIfNeeded()", open_start)
+registration_start = source.index("    private func registerSessionHandlersIfNeeded()", class_start)
 registration_end = source.index("    // MARK: - Lifecycle", registration_start)
 registration_block = source[registration_start:registration_end]
 if "guard !didRegisterSessionHandlers else { return }" not in registration_block:
@@ -281,19 +283,12 @@ if [[ -e "$SOURCE_ROOT/patches/dom/media/platforms/apple/AppleVTDecoder.zz-video
 fi
 
 for identifier in 'com.r2' 'com.r2.Helper' 'com.r2.OpenIn'; do
-  grep -Fq "PRODUCT_BUNDLE_IDENTIFIER = \"$identifier\";" "$SOURCE_ROOT/browser/Reynard.xcodeproj/project.pbxproj" || {
-    echo "Expected Xcode bundle identifier missing: $identifier" >&2
-    exit 1
-  }
-done
-
-# The updater remains only as a zero-work compatibility shell for legacy UI references.
-# No network feed, JSON parsing, notification dispatch, or startup file deletion may remain.
-require "browser/Reynard/Client/Startup/BrowserUpdates.swift" "UPDATE_FEED_REMOVED_FOR_LOW_RESOURCE_BUILD"
-if grep -Eq 'sourceURL|fetchUpdates|Data\\(contentsOf:|URLSession|appUpdateAvailable|removeItem\\(' "$SOURCE_ROOT/browser/Reynard/Client/Startup/BrowserUpdates.swift"; then
-  echo "Validation failed: updater networking or startup side effects remain." >&2
+  grep -Fq "PRODUCT_BUN# The updater manager and update UI are intentionally deleted by the UI-removal overlay.
+if [[ -e "$SOURCE_ROOT/browser/Reynard/Client/Startup/BrowserUpdates.swift" ]]; then
+  echo "Validation failed: removed updater manager unexpectedly remains." >&2
   exit 1
 fi
+
 require "browser/Reynard/Client/Startup/BrowserUpdates.swift" 'private(set) var hasUpdate = false'
 require "browser/Reynard/Client/Startup/BrowserUpdates.swift" 'private override init()'
 
