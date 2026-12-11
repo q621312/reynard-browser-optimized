@@ -9,3 +9,6 @@ diff --git a/toolkit/components/moz.build b/toolkit/components/moz.build
      "alerts",
      "antitracking",
      "apppicker",
+@@ -145,2 +142,0 @@
+-if CONFIG["MOZ_WIDGET_TOOLKIT"] not in ("android", "windows"):
+-    DIRS += ["aboutwebauthn"]
