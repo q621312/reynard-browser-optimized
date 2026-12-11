@@ -410,6 +410,14 @@ require("stm->switching_device = false;" in
         "stm->reinit_pending = false;" in
         ios_rebuild_callback[:error_callback],
         "Route rebuild error callback may destroy a stream with transition flags still set")
+
+lock_release_marker = "  }\\n\\n  // The callback may synchronously destroy stm."
+require("bool notifyError = false;" in ios_rebuild_callback and
+        "if (notifyError)" in ios_rebuild_callback and
+        lock_release_marker in ios_rebuild_callback and
+        ios_rebuild_callback.find(lock_release_marker) <
+        ios_rebuild_callback.find("stm->state_callback("),
+        "Client error callback must execute after Context mutex and process transaction guard are released")
 reinit_locked = function_body(
     cpp,
     r'audiounit_reinit_stream_locked\s*\(cubeb_stream \*\s*stm\s*,\s*device_flags_value\s+flags\s*\)',
