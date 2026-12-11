@@ -424,3 +424,8 @@ AVAudioSession policy could not be restored. It does not guarantee recovery
 from an AVAudioSession API failure; it makes the failure visible and avoids
 retaining a false healthy lease. Static validation and runtime fault injection
 remain pending.
+
+
+## Follow-up: reject duplicate listener identities
+
+Listener registration now checks the process-wide registry under the same AVAudioSession synchronization lock before inserting. A duplicate Context identity is rejected instead of overwriting the existing map entry. This prevents silently replacing its queue/callback set and orphaning the retained route/device snapshots owned by the previous registration. Normal teardown continues to remove the exact identity and release those snapshots before the Context serial-queue drain. The static validator now asserts that registration uses emplace and rejects duplicates rather than using operator[].
