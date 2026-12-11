@@ -415,6 +415,26 @@ require("auto_lock context_lock(stm->context->mutex)" not in reinit_locked,
 require("audiounit_reinit_stream_locked(stm, flags)" in reinit_wrapper and
         "auto_lock context_lock(stm->context->mutex)" in reinit_wrapper,
         "Reinit wrapper does not preserve the original Context-lock contract")
+require("cubeb_ios_audio_transaction_guard ios_transaction_guard" in reinit_wrapper,
+        "Context reinit wrapper is not serialized by the process-wide AudioUnit transaction")
+require("auto_lock context_lock(stm->context->mutex)" in ios_rebuild_callback and
+        "cubeb_ios_audio_transaction_guard ios_transaction_guard" in ios_rebuild_callback and
+        "cubeb_ios_begin_audio_session_reconfiguration(stm)" in ios_rebuild_callback and
+        "audiounit_reinit_stream_locked(stm, DEV_INPUT | DEV_OUTPUT)" in ios_rebuild_callback,
+        "Route rebuild does not acquire Context then process-wide transaction lock before lease mutation and AudioUnit work")
+require(ios_rebuild_callback.find("auto_lock context_lock") <
+        ios_rebuild_callback.find("cubeb_ios_audio_transaction_guard") <
+        ios_rebuild_callback.find("cubeb_ios_begin_audio_session_reconfiguration"),
+        "Route rebuild lock order must be Context mutex, coordinator, then lease registry")
+require("auto_lock context_lock(stm->context->mutex)" in outer_start and
+        "cubeb_ios_audio_transaction_guard ios_transaction_guard" in outer_start,
+        "Initial start is not serialized under the same process-wide AudioUnit transaction")
+require(generator_source.count("std::recursive_mutex sAudioUnitTransactionMutex") == 1 and
+        "sAudioUnitTransactionMutex.lock()" in generator_source and
+        "sAudioUnitTransactionMutex.unlock()" in generator_source,
+        "iOS helper patch does not provide one process-wide recursive transaction lock")
+require('"#include <mutex>"' in generator_source,
+        "iOS helper patch does not include the mutex implementation")
 
 route_callback = function_body(
     cpp,
