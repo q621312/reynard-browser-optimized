@@ -971,7 +971,7 @@ static void cubeb_ios_stream_route_callback(void* aContext) {
 
 static void cubeb_ios_stream_reset_callback(void* aContext) {
   if (cubeb_ios_resume_audio_session()) {
-    cubeb_ios_reinit_stream_on_queue(aContext);
+    cubeb_ios_reinit_stream_on_queue(aContext, 0);
   }
 }
 #endif
