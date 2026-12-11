@@ -744,6 +744,8 @@ require("ios_session_stop_failed = true" in stop and
         "AudioOutputUnitStop (input) failed" in stop and
         "AudioOutputUnitStop (output) failed" in stop,
         "Internal stop must capture both input and output AudioUnit stop failures")
+require("stm->output_unit != stm->input_unit" in stop,
+        "Internal stop must not stop a shared input/output AudioUnit twice")
 require("!stm->ios_session_stop_failed.load()" in stop,
         "A failed AudioUnit stop must preserve its process-wide Session lease")
 require(stop.count("!stm->ios_session_stop_failed.load()") >= 4,
