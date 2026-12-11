@@ -529,6 +529,32 @@ PY
     continue
   fi
 
+  # Third-party add-on automatic update polling is unnecessary without user-installed add-ons.
+  # Keep the update delegate implementation intact for built-in runtime compatibility.
+  if [[ "$name" == "0014-disable-third-party-addon-auto-update-scan.patch" ]]; then
+    python3 - "$SOURCE_ROOT/browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text()
+old = "        updateCoordinator.start()\\n"
+if source.count(old) == 1:
+    source = source.replace(old, "", 1)
+elif source.count(old) == 0:
+    pass
+else:
+    raise SystemExit(f"Automatic add-on update scan: expected one startup call, found {source.count(old)}")
+
+if "updateCoordinator.start()" in source:
+    raise SystemExit("Automatic third-party add-on update scan remains reachable at startup")
+
+path.write_text(source)
+print("Applied: 0014-disable-third-party-addon-auto-update-scan.patch (guarded exact replacement)")
+PY
+    continue
+  fi
+
   if git apply --reverse --check "$patch_file" >/dev/null 2>&1; then
     echo "Already applied: $name"
     continue
