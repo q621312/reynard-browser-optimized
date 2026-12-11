@@ -66,6 +66,10 @@ require "browser/Reynard/Client/Stores/FaviconStore.swift" 'Self.pruneInterval'
 
 # Gecko-side patches must be present in the Firefox submodule after apply-patches.sh.
 require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'dispatch_async(ProcessPriorityQueue(), ^{'
+require "patches/toolkit/components/extensions/0001-disable-native-messaging-on-ios.patch" 'NativeMessaging.sys.mjs'
+require "engine/firefox/toolkit/components/extensions/moz.build" 'if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":'
+require "engine/firefox/toolkit/components/extensions/moz.build" 'EXTRA_JS_MODULES += ["NativeMessaging.sys.mjs"]'
+require "engine/firefox/toolkit/components/extensions/moz.build" 'nsINativeMessagingPortal.idl'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.h" 'CreateDecoderSpecification(bool aRequireHardware)'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'media.apple.hardware-video-decoding.force'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'kVTVideoDecoderSpecification_RequireHardwareAcceleratedVideoDecoder'
