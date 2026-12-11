@@ -759,7 +759,7 @@ require("sActiveStreams.empty() && sReconfiguringStreams.empty()" in acquire and
         "cubeb_ios_deactivate_audio_session_if_unowned_locked()" in acquire,
         "A channel-policy failure after activation must deactivate an ownerless candidate session")
 require("session.outputNumberOfChannels" in preferred_output_channels and
-        "preferredOutputChannels ? " in preferred_output_channels,
+        re.search(r"preferredOutputChannels\\s*\\?", preferred_output_channels) is not None,
         "A zero channel requirement must fall back to the current route rather than issue an invalid zero-channel request")
 require("cubeb_ios_release_audio_session(stm)" in destroy,
         "Destroy does not provide an idempotent last-resort release")
