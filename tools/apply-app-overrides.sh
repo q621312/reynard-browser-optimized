@@ -637,6 +637,101 @@ PY
     continue
   fi
 
+  # User-installed WebExtensions are unsupported on this iOS build. Do not start
+  # the global extension event router or send extension-only active-tab updates.
+  # Reader View remains independent: ReaderModeController owns its built-in
+  # extension installation and per-session AddonPort message bridge.
+  if [[ "$name" == "0017-disable-third-party-addon-runtime-router.patch" ]]; then
+    python3 - "$SOURCE_ROOT" <<'PY'
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+browser_path = root / "browser/Reynard/Client/Interface/BrowserViewController.swift"
+tab_path = root / "browser/Reynard/Client/Interface/BrowserViewController+TabManager.swift"
+coordinator_path = root / "browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift"
+
+browser = browser_path.read_text()
+tab = tab_path.read_text()
+coordinator = coordinator_path.read_text()
+
+startup = (
+    "        Task { @MainActor [weak self] in\n"
+    "            guard let self else {\n"
+    "                return\n"
+    "            }\n"
+    "            \n"
+    "            await self.addonCoordinator.start()\n"
+    "            if let session = self.tabManager.selectedTab?.session {\n"
+    "                session.setAddonTabActive(true)\n"
+    "            }\n"
+    "        }\n"
+)
+if startup in browser:
+    browser = browser.replace(startup, "", 1)
+elif "await self.addonCoordinator.start()" in browser or "session.setAddonTabActive(true)" in browser:
+    raise SystemExit("Browser startup add-on runtime task has an unexpected shape")
+
+for call in (
+    "        addonCoordinator.handleTabSelectionChange(from: previousTab, to: tab)\n",
+    "        addonCoordinator.handleSelectedTabSessionReplacement(from: previousSession, to: replacementSession)\n",
+):
+    if tab.count(call) == 1:
+        tab = tab.replace(call, "", 1)
+    elif tab.count(call) != 0:
+        raise SystemExit(f"Unexpected duplicate add-on tab-state call: {call.strip()}")
+
+# Remove the app-side global runtime bootstrap and third-party active-tab hooks.
+start = "    // MARK: - Runtime Lifecycle\n"
+end = "    // MARK: - Menu Actions\n"
+if start in coordinator:
+    a = coordinator.index(start)
+    b = coordinator.index(end, a)
+    coordinator = coordinator[:a] + coordinator[b:]
+elif any(token in coordinator for token in (
+    "AddonEventRouter.shared.start()",
+    "AddonRuntime.shared.list()",
+    "handleTabSelectionChange",
+    "handleSelectedTabSessionReplacement",
+    "setAddonTabActive",
+)):
+    raise SystemExit("Unexpected partial AddonCoordinator runtime lifecycle block")
+
+for path, source in (
+    (browser_path, browser),
+    (tab_path, tab),
+    (coordinator_path, coordinator),
+):
+    forbidden = (
+        "AddonEventRouter.shared.start()",
+        "AddonRuntime.shared.list()",
+        "handleTabSelectionChange",
+        "handleSelectedTabSessionReplacement",
+        "setAddonTabActive",
+    )
+    for item in forbidden:
+        if item in source:
+            raise SystemExit(f"Third-party add-on runtime bootstrap remains in {path.name}: {item}")
+
+# Reader View's own built-in extension bootstrap and port bridge must remain untouched.
+reader = (root / "browser/Reynard/Client/SessionManagement/ReaderMode/ReaderModeController.swift").read_text()
+for required in (
+    'private static let extensionID = "readerview@mozac.org"',
+    "AddonRuntime.shared.ensureBuiltIn(",
+    "session.setAddonMessageDelegate(",
+    "AddonPortDelegate",
+):
+    if required not in reader:
+        raise SystemExit(f"Built-in Reader View bridge missing after runtime trim: {required}")
+
+browser_path.write_text(browser)
+tab_path.write_text(tab)
+coordinator_path.write_text(coordinator)
+print("Applied: 0017-disable-third-party-addon-runtime-router.patch; Reader View bridge preserved.")
+PY
+    continue
+  fi
+
   if git apply --reverse --check "$patch_file" >/dev/null 2>&1; then
     echo "Already applied: $name"
     continue
