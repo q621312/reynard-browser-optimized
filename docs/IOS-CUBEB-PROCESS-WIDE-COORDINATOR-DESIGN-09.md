@@ -282,3 +282,23 @@ has acquired the Context mutex and the process-wide transaction guard. This
 covers the case where destruction begins while the callback is blocked waiting
 for that Context mutex; the callback clears its pending flag and exits without
 restarting a stream that is already entering teardown.
+
+
+## Follow-up: cover first-time AudioUnit construction
+
+A call-graph recheck found that route rebuild, start, stop and destroy were
+covered by the process-wide guard, but first-time stream initialization still
+constructed its AudioUnit while holding only the owning Context mutex. That
+left a cross-Context overlap window before a stream was ever started.
+
+The generator now inserts the same guard immediately after
+`auto_lock context_lock(context->mutex)` in `audiounit_stream_init`. This
+covers initial `audiounit_setup_stream` and the stream's first AudioUnit
+construction while preserving the established Context-before-coordinator
+lock order. The validator asserts both locks and their order in this path.
+
+The guard is deliberately not inserted inside `audiounit_setup_stream`
+itself: setup can be called with a stream mutex already held during
+reconfiguration, and acquiring the process-wide mutex there could invert the
+global-before-stream order used by start/rebuild paths. The safe boundary is
+the higher-level init transaction, before stream-level setup locks are taken.
