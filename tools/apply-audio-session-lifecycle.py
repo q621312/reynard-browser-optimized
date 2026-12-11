@@ -1077,9 +1077,16 @@ static void cubeb_ios_reinit_stream_on_queue(void* aContext,
     stm->ios_session_reconfiguring = true;
     bool holdsSessionRequirements =
         cubeb_ios_begin_audio_session_reconfiguration(stm);
-    int reinitResult =
-        audiounit_reinit_stream_locked(stm, DEV_INPUT | DEV_OUTPUT);
-    if (holdsSessionRequirements) {
+    int reinitResult = CUBEB_ERROR;
+    if (!holdsSessionRequirements) {
+      // Never rebuild a live AudioUnit without retaining its process-wide
+      // AVAudioSession requirements. A missing/duplicate lease indicates a
+      // lifecycle invariant failure; fail this stream rather than allowing
+      // another Context's route transaction to change its session underneath.
+      LOG("(%p) Route rebuild aborted: stream has no transferable audio-session lease.", stm);
+    } else {
+      reinitResult =
+          audiounit_reinit_stream_locked(stm, DEV_INPUT | DEV_OUTPUT);
       bool sessionReconfigurationSucceeded =
           cubeb_ios_end_audio_session_reconfiguration(
               stm, reinitResult == CUBEB_OK);
