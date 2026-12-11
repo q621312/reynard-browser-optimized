@@ -267,3 +267,11 @@ The static validator now asserts the lock implementation, lock order, and
 coverage of start, reinit, route rebuild, and stop. The generator, validator,
 and helper patch were re-read from GitHub after editing. No validator, compiler,
 CI, TIPA packaging, or physical-device test was run.
+
+
+The same recursive guard also covers the internal AudioUnit start path and
+final stream destruction, so context-wide recovery and destroy-time lease
+release cannot bypass the transaction merely because they do not enter through
+the public outer-start/reinit wrappers. The route callback explicitly acquires
+the Context mutex before the coordinator guard and only then moves its lease
+into the reconfiguring registry.
