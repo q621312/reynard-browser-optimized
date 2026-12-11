@@ -1,0 +1,58 @@
+name: Build BackgroundAudioMix TrollFools plugin
+
+on:
+  push:
+    branches: [plugin/background-audio-mix]
+    paths:
+      - "plugins/BackgroundAudioMix/**"
+      - ".github/workflows/build-background-audio-mix.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-plugin:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Theos and iOS SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --recursive https://github.com/theos/theos.git "$RUNNER_TEMP/theos"
+          git clone --depth 1 https://github.com/theos/sdks.git "$RUNNER_TEMP/theos/sdks"
+          echo "THEOS=$RUNNER_TEMP/theos" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/theos/bin" >> "$GITHUB_PATH"
+          brew install ldid dpkg
+
+      - name: Build arm64 tweak
+        working-directory: plugins/BackgroundAudioMix
+        run: |
+          set -euo pipefail
+          make package FINALPACKAGE=1
+
+      - name: Assemble TrollFools ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/BackgroundAudioMix
+          cp plugins/BackgroundAudioMix/.theos/obj/arm64/BackgroundAudioMix.dylib dist/BackgroundAudioMix/
+          cp plugins/BackgroundAudioMix/BackgroundAudioMix.plist dist/BackgroundAudioMix/
+          (cd dist/BackgroundAudioMix && zip -9 -r ../BackgroundAudioMix-TrollFools.zip .)
+
+      - name: Collect Debian package
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          find plugins/BackgroundAudioMix/packages -maxdepth 1 -name '*.deb' -exec cp {} dist/ \;
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BackgroundAudioMix-TrollFools-arm64
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 30
