@@ -1180,6 +1180,7 @@ ios = replace_once(
   uint64_t pending_generation;
   uint64_t stale_commit_retry_generation;
   unsigned int stale_commit_retries;
+  uint64_t stale_commit_recovery_generation;
 };""",
     "add per-listener route generation",
 )
@@ -1226,7 +1227,8 @@ ios = replace_once(
                   cubeb_ios_audio_configuration());
           for (const auto& entry : sAudioSessionListeners) {
             entry.second.stale_commit_retry_generation = routeGeneration;
-            entry.second.stale_commit_retries = 0;""",
+            entry.second.stale_commit_retries = 0;
+            entry.second.stale_commit_recovery_generation = 0;""",
     "record route generation before cross-context callback fanout",
 )
 ios = replace_once(
@@ -1255,6 +1257,7 @@ ios = replace_once(
         generation,
         0,
         generation,
+        0,
         0,
     };""",
     "initialize listener with current process route generation",
@@ -1334,6 +1337,7 @@ ios = replace_function(
       listener->second.configuration = [candidate copy];
       listener->second.configuration_generation = generation;
       listener->second.stale_commit_retries = 0;
+      listener->second.stale_commit_recovery_generation = 0;
     }
     // A stale completion may clear only the candidate it owns, and only
     // while another bounded retry will be dispatched. Once the retry budget
@@ -1358,6 +1362,32 @@ ios = replace_function(
       if (retryQueue && retryCallback) {
         dispatch_async(retryQueue, ^{
           retryCallback(aContext);
+        });
+      }
+    } else if (!committed &&
+               listener->second.stale_commit_recovery_generation != generation) {
+      // Immediate retries are exhausted. Schedule exactly one delayed
+      // recovery for this generation so a transient route/session race does
+      // not leave an active stream stale until an unrelated future event.
+      // The delayed block revalidates listener registration before invoking
+      // the callback; it never dereferences aContext after listener removal.
+      listener->second.stale_commit_recovery_generation = generation;
+      dispatch_queue_t recoveryQueue = listener->second.queue;
+      void (*recoveryCallback)(void*) = listener->second.route_callback;
+      if (recoveryQueue && recoveryCallback) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 250 * NSEC_PER_MSEC),
+                       recoveryQueue, ^{
+          bool listenerStillOwnsRecovery = false;
+          @synchronized([AVAudioSession class]) {
+            auto current = sAudioSessionListeners.find(aContext);
+            listenerStillOwnsRecovery =
+                current != sAudioSessionListeners.end() &&
+                current->second.stale_commit_recovery_generation == generation &&
+                current->second.pending_generation == generation;
+          }
+          if (listenerStillOwnsRecovery) {
+            recoveryCallback(aContext);
+          }
         });
       }
     }
