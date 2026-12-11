@@ -240,4 +240,4 @@ for required in (
         raise SystemExit(f"Built-in Reader View integration is missing: {required}")
 print("Third-party add-on backup routes are disabled; built-in Reader View remains connected.")
 PY
-\necho "All optimized app and Gecko source checks passed."\n
+echo "All optimized app and Gecko source checks passed."
