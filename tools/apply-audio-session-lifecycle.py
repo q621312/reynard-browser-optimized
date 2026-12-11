@@ -956,7 +956,9 @@ static void cubeb_ios_stream_interruption_callback(void* aContext,
     return;
   }
   if (cubeb_ios_resume_audio_session()) {
-    cubeb_ios_reinit_stream_on_queue(aContext, 0);
+    uint64_t expectedGeneration = 0;
+    cubeb_ios_update_audio_route(aContext, &expectedGeneration);
+    cubeb_ios_reinit_stream_on_queue(aContext, expectedGeneration);
   }
 }
 
@@ -971,7 +973,9 @@ static void cubeb_ios_stream_route_callback(void* aContext) {
 
 static void cubeb_ios_stream_reset_callback(void* aContext) {
   if (cubeb_ios_resume_audio_session()) {
-    cubeb_ios_reinit_stream_on_queue(aContext, 0);
+    uint64_t expectedGeneration = 0;
+    cubeb_ios_update_audio_route(aContext, &expectedGeneration);
+    cubeb_ios_reinit_stream_on_queue(aContext, expectedGeneration);
   }
 }
 #endif
