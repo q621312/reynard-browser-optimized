@@ -730,6 +730,11 @@ require("return committed;" in commit_body,
         "Route commit does not report whether the hardware snapshot is still current")
 require("return false;" in commit_body,
         "Route commit does not reject missing or stale pending snapshots")
+require("const bool scheduleRetry =" in commit_body and
+        "if (ownsCandidate && (committed || scheduleRetry))" in commit_body,
+        "Retry exhaustion must preserve the uncommitted route candidate for later recovery")
+require("listener->second.pending_generation = 0;" in commit_body,
+        "Successful commits and scheduled retries must retire only their owned candidate")
 require("!cubeb_ios_commit_audio_route(stm)" in outer_start,
         "Outer stream start can proceed after a stale route commit")
 require(re.search(
