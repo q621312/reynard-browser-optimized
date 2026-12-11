@@ -748,8 +748,14 @@ require("cubeb_ios_configure_preferred_output_channels_locked(nullptr)" in relea
         "cubeb_ios_configure_preferred_output_channels_locked(nullptr)" in resume and
         "cubeb_ios_configure_preferred_output_channels_locked(nullptr)" in end_reconfiguration,
         "Release, resume, and route completion must recompute aggregate output-channel policy")
+existing_branch = acquire[acquire.find("auto existing = sActiveStreams.find(aStream)"):]
+                   acquire.find("// Route reinitialization calls the ordinary internal start path")]
+require(re.search(r"if \(existing != sActiveStreams.end\(\)\) \{[\s\S]*?return true;", existing_branch) is not None and
+        "cubeb_ios_configure_audio_session_locked" not in existing_branch and
+        "cubeb_ios_configure_preferred_output_channels_locked" not in existing_branch,
+        "A duplicate acquisition of an already-owned stream must be an idempotent no-op")
 require("cubeb_ios_configure_preferred_output_channels_locked(nullptr)" in acquire,
-        "Existing/restarting owners do not reapply output-channel policy after activation")
+        "A pending route-rebuild owner does not reapply its aggregate channel policy after activation")
 candidate_activation = acquire.find("setActive:YES error:&activationError")
 candidate_channels = acquire.find("cubeb_ios_configure_preferred_output_channels_locked(&candidate)")
 candidate_commit = acquire.find("sActiveStreams.emplace(aStream, candidate)")
