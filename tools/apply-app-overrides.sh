@@ -137,6 +137,84 @@ PY
     continue
   fi
 
+  # Third-party add-on import/export is not part of the supported iOS product.
+  # Keep legacy archive parsing safe: extension JSON is recognized but ignored.
+  if [[ "$name" == "0013-remove-third-party-addon-backup-paths.patch" ]]; then
+    python3 - "$SOURCE_ROOT" <<'PY'
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+files = {
+    "models": root / "browser/Reynard/Client/UserData/UserDataModels.swift",
+    "importer": root / "browser/Reynard/Client/UserData/UserDataImporter.swift",
+    "exporter": root / "browser/Reynard/Client/UserData/UserDataExporter.swift",
+    "utils": root / "browser/Reynard/Client/Interface/Library/Settings/Sections/DataManagement/Import+Export/ImportExportViewUtils.swift",
+    "export_ui": root / "browser/Reynard/Client/Interface/Library/Settings/Sections/DataManagement/Import+Export/ExportPreferencesViewController.swift",
+    "summary": root / "browser/Reynard/Client/Interface/Library/Settings/Sections/DataManagement/Import+Export/ImportDataSummary.swift",
+}
+sources = {key: path.read_text() for key, path in files.items()}
+
+def replace_once(key, old, new, label):
+    source = sources[key]
+    old_count = source.count(old)
+    if old_count == 1:
+        sources[key] = source.replace(old, new, 1)
+        return
+    if old_count == 0 and new in source:
+        return
+    raise SystemExit(f"{label}: expected one exact upstream block or an already-applied replacement; found {old_count}")
+
+# Shared data model: only bookmarks and browsing history remain exportable/importable.
+replace_once("models", "    case history\\n    case extensions", "    case history", "UserDataType cases")
+replace_once("models", "        case .history:\\n            return \\"History.json\\"\\n        case .extensions:\\n            return \\"Extensions.json\\"", "        case .history:\\n            return \\"History.json\\"", "UserDataType filenames")
+replace_once("models", "    case history(fileName: String, report: HistoryImportReport)\\n    case extensions(fileName: String, report: AddonImportReport)", "    case history(fileName: String, report: HistoryImportReport)", "UserDataImportResult cases")
+replace_once("models", "    case unsupportedSafariExtensions\\n", "", "obsolete Safari extension error")
+replace_once("models", "        case .unsupportedSafariExtensions:\\n            return \\"Safari extension information cannot be used to reinstall Firefox add-ons.\\"\\n", "", "obsolete Safari extension error description")
+replace_once("models", "The file does not contain supported bookmarks, history, or add-on data.", "The file does not contain supported bookmarks or history data.", "unsupported-file message")
+replace_once("models", "Choose bookmarks for HTML, history or add-ons for JSON, or a ZIP for multiple categories.", "Choose bookmarks for HTML, history for JSON, or a ZIP for both categories.", "export-selection message")
+
+# Importer: legacy extension JSON is intentionally ignored, never installed.
+replace_once("importer", "                case .extensions:\\n                    let result = try await AddonImporter.importAddons(from: source.url)\\n                    report.results.append(.extensions(fileName: source.name, report: result))\\n                case .safariExtensions:\\n                    report.results.append(.skipped(\\n                        fileName: source.name,\\n                        reason: UserDataError.unsupportedSafariExtensions.localizedDescription\\n                    ))", "                case .safariExtensions:\\n                    report.results.append(.skipped(fileName: source.name, reason: UserDataError.unsupportedFile.localizedDescription))", "importer extension restore branches")
+replace_once("importer", "        case chromeHistory\\n        case extensions\\n        case safariExtensions", "        case chromeHistory\\n        case safariExtensions", "importer format cases")
+replace_once("importer", "            case .extensions, .safariExtensions:\\n                return .extensions", "            case .safariExtensions:\\n                return .history", "importer data type mapping")
+replace_once("importer", "            return .extensions\\n        default:", "            throw UserDataError.unsupportedFile\\n        default:", "legacy extensions JSON detection")
+
+# Exporter: no AddonExporter route and no add-on-only JSON export selection.
+replace_once("exporter", '        case "json" where types == [.history] || types == [.extensions]:', '        case "json" where types == [.history]:', "JSON export selection")
+replace_once("exporter", "            case .history:\\n                count = try await SafariHistoryExporter.exportHistory(to: destination)\\n            case .extensions:\\n                count = try await AddonExporter.exportAddons(to: destination)", "            case .history:\\n                count = try await SafariHistoryExporter.exportHistory(to: destination)", "exporter add-on route")
+
+# Import/export presentation no longer exposes add-ons as a data category.
+replace_once("utils", "        case .history:\\n            return NSLocalizedString(\\"History\\", comment: \\"\\")\\n        case .extensions:\\n            return NSLocalizedString(\\"Add-ons\\", comment: \\"\\")", "        case .history:\\n            return NSLocalizedString(\\"History\\", comment: \\"\\")", "data type title")
+replace_once("utils", "        case .history:\\n            return \\"reynard.clock\\"\\n        case .extensions:\\n            return \\"reynard.puzzlepiece.extension\\"", "        case .history:\\n            return \\"reynard.clock\\"", "data type icon")
+replace_once("utils", "        case .history:\\n            return String.localizedStringWithFormat(NSLocalizedString(\\"%d websites\\", comment: \\"Website count\\"), count)\\n        case .extensions:\\n            return String.localizedStringWithFormat(NSLocalizedString(\\"%d add-ons\\", comment: \\"Add-on count\\"), count)", "        case .history:\\n            return String.localizedStringWithFormat(NSLocalizedString(\\"%d websites\\", comment: \\"Website count\\"), count)", "data type count")
+replace_once("export_ui", "                    case .history:\\n                        self.counts[type] = await HistoryStore.shared.siteCount()\\n                    case .extensions:\\n                        self.counts[type] = try await AddonRuntime.shared.list().filter { !$0.isBuiltIn }.count", "                    case .history:\\n                        self.counts[type] = await HistoryStore.shared.siteCount()", "export add-on count")
+replace_once("export_ui", "Export your bookmarks, history, and other browser data to a file that can be imported into other browsers.", "Export your bookmarks and browsing history to a file that can be imported into other browsers.", "export introduction")
+replace_once("summary", "        case .extensions(_, let report):\\n            let imported = report.restoredAddonCount + report.partiallyRestoredAddonCount\\n            if imported > 0 {\\n                hasImportedData = true\\n            }\\n            \\n            let skipped = Set(report.issues.map(\\\\.addonID)).count - report.partiallyRestoredAddonCount\\n            counts[.extensions, default: Counts()].imported += imported\\n            counts[.extensions, default: Counts()].skipped += skipped\\n            if report.partiallyRestoredAddonCount > 0 {\\n                hasUnrestoredAddonSettings = true\\n            }\\n", "", "import summary add-on result")
+replace_once("summary", "    private var hasUnrestoredAddonSettings = false\\n", "", "import summary add-on state")
+replace_once("summary", "        if type == .extensions, hasUnrestoredAddonSettings {\\n            subtitle += \\"\\n\\" + NSLocalizedString(\\"Some add-on settings couldn’t be restored.\\", comment: \\"\\")\\n        }\\n", "", "import summary add-on warning")
+
+# Guard against a partially transformed or still reachable third-party backup path.
+checks = {
+    "models": ["case extensions", "AddonImportReport"],
+    "importer": ["AddonImporter.importAddons", "case .extensions", "return .extensions"],
+    "exporter": ["AddonExporter.exportAddons", "case .extensions", "types == [.extensions]"],
+    "utils": ["case .extensions", "Add-ons"],
+    "export_ui": ["AddonRuntime.shared.list", "case .extensions"],
+    "summary": ["case .extensions", "hasUnrestoredAddonSettings", ".extensions"],
+}
+for key, needles in checks.items():
+    for needle in needles:
+        if needle in sources[key]:
+            raise SystemExit(f"Third-party add-on backup reference remains in {files[key].name}: {needle}")
+
+for key, path in files.items():
+    path.write_text(sources[key])
+print("Applied: 0013-remove-third-party-addon-backup-paths.patch (guarded exact replacements)")
+PY
+    continue
+  fi
+
   # Session flush coalescing is applied with guarded exact replacements because
   # git-apply context matching is unreliable for this upstream file's whitespace.
   if [[ "$name" == "0004-coalesce-background-session-flush.patch" ]]; then
