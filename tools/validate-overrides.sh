@@ -172,22 +172,43 @@ if grep -Fq 'case .addons' "$SOURCE_ROOT/browser/Reynard/Client/Interface/Librar
   echo "Third-party add-ons settings entry is still exposed." >&2
   exit 1
 fi
-require "browser/Reynard/Client/Interface/BrowserViewController+AddressBar.swift" 'func addressBarAddonItems(_ addressBar: AddressBar) -> [AddressBarMenu.AddonItem]'
-python3 - "$SOURCE_ROOT/browser/Reynard/Client/Interface/BrowserViewController+AddressBar.swift" <<'PY'
+# The dead third-party add-on coordinator/router and address-bar menu are removed.
+python3 - "$SOURCE_ROOT" <<'PY'
 from pathlib import Path
 import sys
 
-source = Path(sys.argv[1]).read_text()
-start = source.index("func addressBarAddonItems(")
-end = source.index("func addressBar(_ addressBar: AddressBar, didSelectAddon", start)
-handler = source[start:end]
-if "return []" not in handler or "currentSiteMenuItems" in handler or "menuIcon(" in handler:
-    raise SystemExit("Third-party add-on actions are still exposed in the address-bar menu.")
-if "addonCoordinator.prepareMenuIcons()" in source:
-    raise SystemExit("Third-party add-on menu icons are still preloaded during address-bar refresh.")
-print("Third-party add-on settings and address-bar entry points are disabled.")
-PY
+root = Path(sys.argv[1])
+removed = (
+    "browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift",
+    "browser/Reynard/Client/Interface/Addons/AddonEventRouter.swift",
+    "browser/Reynard/Client/Interface/BrowserViewController+Addons.swift",
+)
+for relative in removed:
+    if (root / relative).exists():
+        raise SystemExit(f"Dead third-party add-on coordinator source remains: {relative}")
 
+for relative in (
+    "browser/Reynard/Client/Interface/BrowserViewController.swift",
+    "browser/Reynard/Client/Interface/BrowserViewController+AddressBar.swift",
+    "browser/Reynard/Client/Interface/Chrome/AddressBar/AddressBar.swift",
+    "browser/Reynard/Client/Interface/Chrome/AddressBar/AddressBarMenu.swift",
+):
+    source = (root / relative).read_text()
+    for forbidden in ("AddonCoordinator", "AddonEventRouter", "AddonMenuItem", "AddonItem", "addonsMenu", "addressBarAddonItems", "didSelectAddon"):
+        if forbidden in source:
+            raise SystemExit(f"Third-party add-on menu integration remains in {relative}: {forbidden}")
+
+address_bar = (root / "browser/Reynard/Client/Interface/Chrome/AddressBar/AddressBar.swift").read_text()
+menu = (root / "browser/Reynard/Client/Interface/Chrome/AddressBar/AddressBarMenu.swift").read_text()
+if "private var pageMenu: UIMenu?" not in address_bar or "AddressBarMenu.makeMenu(" not in address_bar:
+    raise SystemExit("Ordinary address-bar page menu was not preserved")
+for required in ("onShowReader", "onFindInPage", "onPageZoom", "onChangeWebsiteMode"):
+    if required not in address_bar and required not in menu:
+        raise SystemExit(f"Ordinary page-menu action missing after add-on menu removal: {required}")
+if "downloadsCoordinator.process(response, for: tab)" not in (root / "browser/Reynard/Client/Interface/BrowserViewController+TabManager.swift").read_text():
+    raise SystemExit("Normal browser downloads are no longer connected")
+print("Dead third-party coordinator/router and address-bar add-on menu removed; normal page menu and downloads remain.")
+PY
 
 # Third-party add-on backup routes are removed; Reader View remains built in.
 python3 - "$SOURCE_ROOT" <<'PY'
