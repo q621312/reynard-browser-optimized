@@ -725,7 +725,8 @@ def edit_outer_start(body):
   // Activation can change category, sample rate, channel count or route.
   // Compare against the stream listener's setup-time snapshot and rebuild
   // under the already-held Context lock before starting the AudioUnits.
-  if (cubeb_ios_update_audio_route(stm)) {
+  uint64_t expected_route_generation = 0;
+  if (cubeb_ios_update_audio_route(stm, &expected_route_generation)) {
     int reinit_result =
         audiounit_reinit_stream_locked(stm, DEV_INPUT | DEV_OUTPUT);
     if (reinit_result != CUBEB_OK) {
@@ -735,7 +736,7 @@ def edit_outer_start(body):
     // Do not start an AudioUnit whose route snapshot became stale while
     // another Context changed the process-wide AVAudioSession configuration.
     // The commit helper schedules a bounded retry on this Context's queue.
-    if (!cubeb_ios_commit_audio_route(stm)) {
+    if (!cubeb_ios_commit_audio_route(stm, expected_route_generation)) {
       cubeb_ios_release_audio_session(stm);
       return CUBEB_ERROR;
     }
@@ -888,8 +889,8 @@ extern "C" bool cubeb_ios_add_audio_session_listener(
     void (*aInterruptionCallback)(void*, bool, bool),
     void (*aRouteCallback)(void*), void (*aResetCallback)(void*));
 extern "C" void cubeb_ios_remove_audio_session_listener(void* aContext);
-extern "C" bool cubeb_ios_update_audio_route(void* aContext);
-extern "C" bool cubeb_ios_commit_audio_route(void* aContext);
+extern "C" bool cubeb_ios_update_audio_route(void* aContext, uint64_t* aGeneration);
+extern "C" bool cubeb_ios_commit_audio_route(void* aContext, uint64_t aExpectedGeneration);
 extern "C" bool cubeb_ios_begin_audio_session_reconfiguration(void* aStream);
 extern "C" void cubeb_ios_end_audio_session_reconfiguration(
     void* aStream, bool aRebuildSucceeded);
@@ -911,7 +912,8 @@ has_input(cubeb_stream * stm)""",
 // These callbacks already run on the owning context's serial queue.
 // Do not enqueue a second task: the destroy barrier must drain the actual
 // rebuild operation before the stream object can be released.
-static void cubeb_ios_reinit_stream_on_queue(void* aContext) {
+static void cubeb_ios_reinit_stream_on_queue(void* aContext,
+                                                uint64_t aExpectedGeneration) {
   cubeb_stream* stm = static_cast<cubeb_stream*>(aContext);
   if (!stm || stm->destroy_pending.load() ||
       std::atomic_exchange(&stm->reinit_pending, true)) {
@@ -939,7 +941,10 @@ static void cubeb_ios_reinit_stream_on_queue(void* aContext) {
   }
 
   // Do not consume a route change until its AudioUnit rebuild succeeds.
-  cubeb_ios_commit_audio_route(stm);
+  if (aExpectedGeneration &&
+      !cubeb_ios_commit_audio_route(stm, aExpectedGeneration)) {
+    LOG("(%p) Route changed again while rebuilding the AudioUnit.", stm);
+  }
   stm->switching_device = false;
   stm->reinit_pending = false;
 }
@@ -951,15 +956,16 @@ static void cubeb_ios_stream_interruption_callback(void* aContext,
     return;
   }
   if (cubeb_ios_resume_audio_session()) {
-    cubeb_ios_reinit_stream_on_queue(aContext);
+    cubeb_ios_reinit_stream_on_queue(aContext, 0);
   }
 }
 
 static void cubeb_ios_stream_route_callback(void* aContext) {
   // Ignore notifications that do not change this stream's effective route
   // or process-wide AVAudioSession configuration.
-  if (cubeb_ios_update_audio_route(aContext)) {
-    cubeb_ios_reinit_stream_on_queue(aContext);
+  uint64_t expectedGeneration = 0;
+  if (cubeb_ios_update_audio_route(aContext, &expectedGeneration)) {
+    cubeb_ios_reinit_stream_on_queue(aContext, expectedGeneration);
   }
 }
 
@@ -1112,7 +1118,11 @@ ios = replace_function(
     ios,
     r'extern "C" bool cubeb_ios_update_audio_route\s*\(',
     "cubeb_ios_update_audio_route generation guard",
-    r'''extern "C" bool cubeb_ios_update_audio_route(void* aContext) {
+    r'''extern "C" bool cubeb_ios_update_audio_route(
+    void* aContext, uint64_t* aGeneration) {
+  if (aGeneration) {
+    *aGeneration = 0;
+  }
   @synchronized([AVAudioSession class]) {
     auto listener = sAudioSessionListeners.find(aContext);
     if (listener == sAudioSessionListeners.end()) {
@@ -1133,6 +1143,9 @@ ios = replace_function(
     [listener->second.pending_configuration release];
     listener->second.pending_configuration = [configuration copy];
     listener->second.pending_generation = generation;
+    if (aGeneration) {
+      *aGeneration = generation;
+    }
     return true;
   }
 }''',
@@ -1141,7 +1154,11 @@ ios = replace_function(
     ios,
     r'extern "C" bool cubeb_ios_commit_audio_route\s*\(',
     "cubeb_ios_commit_audio_route generation guard",
-    r'''extern "C" bool cubeb_ios_commit_audio_route(void* aContext) {
+    r'''extern "C" bool cubeb_ios_commit_audio_route(
+    void* aContext, uint64_t aExpectedGeneration) {
+  if (!aExpectedGeneration) {
+    return false;
+  }
   @synchronized([AVAudioSession class]) {
     auto listener = sAudioSessionListeners.find(aContext);
     if (listener == sAudioSessionListeners.end()) {
@@ -1151,23 +1168,28 @@ ios = replace_function(
     uint64_t generation =
         cubeb_ios_observe_audio_configuration_locked(configuration);
     NSArray* candidate = listener->second.pending_configuration;
-    if (!candidate) {
-      return false;
-    }
+    const bool ownsCandidate =
+        candidate && listener->second.pending_generation == aExpectedGeneration;
 
-    // Commit only if neither the effective configuration nor its observed
-    // process-wide epoch changed while this Context rebuilt its AudioUnit.
-    bool committed = [candidate isEqualToArray:configuration] &&
-                     listener->second.pending_generation == generation;
+    // The generation is captured before AudioUnit rebuild and passed back by
+    // that exact rebuild. Never acknowledge a newer candidate using hardware
+    // objects that were configured for an older route epoch.
+    bool committed = ownsCandidate &&
+                     [candidate isEqualToArray:configuration] &&
+                     aExpectedGeneration == generation;
     if (committed) {
       [listener->second.configuration release];
       listener->second.configuration = [candidate copy];
       listener->second.configuration_generation = generation;
       listener->second.stale_commit_retries = 0;
     }
-    [listener->second.pending_configuration release];
-    listener->second.pending_configuration = nil;
-    listener->second.pending_generation = 0;
+    // Do not erase a newer pending route candidate when an older rebuild
+    // completes late. Only the transaction that owns the candidate may clear it.
+    if (ownsCandidate) {
+      [listener->second.pending_configuration release];
+      listener->second.pending_configuration = nil;
+      listener->second.pending_generation = 0;
+    }
 
     if (!committed && listener->second.stale_commit_retries < 3) {
       // Bound immediate retries so continuous cross-Context session churn
