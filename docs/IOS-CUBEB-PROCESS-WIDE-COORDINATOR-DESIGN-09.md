@@ -475,3 +475,21 @@ healthy after an ownership invariant violation.
 ## Follow-up: transactional Session acquisition rollback
 
 A new stream acquisition now checks interruption and media-services-reset state before changing the process-wide category. It captures AVAudioSession activation errors and commits the stream lease only after activation succeeds. If candidate policy configuration partially succeeds but a later configuration step fails, or if setActive:YES fails, the helper recomputes the aggregate policy using only already-owned active/reconfiguring streams. This prevents a failed new stream from leaving its recording/category requirements applied to other streams without owning a lease. Rollback is best-effort: an AVAudioSession API failure may still prevent restoration, and fault-injection/runtime validation remains pending.
+
+## Follow-up: retain and retry failed final-owner deactivation
+
+Final-owner release and route-rebuild completion now share a checked
+`cubeb_ios_deactivate_audio_session_if_unowned_locked` helper. It refuses to
+deactivate while either active or reconfiguring stream leases remain, records
+a failed `setActive:NO` as
+`sAudioSessionDeactivationPending`, and logs the failure rather than treating
+an empty registry as proof that the OS session is inactive.
+
+A later release retries the pending deactivation even if that stream identity
+no longer has a lease. Idle interruption/media-services recovery also retries
+instead of reactivating an ownerless session. A successful activation by a
+new or restarting owner clears the pending marker because the process session
+is once again intentionally active. The static validator checks the shared
+guard, pending-state transitions, and retry call sites. This is source-level
+protection only; AVAudioSession failure injection and device behavior remain
+unverified.
