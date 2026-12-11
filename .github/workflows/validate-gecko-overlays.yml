@@ -2,9 +2,6 @@ name: Validate Optimized Gecko Overlays
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - implementation/gecko-low-resource
 
 permissions:
   contents: read
