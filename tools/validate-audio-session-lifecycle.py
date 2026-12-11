@@ -289,6 +289,11 @@ outer_start = function_body(
     r'audiounit_stream_start\s*\(cubeb_stream \*\s*stm\s*\)',
     "audiounit_stream_start",
 )
+outer_stop = function_body(
+    cpp,
+    r'audiounit_stream_stop\s*\(cubeb_stream \*\s*stm\s*\)',
+    "audiounit_stream_stop",
+)
 stream_init = function_body(
     cpp,
     r'audiounit_stream_init\s*\(',
@@ -692,6 +697,24 @@ require("preserving initialized input unit" in start,
         "A failed rollback stop must be explicitly reported without uninitializing the live unit")
 require("AudioUnitUninitialize/input rollback" in start,
         "Failed voice-processing start does not unwind input-unit initialization")
+require("ios_session_stop_failed = !input_stopped_for_rollback" in start and
+        "retaining initialized input unit and Session lease" in start,
+        "A failed input stop during start rollback must retain the process Session lease")
+require("if (!stm->ios_session_stop_failed.load())" in start and
+        "retaining AVAudioSession lease" in start,
+        "Failed-start rollback must not release a Session lease while an AudioUnit may still run")
+require("ios_session_stop_failed.load()" in outer_start and
+        "refusing restart until the previous AudioUnit stop succeeds" in outer_start,
+        "A stream with an unresolved stop failure must not be restarted over a possibly running AudioUnit")
+require("ios_session_stop_failed.load()" in outer_stop and
+        "return CUBEB_ERROR" in outer_stop,
+        "Public stop must report AudioUnit stop failure before sending STOPPED")
+require("ios_session_stop_failed = true" in stop and
+        "AudioOutputUnitStop (input) failed" in stop and
+        "AudioOutputUnitStop (output) failed" in stop,
+        "Internal stop must capture both input and output AudioUnit stop failures")
+require("!stm->ios_session_stop_failed.load()" in stop,
+        "A failed AudioUnit stop must preserve its process-wide Session lease")
 require("audiounit_restore_output(stm)" in start,
         "Failed voice-processing start does not restore previously shared outputs")
 require("setActive:NO" in deactivate_if_unowned and
