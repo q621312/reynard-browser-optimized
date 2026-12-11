@@ -885,6 +885,9 @@ extern "C" bool cubeb_ios_add_audio_session_listener(
 extern "C" void cubeb_ios_remove_audio_session_listener(void* aContext);
 extern "C" bool cubeb_ios_update_audio_route(void* aContext);
 extern "C" void cubeb_ios_commit_audio_route(void* aContext);
+extern "C" bool cubeb_ios_begin_audio_session_reconfiguration(void* aStream);
+extern "C" void cubeb_ios_end_audio_session_reconfiguration(
+    void* aStream, bool aRebuildSucceeded);
 extern "C" bool cubeb_ios_resume_audio_session(void);
 #endif
 """,
