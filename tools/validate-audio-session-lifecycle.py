@@ -411,7 +411,7 @@ require("stm->switching_device = false;" in
         ios_rebuild_callback[:error_callback],
         "Route rebuild error callback may destroy a stream with transition flags still set")
 
-lock_release_marker = "  }\\n\\n  // The callback may synchronously destroy stm."
+lock_release_marker = "  }" + chr(10) + chr(10) + "  // The callback may synchronously destroy stm."
 require("bool notifyError = false;" in ios_rebuild_callback and
         "if (notifyError)" in ios_rebuild_callback and
         lock_release_marker in ios_rebuild_callback and
