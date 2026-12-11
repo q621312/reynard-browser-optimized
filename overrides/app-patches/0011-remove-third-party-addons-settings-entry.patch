@@ -8,13 +8,13 @@ diff --git a/browser/Reynard/Client/Interface/Library/Settings/Sections/General/
          case browsing
          case search
          case newTab
-@@ -25,4 +24,2 @@
+@@ -25,5 +24,3 @@
          switch Row.allCases[index] {
 -        case .addons:
 -            return SettingsViewUtils.disclosureCell(title: NSLocalizedString("Add-ons", comment: ""))
          case .browsing:
              return SettingsViewUtils.disclosureCell(title: NSLocalizedString("Browsing", comment: ""))
-@@ -46,4 +42,2 @@
+@@ -46,6 +43,4 @@
          let destination: UIViewController
          switch Row.allCases[index] {
 -        case .addons:
