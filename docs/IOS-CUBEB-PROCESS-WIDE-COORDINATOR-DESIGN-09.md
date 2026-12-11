@@ -464,6 +464,12 @@ stream follows the existing error-notification path instead. This closes the
 previous gap where a failed `begin` could be followed by an unprotected
 rebuild, allowing another Context's category/route update to race it.
 
+Lease restoration at the end of a rebuild now uses checked `emplace`
+rather than map indexing. If an active entry already exists for that stream,
+the helper refuses to overwrite it and reports the overlapping state. The
+pending lease is retained for terminal cleanup, so a later stream release can
+remove both entries instead of silently losing one ownership record.
+
 ## Follow-up: transactional Session acquisition rollback
 
 A new stream acquisition now checks interruption and media-services-reset state before changing the process-wide category. It captures AVAudioSession activation errors and commits the stream lease only after activation succeeds. If candidate policy configuration partially succeeds but a later configuration step fails, or if setActive:YES fails, the helper recomputes the aggregate policy using only already-owned active/reconfiguring streams. This prevents a failed new stream from leaving its recording/category requirements applied to other streams without owning a lease. Rollback is best-effort: an AVAudioSession API failure may still prevent restoration, and fault-injection/runtime validation remains pending.
