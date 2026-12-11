@@ -1046,6 +1046,58 @@ cpp = replace_function(
     ),
 )
 
+# Close each distinct AudioUnit exactly once. Full-duplex configurations can
+# share an AudioUnit pointer, so blindly disposing input and output separately
+# risks a double uninitialize/dispose.
+cpp = replace_function(
+    cpp, r'audiounit_close_stream\s*\(cubeb_stream \*\s*stm\s*\)',
+    "audiounit_close_stream distinct-unit cleanup",
+    lambda body: replace_once(
+        body,
+        """  if (stm->input_unit) {
+    AudioUnitUninitialize(stm->input_unit);
+    AudioComponentInstanceDispose(stm->input_unit);
+    stm->input_unit = nullptr;
+  }
+
+  stm->input_linear_buffer.reset();
+
+  if (stm->output_unit) {
+    AudioUnitUninitialize(stm->output_unit);
+    AudioComponentInstanceDispose(stm->output_unit);
+    stm->output_unit = nullptr;
+  }""",
+        """  AudioUnit input_unit = stm->input_unit;
+  AudioUnit output_unit = stm->output_unit;
+  if (input_unit) {
+    OSStatus uninitialize_result = AudioUnitUninitialize(input_unit);
+    if (uninitialize_result != noErr) {
+      LOG("AudioUnitUninitialize/input close rv=%d", uninitialize_result);
+    }
+    OSStatus dispose_result = AudioComponentInstanceDispose(input_unit);
+    if (dispose_result != noErr) {
+      LOG("AudioComponentInstanceDispose/input close rv=%d", dispose_result);
+    }
+  }
+
+  stm->input_linear_buffer.reset();
+
+  if (output_unit && output_unit != input_unit) {
+    OSStatus uninitialize_result = AudioUnitUninitialize(output_unit);
+    if (uninitialize_result != noErr) {
+      LOG("AudioUnitUninitialize/output close rv=%d", uninitialize_result);
+    }
+    OSStatus dispose_result = AudioComponentInstanceDispose(output_unit);
+    if (dispose_result != noErr) {
+      LOG("AudioComponentInstanceDispose/output close rv=%d", dispose_result);
+    }
+  }
+  stm->input_unit = nullptr;
+  stm->output_unit = nullptr;""",
+        "dispose each distinct AudioUnit once and report cleanup errors",
+    ),
+)
+
 # Destroy is an idempotent last-resort release for playback and capture alike.
 cpp = replace_function(
     cpp, r'audiounit_stream_destroy_internal\s*\(cubeb_stream \*\s*stm\s*\)',
