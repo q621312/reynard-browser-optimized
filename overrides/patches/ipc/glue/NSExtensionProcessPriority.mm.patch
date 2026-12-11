@@ -21,7 +21,7 @@ index 000000000000..db409809794d
 +NS_ASSUME_NONNULL_BEGIN
 +
 +@interface NSObject (RunningBoardServices)
-+ (void)invalidate;
++- (void)invalidate;
 ++ (id)targetWithPid:(pid_t)pid;
 ++ (id)attributeWithDomain:(NSString*)domain name:(NSString*)name;
 +- (id)initWithExplanation:(NSString*)explanation
