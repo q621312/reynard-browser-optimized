@@ -1228,11 +1228,35 @@ cpp = replace_once(
 # Connect process-wide AVAudioSession notifications to each stream's lifetime.
 cpp = replace_once(
     cpp,
-    """#if !TARGET_OS_IPHONE
+    """#if TARGET_OS_IPHONE
+static void
+audiounit_reconfigure_context(cubeb * context);
+static void
+audiounit_reconfigure_async(cubeb * context);
+static void
+audiounit_handle_route_change(void * user_ptr);
+static void
+audiounit_handle_media_services_reset(void * user_ptr);
+static void
+audiounit_handle_interruption(void * user_ptr, bool interrupted,
+                              bool should_resume);
+#else
 static void
 audiounit_reinit_stream_async(cubeb_stream * stm, device_flags_value flags);
 #endif""",
-    """#if !TARGET_OS_IPHONE
+    """#if TARGET_OS_IPHONE
+static void
+audiounit_reconfigure_context(cubeb * context);
+static void
+audiounit_reconfigure_async(cubeb * context);
+static void
+audiounit_handle_route_change(void * user_ptr);
+static void
+audiounit_handle_media_services_reset(void * user_ptr);
+static void
+audiounit_handle_interruption(void * user_ptr, bool interrupted,
+                              bool should_resume);
+#else
 static void
 audiounit_reinit_stream_async(cubeb_stream * stm, device_flags_value flags);
 #endif
