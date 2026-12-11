@@ -537,24 +537,17 @@ import sys
 
 path = Path(sys.argv[1])
 source = path.read_text()
-block = """    private func shouldInterceptAMOInstall(_ response: WebResponse) -> Bool {
-        guard let url = URL(string: response.uri),
-              url.host?.lowercased() == "addons.mozilla.org" else {
-            return false
-        }
-
-        let path = url.path.lowercased()
-        return path.contains("/firefox/downloads/file/") && path.hasSuffix(".xpi")
-    }
-
-"""
-if source.count(block) == 1:
-    source = source.replace(block, "", 1)
-elif source.count(block) == 0:
-    if "shouldInterceptAMOInstall" in source:
-        raise SystemExit("AMO XPI detector has an unexpected shape; refusing partial removal")
-else:
-    raise SystemExit(f"Expected one AMO XPI detector, found {source.count(block)}")
+start_marker = "    private func shouldInterceptAMOInstall("
+end_marker = "    // MARK: - Presentation"
+if start_marker in source:
+    start = source.index(start_marker)
+    end = source.index(end_marker, start)
+    block = source[start:end]
+    if block.count("private func ") != 1 or "addons.mozilla.org" not in block or ".xpi" not in block:
+        raise SystemExit("AMO XPI detector block did not match expected single-function shape")
+    source = source[:start] + source[end:]
+elif "shouldInterceptAMOInstall" in source:
+    raise SystemExit("Unexpected AMO XPI detector reference remains")
 
 if "shouldInterceptAMOInstall" in source or "addons.mozilla.org" in source:
     raise SystemExit("Dead AMO XPI detector references remain")
