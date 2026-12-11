@@ -549,7 +549,8 @@ extern "C" bool cubeb_ios_acquire_audio_session(
     void * aStream, bool aRecording, bool aVoiceProcessing,
     uint32_t aPreferredOutputChannels);
 extern "C" bool cubeb_ios_begin_audio_session_reconfiguration(void * aStream);
-extern "C" void cubeb_ios_end_audio_session_reconfiguration(void * aStream);""",
+extern "C" bool cubeb_ios_end_audio_session_reconfiguration(
+    void * aStream, bool aRebuildSucceeded);""",
     "replace C++ helper declarations",
 )
 
