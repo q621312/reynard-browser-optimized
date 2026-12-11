@@ -181,6 +181,7 @@ root = Path(sys.argv[1])
 removed = (
     "browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift",
     "browser/Reynard/Client/Interface/Addons/AddonEventRouter.swift",
+    "browser/Reynard/Client/Interface/Addons/AddonMenuItem.swift",
     "browser/Reynard/Client/Interface/BrowserViewController+Addons.swift",
 )
 for relative in removed:
@@ -207,6 +208,11 @@ for required in ("onShowReader", "onFindInPage", "onPageZoom", "onChangeWebsiteM
         raise SystemExit(f"Ordinary page-menu action missing after add-on menu removal: {required}")
 if "downloadsCoordinator.process(response, for: tab)" not in (root / "browser/Reynard/Client/Interface/BrowserViewController+TabManager.swift").read_text():
     raise SystemExit("Normal browser downloads are no longer connected")
+for path in root.rglob("*.swift"):
+    source = path.read_text()
+    for forbidden in ("AddonCoordinator", "AddonEventRouter", "AddonMenuItem"):
+        if forbidden in source:
+            raise SystemExit(f"Residual third-party add-on runtime/menu reference in {path.relative_to(root)}: {forbidden}")
 print("Dead third-party coordinator/router and address-bar add-on menu removed; normal page menu and downloads remain.")
 PY
 
