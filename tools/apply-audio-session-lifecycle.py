@@ -1021,6 +1021,7 @@ ios = replace_once(
     """  NSArray* output_devices;
   uint64_t configuration_generation;
   uint64_t pending_generation;
+  unsigned int stale_commit_retries;
 };""",
     "add per-listener route generation",
 )
@@ -1064,7 +1065,8 @@ ios = replace_once(
         @synchronized([AVAudioSession class]) {
           cubeb_ios_observe_audio_configuration_locked(
               cubeb_ios_audio_configuration());
-          for (const auto& entry : sAudioSessionListeners) {""",
+          for (const auto& entry : sAudioSessionListeners) {
+            entry.second.stale_commit_retries = 0;""",
     "record route generation before cross-context callback fanout",
 )
 ios = replace_once(
@@ -1091,6 +1093,7 @@ ios = replace_once(
         [cubeb_ios_input_device_snapshot() copy],
         [outputs copy],
         generation,
+        0,
         0,
     };""",
     "initialize listener with current process route generation",
@@ -1150,17 +1153,17 @@ ios = replace_function(
       [listener->second.configuration release];
       listener->second.configuration = [candidate copy];
       listener->second.configuration_generation = generation;
+      listener->second.stale_commit_retries = 0;
     }
     [listener->second.pending_configuration release];
     listener->second.pending_configuration = nil;
     listener->second.pending_generation = 0;
 
-    if (!committed) {
-      // The process-wide session changed while this Context rebuilt. A route
-      // notification is not guaranteed for every session mutation (for
-      // example, category/activation changes initiated by another Context).
-      // Recheck on this listener's own serial queue; never wait for another
-      // Context and never perform AudioUnit work under the session lock.
+    if (!committed && listener->second.stale_commit_retries < 3) {
+      // Bound immediate retries so continuous cross-Context session churn
+      // cannot monopolize this serial queue. A fresh route notification
+      // resets the budget; a later normal start also rechecks the epoch.
+      ++listener->second.stale_commit_retries;
       dispatch_queue_t retryQueue = listener->second.queue;
       void (*retryCallback)(void*) = listener->second.route_callback;
       if (retryQueue && retryCallback) {
