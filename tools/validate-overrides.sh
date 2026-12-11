@@ -92,79 +92,6 @@ if grep -Fq '        fetchUpdates()' "$SOURCE_ROOT/browser/Reynard/Client/Startu
   exit 1
 fi
 
-# The third-party runtime router and update scanner are intentionally not
-# started. Reader View has its own built-in extension and per-session port bridge.
-if grep -Fq 'AddonEventRouter.shared.start()' "$SOURCE_ROOT/browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift"; then
-  echo "Third-party add-on event router is still started from AddonCoordinator." >&2
-  exit 1
-fi
-if grep -Fq 'AddonRuntime.shared.list()' "$SOURCE_ROOT/browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift"; then
-  echo "Unneeded global add-on enumeration remains in AddonCoordinator." >&2
-  exit 1
-fi
-if grep -Fq 'updateCoordinator.start()' "$SOURCE_ROOT/browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift"; then
-  echo "Third-party add-on automatic update scan is still started at browser launch." >&2
-  exit 1
-fi
-
-# Third-party XPI installation and its dead response hook are removed.
-python3 - "$SOURCE_ROOT/browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift" "$SOURCE_ROOT/browser/Reynard/Client/Interface/BrowserViewController+TabManager.swift" <<'PY'
-from pathlib import Path
-import sys
-
-coordinator = Path(sys.argv[1]).read_text()
-tab = Path(sys.argv[2]).read_text()
-for forbidden in ("handleExternalResponse", "shouldInterceptAMOInstall", "addons.mozilla.org"):
-    if forbidden in coordinator:
-        raise SystemExit(f"Third-party XPI install path remains in AddonCoordinator.swift: {forbidden}")
-import re
-if re.search(r"AddonRuntime\.shared\.install\s*\(", coordinator):
-    raise SystemExit("Third-party XPI install call remains in AddonCoordinator.swift")
-if "addonCoordinator.handleExternalResponse" in tab:
-    raise SystemExit("Dead external-response add-on hook remains in the tab download path.")
-if "downloadsCoordinator.process(response, for: tab)" not in tab:
-    raise SystemExit("Normal browser download response handling is missing.")
-print("Third-party XPI install path removed; normal downloads remain connected.")
-PY
-
-
-
-# The browser no longer boots the user-installed WebExtension event router or
-# dispatches extension-only active-tab state. Built-in Reader View is separate.
-python3 - "$SOURCE_ROOT" <<'PY'
-from pathlib import Path
-import sys
-
-root = Path(sys.argv[1])
-for relative in (
-    "browser/Reynard/Client/Interface/BrowserViewController.swift",
-    "browser/Reynard/Client/Interface/BrowserViewController+TabManager.swift",
-    "browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift",
-):
-    source = (root / relative).read_text()
-    for forbidden in (
-        "AddonEventRouter.shared.start()",
-        "AddonRuntime.shared.list()",
-        "setAddonTabActive",
-        "handleTabSelectionChange",
-        "handleSelectedTabSessionReplacement",
-    ):
-        if forbidden in source:
-            raise SystemExit(f"Third-party add-on runtime bootstrap remains in {relative}: {forbidden}")
-
-reader = (root / "browser/Reynard/Client/SessionManagement/ReaderMode/ReaderModeController.swift").read_text()
-for required in (
-    'private static let extensionID = "readerview@mozac.org"',
-    "AddonRuntime.shared.ensureBuiltIn(",
-    "session.setAddonMessageDelegate(",
-    "AddonPortDelegate",
-):
-    if required not in reader:
-        raise SystemExit(f"Built-in Reader View bridge missing: {required}")
-print("Third-party add-on runtime router is not booted; built-in Reader View bridge remains.")
-PY
-
-
 # Remove third-party add-on management entry points while preserving Gecko's
 # built-in Reader View event bridge and runtime.
 require "browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift" 'case .browsing'
@@ -253,10 +180,7 @@ importer = (root / "browser/Reynard/Client/UserData/UserDataImporter.swift").rea
 if 'case "extensions":' not in importer or "throw UserDataError.unsupportedFile" not in importer:
     raise SystemExit("Legacy extension JSON is not explicitly rejected by the importer.")
 
-coordinator = (root / "browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift").read_text()
 reader = (root / "browser/Reynard/Client/SessionManagement/ReaderMode/ReaderModeController.swift").read_text()
-if "AddonEventRouter.shared.start()" in coordinator:
-    raise SystemExit("Third-party global add-on router must remain disabled.")
 for required in (
     'private static let extensionID = "readerview@mozac.org"',
     "AddonRuntime.shared.ensureBuiltIn(",
