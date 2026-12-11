@@ -983,6 +983,12 @@ static void cubeb_ios_reinit_stream_on_queue(void* aContext,
 
   auto_lock context_lock(stm->context->mutex);
   cubeb_ios_audio_transaction_guard ios_transaction_guard;
+  // Destruction may begin while this callback waits for the Context mutex.
+  // Recheck under the lifetime barrier before touching AudioUnit or leases.
+  if (stm->destroy_pending.load()) {
+    stm->reinit_pending = false;
+    return;
+  }
   stm->switching_device = true;
   stm->ios_session_reconfiguring = true;
   bool holdsSessionRequirements =
