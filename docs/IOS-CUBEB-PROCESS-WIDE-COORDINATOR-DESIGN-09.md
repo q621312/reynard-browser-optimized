@@ -580,3 +580,24 @@ This closes the missing notification path at source level; concurrent route
 churn, queue teardown races, AudioUnit rebuild success, and real background
 audio coexistence still require runtime validation. No validator, compiler,
 CI, TIPA build, or physical-device test was run.
+
+
+## Follow-up: do not uninitialize a voice-processing unit after stop failure
+
+A start rollback audit found a resource-lifecycle hazard in the output-start
+failure path. If the input AudioUnit had already started and
+`AudioOutputUnitStop` failed, the old rollback continued to call
+`AudioUnitUninitialize` on that potentially running unit. That can invalidate
+a render path that the OS may still be executing.
+
+The generated rollback now records whether the input unit was actually
+stopped. Voice-processing uninitialization occurs only after a successful
+stop (or when there was no input unit to stop). If stop fails, the initialized
+state is retained and a diagnostic is emitted so the normal stop/destroy
+lifecycle can retry cleanup without falsely claiming the unit was uninitialized.
+The validator now asserts this ordering and guard.
+
+This is a failure-path safety improvement, not a claim that the unit will
+always stop successfully. A stop failure still requires runtime fault
+injection and device-level confirmation. No validator, compiler, CI, TIPA
+build, or physical-device test was run.
