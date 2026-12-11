@@ -848,14 +848,14 @@ def split_reinit_lock(function):
         signature, "audiounit_reinit_stream(", "audiounit_reinit_stream_locked(",
         "rename lock-aware reinit helper"
     )
-    locked = (locked_signature + "{" + "\n"
-              + "#if TARGET_OS_IPHONE\n"
-              + "  cubeb_ios_audio_transaction_guard ios_transaction_guard;\n"
-              + "#endif\n" + inner)
+    locked = locked_signature + "{" + "\n" + inner
     wrapper = (
         "\n\nstatic int\naudiounit_reinit_stream(cubeb_stream * stm, "
         "device_flags_value flags)\n{\n"
         "  auto_lock context_lock(stm->context->mutex);\n"
+        "#if TARGET_OS_IPHONE\n"
+        "  cubeb_ios_audio_transaction_guard ios_transaction_guard;\n"
+        "#endif\n"
         "  return audiounit_reinit_stream_locked(stm, flags);\n"
         "}"
     )
@@ -944,11 +944,14 @@ static void cubeb_ios_reinit_stream_on_queue(void* aContext,
     return;
   }
 
+  auto_lock context_lock(stm->context->mutex);
+  cubeb_ios_audio_transaction_guard ios_transaction_guard;
   stm->switching_device = true;
   stm->ios_session_reconfiguring = true;
   bool holdsSessionRequirements =
       cubeb_ios_begin_audio_session_reconfiguration(stm);
-  int reinitResult = audiounit_reinit_stream(stm, DEV_INPUT | DEV_OUTPUT);
+  int reinitResult =
+      audiounit_reinit_stream_locked(stm, DEV_INPUT | DEV_OUTPUT);
   if (holdsSessionRequirements) {
     cubeb_ios_end_audio_session_reconfiguration(
         stm, reinitResult == CUBEB_OK);
