@@ -2,7 +2,9 @@ name: Build Optimized Reynard TIPA
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - kernel-slim/clean-base-e1e38c2
   workflow_dispatch:
 
 concurrency:
@@ -19,7 +21,7 @@ jobs:
     timeout-minutes: 360
     env:
       SCCACHE_GHA_ENABLED: "true"
-      SCCACHE_GHA_VERSION: optimized-0.24.3
+      SCCACHE_GHA_VERSION: kernel-slim-0.24.3
       MOZ_NOSPAM: "1"
     steps:
       - name: Check out private optimization overlay
@@ -40,6 +42,7 @@ jobs:
       - name: Clone pinned upstream source
         run: |
           git clone --depth 1 --branch 0.24.3 https://github.com/minh-ton/reynard-browser.git upstream
+          git -C upstream rev-parse HEAD | tee "$GITHUB_WORKSPACE/upstream-revision.txt"
 
       - name: Initialize upstream submodules
         working-directory: upstream
@@ -58,6 +61,14 @@ jobs:
         working-directory: upstream
         run: ./tools/development/update-gecko.sh
 
+      - name: Record Gecko revision and build configuration
+        working-directory: upstream
+        run: |
+          git -C engine/firefox rev-parse HEAD | tee "$GITHUB_WORKSPACE/gecko-revision.txt"
+          find . -maxdepth 4 \( -name mozconfig -o -name mozconfig.* -o -name moz.configure \) -print | sort > "$GITHUB_WORKSPACE/gecko-config-files.txt"
+          cat "$GITHUB_WORKSPACE/gecko-revision.txt"
+          cat "$GITHUB_WORKSPACE/gecko-config-files.txt"
+
       - name: Apply Gecko patches
         working-directory: upstream
         run: ./tools/development/apply-patches.sh
@@ -70,6 +81,10 @@ jobs:
         run: |
           git diff --check
           git status --short
+          if find patches -iname '*audio*mix*' -o -iname '*background*audio*' | grep -q .; then
+            echo "Audio mixing patches are forbidden on the kernel-slim branch." >&2
+            exit 1
+          fi
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -83,9 +98,9 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             ~/.mozbuild
-          key: optimized-gecko-deps-0.24.3-${{ hashFiles('upstream/engine/release.txt') }}
+          key: kernel-slim-gecko-deps-0.24.3-${{ hashFiles('upstream/engine/release.txt') }}
           restore-keys: |
-            optimized-gecko-deps-0.24.3-
+            kernel-slim-gecko-deps-0.24.3-
 
       - name: Restore idevice build cache
         uses: actions/cache@v4
@@ -93,9 +108,9 @@ jobs:
           path: |
             upstream/support/idevice/target
             upstream/browser/Reynard/JIT/RPPairing/libidevice_ffi.a
-          key: optimized-idevice-${{ hashFiles('upstream/support/idevice/Cargo.lock', 'upstream/support/idevice/Cargo.toml', 'upstream/tools/development/build-idevice.sh') }}
+          key: kernel-slim-idevice-${{ hashFiles('upstream/support/idevice/Cargo.lock', 'upstream/support/idevice/Cargo.toml', 'upstream/tools/development/build-idevice.sh') }}
           restore-keys: |
-            optimized-idevice-
+            kernel-slim-idevice-
 
       - name: Set up sccache
         uses: mozilla-actions/sccache-action@v0.0.11
@@ -123,7 +138,18 @@ jobs:
       - name: Upload TrollStore TIPA
         uses: actions/upload-artifact@v4
         with:
-          name: Reynard-Optimized-com.r2-TrollStore
+          name: Reynard-Kernel-Slim-com.r2-TrollStore
           path: upstream/dist/Reynard-TrollStore.tipa
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload source revision audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: Reynard-Kernel-Slim-source-audit
+          path: |
+            upstream-revision.txt
+            gecko-revision.txt
+            gecko-config-files.txt
           if-no-files-found: error
           retention-days: 14
