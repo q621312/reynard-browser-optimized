@@ -671,6 +671,15 @@ require("!removedActive && !removedReconfiguring" in release,
         "Release does not safely ignore identities with no remaining lease")
 require("sActiveStreams.emplace(aStream, candidate)" in acquire,
         "Acquire does not commit ownership after successful activation")
+require(acquire.find("if (sAudioSessionInterrupted || sMediaServicesReset)") <
+        acquire.find("cubeb_ios_configure_audio_session_locked(&candidate)"),
+        "Acquire mutates the process-wide category before checking interruption/media-services reset")
+require("cubeb_ios_configure_audio_session_locked(nullptr);" in acquire,
+        "Acquire failure does not restore the policy for existing stream owners")
+require(acquire.find("setActive:YES") < acquire.find("sActiveStreams.emplace(aStream, candidate)"),
+        "Acquire commits the stream lease before AVAudioSession activation succeeds")
+require("activationError" in acquire and "error:&activationError" in acquire,
+        "Acquire does not capture and report AVAudioSession activation errors")
 require("setActive:YES" in acquire,
         "Acquire does not activate the session for a started stream")
 require("setActive:YES" not in configure,
