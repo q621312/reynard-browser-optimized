@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - kernel-slim/clean-base-e1e38c2
+      - kernel-slim/reader-only-webextensions
   workflow_dispatch:
 
 concurrency:
