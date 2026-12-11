@@ -996,6 +996,161 @@ cpp = replace_function(
     ),
 )
 
+
+# Track process-wide route/configuration epochs. Array equality alone cannot
+# detect an A -> B -> A transition that occurs while another Context rebuilds
+# its AudioUnit; the monotonically increasing generation closes that ABA gap.
+ios = replace_once(
+    ios,
+    """  NSArray* pending_configuration;
+  NSArray* input_devices;""",
+    """  NSArray* pending_configuration;
+  NSArray* input_devices;""",
+    "retain pending route snapshot declaration",
+)
+ios = replace_once(
+    ios,
+    """  NSArray* output_devices;
+};""",
+    """  NSArray* output_devices;
+  uint64_t configuration_generation;
+  uint64_t pending_generation;
+};""",
+    "add per-listener route generation",
+)
+ios = replace_once(
+    ios,
+    """static bool sAudioSessionInterrupted = false;
+static bool sMediaServicesReset = false;""",
+    """static bool sAudioSessionInterrupted = false;
+static bool sMediaServicesReset = false;
+static NSArray* sProcessAudioConfiguration = nil;
+static uint64_t sAudioSessionConfigurationGeneration = 0;""",
+    "add process-wide route generation state",
+)
+ios = replace_once(
+    ios,
+    """static NSArray* cubeb_ios_device_snapshot(
+    NSArray<AVAudioSessionPortDescription*>* aPorts, NSString* aPreferredUID) {""",
+    """static uint64_t cubeb_ios_observe_audio_configuration_locked(
+    NSArray* aConfiguration) {
+  if (!sProcessAudioConfiguration ||
+      ![sProcessAudioConfiguration isEqualToArray:aConfiguration]) {
+    [sProcessAudioConfiguration release];
+    sProcessAudioConfiguration = [aConfiguration copy];
+    ++sAudioSessionConfigurationGeneration;
+  }
+  return sAudioSessionConfigurationGeneration;
+}
+
+static NSArray* cubeb_ios_device_snapshot(
+    NSArray<AVAudioSessionPortDescription*>* aPorts, NSString* aPreferredUID) {""",
+    "add process-wide route generation observer",
+)
+# A notification is the earliest reliable point to record a route epoch,
+# before callbacks are fanned out onto independent Context queues.
+ios = replace_once(
+    ios,
+    """      auto routeChanged = ^(NSNotification* /* notification */) {
+        @synchronized([AVAudioSession class]) {
+          for (const auto& entry : sAudioSessionListeners) {""",
+    """      auto routeChanged = ^(NSNotification* /* notification */) {
+        @synchronized([AVAudioSession class]) {
+          cubeb_ios_observe_audio_configuration_locked(
+              cubeb_ios_audio_configuration());
+          for (const auto& entry : sAudioSessionListeners) {""",
+    "record route generation before cross-context callback fanout",
+)
+ios = replace_once(
+    ios,
+    """    sAudioSessionListeners[aContext] = {
+        aQueue,
+        aInterruptionCallback,
+        aRouteCallback,
+        aResetCallback,
+        [cubeb_ios_audio_configuration() copy],
+        [cubeb_ios_input_device_snapshot() copy],
+        [outputs copy],
+    };""",
+    """    NSArray* configuration = cubeb_ios_audio_configuration();
+    uint64_t generation =
+        cubeb_ios_observe_audio_configuration_locked(configuration);
+    sAudioSessionListeners[aContext] = {
+        aQueue,
+        aInterruptionCallback,
+        aRouteCallback,
+        aResetCallback,
+        [configuration copy],
+        nil,
+        [cubeb_ios_input_device_snapshot() copy],
+        [outputs copy],
+        generation,
+        0,
+    };""",
+    "initialize listener with current process route generation",
+)
+ios = replace_function(
+    ios,
+    r'extern "C" bool cubeb_ios_update_audio_route\\s*\\(',
+    "cubeb_ios_update_audio_route generation guard",
+    r'''extern "C" bool cubeb_ios_update_audio_route(void* aContext) {
+  @synchronized([AVAudioSession class]) {
+    auto listener = sAudioSessionListeners.find(aContext);
+    if (listener == sAudioSessionListeners.end()) {
+      return false;
+    }
+
+    NSArray* configuration = cubeb_ios_audio_configuration();
+    uint64_t generation =
+        cubeb_ios_observe_audio_configuration_locked(configuration);
+    if ([listener->second.configuration isEqualToArray:configuration] &&
+        listener->second.configuration_generation == generation) {
+      return false;
+    }
+
+    // Keep the previous committed snapshot until this Context has rebuilt.
+    // The generation distinguishes A -> B -> A transitions that plain array
+    // equality would otherwise mistake for an unchanged route.
+    [listener->second.pending_configuration release];
+    listener->second.pending_configuration = [configuration copy];
+    listener->second.pending_generation = generation;
+    return true;
+  }
+}''',
+)
+ios = replace_function(
+    ios,
+    r'extern "C" void cubeb_ios_commit_audio_route\\s*\\(',
+    "cubeb_ios_commit_audio_route generation guard",
+    r'''extern "C" void cubeb_ios_commit_audio_route(void* aContext) {
+  @synchronized([AVAudioSession class]) {
+    auto listener = sAudioSessionListeners.find(aContext);
+    if (listener == sAudioSessionListeners.end()) {
+      return;
+    }
+    NSArray* configuration = cubeb_ios_audio_configuration();
+    uint64_t generation =
+        cubeb_ios_observe_audio_configuration_locked(configuration);
+    NSArray* candidate = listener->second.pending_configuration;
+    if (!candidate) {
+      return;
+    }
+
+    // Commit only if neither the effective configuration nor its observed
+    // process-wide epoch changed while this Context rebuilt its AudioUnit.
+    if ([candidate isEqualToArray:configuration] &&
+        listener->second.pending_generation == generation) {
+      [listener->second.configuration release];
+      listener->second.configuration = [candidate copy];
+      listener->second.configuration_generation = generation;
+    }
+    [listener->second.pending_configuration release];
+    listener->second.pending_configuration = nil;
+    listener->second.pending_generation = 0;
+  }
+}''',
+)
+
 # Persist only after all transformations have passed their exact-match guards.
 ios_path.write_text(ios)
 cpp_path.write_text(cpp)
