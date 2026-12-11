@@ -423,7 +423,7 @@ require("listener->second.pending_generation == generation" in ios,
         "Route commit can acknowledge an AudioUnit built against a stale A-B-A route epoch")
 commit_body = function_body(
     ios,
-    r'cubeb_ios_commit_audio_route\\s*\\(',
+    r'cubeb_ios_commit_audio_route\s*\(',
     "cubeb_ios_commit_audio_route",
 )
 require("if (!committed)" in commit_body and
