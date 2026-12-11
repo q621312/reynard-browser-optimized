@@ -154,7 +154,7 @@ checks = {
         "case extensions", "AddonImportReport", "unsupportedSafariExtensions"
     ],
     "browser/Reynard/Client/UserData/UserDataImporter.swift": [
-        "AddonImporter.importAddons", "case .extensions", "return .extensions",
+        "AddonImporter.importAddons", "case .extensions", "case .safariExtensions", "return .extensions",
         "case safariExtensions"
     ],
     "browser/Reynard/Client/UserData/UserDataExporter.swift": [
