@@ -1,0 +1,10 @@
+diff --git a/browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift b/browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift
+--- a/browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift
++++ b/browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift
+@@ -55,7 +55,6 @@ final class AddonCoordinator: NSObject, AddonEmbedderDelegate {
+     func start() async {
+         AddonEventRouter.shared.start()
+         _ = try? await AddonRuntime.shared.list()
+-        updateCoordinator.start()
+         delegate?.refreshAddonChrome(self)
+     }
