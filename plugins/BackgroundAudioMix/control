@@ -1,0 +1,9 @@
+Package: com.q621312.backgroundaudiomix
+Name: Background Audio Mix for Reynard
+Version: 0.1.0
+Architecture: iphoneos-arm64
+Description: Enables AVAudioSession MixWithOthers for Reynard playback audio.
+Maintainer: q621312
+Author: q621312
+Section: Tweaks
+Depends: firmware (>= 13.0)
