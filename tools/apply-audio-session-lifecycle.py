@@ -1483,8 +1483,11 @@ ios = replace_function(
     }
 
     NSArray* configuration = cubeb_ios_audio_configuration();
+    const uint64_t previousGeneration = sAudioSessionConfigurationGeneration;
     uint64_t generation =
         cubeb_ios_observe_audio_configuration_locked(configuration);
+    const bool processConfigurationChanged =
+        generation != previousGeneration;
     if ([listener->second.configuration isEqualToArray:configuration] &&
         listener->second.configuration_generation == generation) {
       return false;
@@ -1498,6 +1501,30 @@ ios = replace_function(
     listener->second.pending_generation = generation;
     if (aGeneration) {
       *aGeneration = generation;
+    }
+
+    // A category/mode/channel policy change initiated by a stream start does
+    // not necessarily arrive with a route-change notification. Fan the new
+    // process epoch out to every other stream listener so AudioUnits in other
+    // Contexts are rebuilt against the same process-wide AVAudioSession state.
+    // The current stream is excluded because its caller owns this rebuild.
+    if (processConfigurationChanged) {
+      for (const auto& entry : sAudioSessionListeners) {
+        if (entry.first == aContext) {
+          continue;
+        }
+        entry.second.stale_commit_retry_generation = generation;
+        entry.second.stale_commit_retries = 0;
+        entry.second.stale_commit_recovery_generation = 0;
+        dispatch_queue_t queue = entry.second.queue;
+        void (*routeCallback)(void*) = entry.second.route_callback;
+        void* listenerContext = entry.first;
+        if (queue && routeCallback) {
+          dispatch_async(queue, ^{
+            routeCallback(listenerContext);
+          });
+        }
+      }
     }
     return true;
   }
