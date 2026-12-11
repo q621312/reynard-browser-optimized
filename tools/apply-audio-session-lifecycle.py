@@ -842,7 +842,10 @@ def split_reinit_lock(function):
         signature, "audiounit_reinit_stream(", "audiounit_reinit_stream_locked(",
         "rename lock-aware reinit helper"
     )
-    locked = locked_signature + "{" + "\n" + inner
+    locked = (locked_signature + "{" + "\n"
+              + "#if TARGET_OS_IPHONE\n"
+              + "  cubeb_ios_audio_transaction_guard ios_transaction_guard;\n"
+              + "#endif\n" + inner)
     wrapper = (
         "\n\nstatic int\naudiounit_reinit_stream(cubeb_stream * stm, "
         "device_flags_value flags)\n{\n"
