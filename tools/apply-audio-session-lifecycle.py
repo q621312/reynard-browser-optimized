@@ -929,12 +929,17 @@ static void cubeb_ios_reinit_stream_on_queue(void* aContext) {
   }
   stm->ios_session_reconfiguring = false;
   if (reinitResult != CUBEB_OK) {
-    stm->state_callback(stm, stm->user_ptr, CUBEB_STATE_ERROR);
+    // Clear all stream-owned transition state before notifying the client.
+    // The client callback may synchronously stop or destroy this stream.
+    stm->switching_device = false;
+    stm->reinit_pending = false;
     LOG("(%p) Could not reopen the stream after an iOS audio-session change.", stm);
-  } else {
-    // Do not consume a route change until its AudioUnit rebuild succeeds.
-    cubeb_ios_commit_audio_route(stm);
+    stm->state_callback(stm, stm->user_ptr, CUBEB_STATE_ERROR);
+    return;
   }
+
+  // Do not consume a route change until its AudioUnit rebuild succeeds.
+  cubeb_ios_commit_audio_route(stm);
   stm->switching_device = false;
   stm->reinit_pending = false;
 }
