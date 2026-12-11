@@ -308,18 +308,52 @@ static bool cubeb_ios_configure_audio_session_locked(
     }
   }
 
-  if (preferredOutputChannels && session.maximumOutputNumberOfChannels > 0) {
-    NSInteger channels = MIN(static_cast<NSInteger>(preferredOutputChannels),
-                             session.maximumOutputNumberOfChannels);
-    if (channels > 0 && session.preferredOutputNumberOfChannels != channels) {
-      NSError* channelError = nil;
-      if (![session setPreferredOutputNumberOfChannels:channels
-                                                  error:&channelError]) {
-        NSLog(@"cubeb: preferred output channel configuration failed: %@",
-              channelError);
-        return false;
-      }
-    }
+  return true;
+}
+
+// AVAudioSession requires preferred output-channel requests to happen only
+// after category/mode configuration and session activation. A zero stream
+// requirement means "follow the current route", not a request to pass zero
+// (Apple rejects channel counts below one). Use the current route's actual
+// channel count to replace any stale explicit preference left by a departing
+// stream; this is the closest supported reset without inventing a zero request.
+static bool cubeb_ios_configure_preferred_output_channels_locked(
+    const cubeb_ios_stream_requirements* aCandidate) {
+  uint32_t preferredOutputChannels = 0;
+  auto include = [&](const cubeb_ios_stream_requirements& requirements) {
+    preferredOutputChannels =
+        std::max(preferredOutputChannels,
+                 requirements.preferred_output_channels);
+  };
+  for (const auto& entry : sActiveStreams) {
+    include(entry.second);
+  }
+  for (const auto& entry : sReconfiguringStreams) {
+    include(entry.second);
+  }
+  if (aCandidate) {
+    include(*aCandidate);
+  }
+
+  AVAudioSession* session = [AVAudioSession sharedInstance];
+  NSInteger maximumChannels = session.maximumOutputNumberOfChannels;
+  if (maximumChannels <= 0) {
+    return true;
+  }
+  NSInteger channels = preferredOutputChannels
+      ? MIN(static_cast<NSInteger>(preferredOutputChannels), maximumChannels)
+      : session.outputNumberOfChannels;
+  if (channels <= 0 || channels > maximumChannels ||
+      session.preferredOutputNumberOfChannels == channels) {
+    return true;
+  }
+
+  NSError* channelError = nil;
+  if (![session setPreferredOutputNumberOfChannels:channels
+                                              error:&channelError]) {
+    NSLog(@"cubeb: preferred output channel configuration failed: %@",
+          channelError);
+    return false;
   }
   return true;
 }
@@ -350,7 +384,8 @@ extern "C" bool cubeb_ios_acquire_audio_session(
 
     auto existing = sActiveStreams.find(aStream);
     if (existing != sActiveStreams.end()) {
-      return cubeb_ios_configure_audio_session_locked(nullptr);
+      return cubeb_ios_configure_audio_session_locked(nullptr) &&
+             cubeb_ios_configure_preferred_output_channels_locked(nullptr);
     }
 
     // Route reinitialization calls the ordinary internal start path while
@@ -370,6 +405,10 @@ extern "C" bool cubeb_ios_acquire_audio_session(
         return false;
       }
       sAudioSessionDeactivationPending = false;
+      if (!cubeb_ios_configure_preferred_output_channels_locked(nullptr)) {
+        NSLog(@"cubeb: could not restore preferred output channels for a restarting stream");
+        return false;
+      }
       return true;
     }
 
@@ -396,8 +435,17 @@ extern "C" bool cubeb_ios_acquire_audio_session(
       return false;
     }
 
+    if (!cubeb_ios_configure_preferred_output_channels_locked(&candidate)) {
+      NSLog(@"cubeb: preferred output channel configuration failed during acquire; rolling back candidate policy");
+      if (!cubeb_ios_configure_audio_session_locked(nullptr) ||
+          !cubeb_ios_configure_preferred_output_channels_locked(nullptr)) {
+        NSLog(@"cubeb: failed to restore existing owners' audio policy after channel rollback");
+      }
+      return false;
+    }
+
     sAudioSessionDeactivationPending = false;
-    // Commit stream ownership only after activation succeeds.
+    // Commit stream ownership only after activation and channel policy succeed.
     sActiveStreams.emplace(aStream, candidate);
     return true;
   }
@@ -464,7 +512,8 @@ extern "C" bool cubeb_ios_end_audio_session_reconfiguration(
       return cubeb_ios_deactivate_audio_session_if_unowned_locked();
     }
 
-    if (cubeb_ios_configure_audio_session_locked(nullptr)) {
+    if (cubeb_ios_configure_audio_session_locked(nullptr) &&
+        cubeb_ios_configure_preferred_output_channels_locked(nullptr)) {
       return true;
     }
 
@@ -474,8 +523,9 @@ extern "C" bool cubeb_ios_end_audio_session_reconfiguration(
       sActiveStreams.erase(aStream);
       if (sActiveStreams.empty() && sReconfiguringStreams.empty()) {
         cubeb_ios_deactivate_audio_session_if_unowned_locked();
-      } else {
-        cubeb_ios_configure_audio_session_locked(nullptr);
+      } else if (!cubeb_ios_configure_audio_session_locked(nullptr) ||
+                 !cubeb_ios_configure_preferred_output_channels_locked(nullptr)) {
+        NSLog(@"cubeb: failed to restore surviving owners' policy after reconfiguration rollback");
       }
     }
     return false;
@@ -507,6 +557,9 @@ resume_function = r'''extern "C" bool cubeb_ios_resume_audio_session(void) {
       return false;
     }
     if (![[AVAudioSession sharedInstance] setActive:YES error:nil]) {
+      return false;
+    }
+    if (!cubeb_ios_configure_preferred_output_channels_locked(nullptr)) {
       return false;
     }
     sAudioSessionDeactivationPending = false;
@@ -546,7 +599,10 @@ release_function = r'''extern "C" void cubeb_ios_release_audio_session(void* aSt
     }
 
     // Do not deactivate while any other stream still owns the session.
-    cubeb_ios_configure_audio_session_locked(nullptr);
+    if (!cubeb_ios_configure_audio_session_locked(nullptr) ||
+        !cubeb_ios_configure_preferred_output_channels_locked(nullptr)) {
+      NSLog(@"cubeb: failed to recompute aggregate category/channel policy after release");
+    }
   }
 }'''
 ios = replace_function(
