@@ -431,8 +431,8 @@ require("sAudioSessionConfigurationGeneration" in ios and
 require("cubeb_ios_observe_audio_configuration_locked" in add_listener and
         "cubeb_ios_observe_audio_configuration_locked" in ios,
         "Listener registration and route callbacks do not share the process-wide route epoch")
-require("listener->second.pending_generation == generation" in ios,
-        "Route commit can acknowledge an AudioUnit built against a stale A-B-A route epoch")
+require("listener->second.pending_generation == aExpectedGeneration" in commit_body if "commit_body" in globals() else "aExpectedGeneration == generation" in ios,
+        "Route commit is not tied to the exact generation captured before AudioUnit rebuild")
 commit_body = function_body(
     ios,
     r'cubeb_ios_commit_audio_route\s*\(',
@@ -442,6 +442,18 @@ require("if (!committed &&" in commit_body and
         "dispatch_async(retryQueue" in commit_body and
         "retryCallback(aContext)" in commit_body,
         "A stale route commit must schedule a nonblocking retry on its owning Context queue")
+require("ownsCandidate" in commit_body and
+        "listener->second.pending_generation == aExpectedGeneration" in commit_body and
+        "aExpectedGeneration == generation" in commit_body,
+        "Commit does not verify candidate ownership and exact current route generation")
+require("if (ownsCandidate)" in commit_body,
+        "A late stale rebuild can erase a newer pending route candidate")
+require("uint64_t* aGeneration" in ios and
+        "*aGeneration = generation" in ios,
+        "Route snapshot update does not return the generation captured for rebuild")
+require("uint64_t expectedGeneration = 0" in route_callback and
+        "cubeb_ios_reinit_stream_on_queue(aContext, expectedGeneration)" in route_callback,
+        "Route callback loses the exact generation between snapshot and AudioUnit rebuild")
 require("listener->second.queue" in commit_body and
         "listener->second.route_callback" in commit_body,
         "Stale route retry must use the owning listener queue and callback")
@@ -461,18 +473,17 @@ require("cubeb_ios_observe_audio_configuration_locked(" in ios and
         ios.find("for (const auto& entry : sAudioSessionListeners)",
                  ios.find("auto routeChanged =")),
         "Route notifications must advance the global epoch before Context callback fanout")
-require("cubeb_ios_update_audio_route(aContext)" in route_callback,
-        "Route callback does not filter notifications against the route snapshot")
-require("if (cubeb_ios_update_audio_route(aContext))" in route_callback,
-        "Unchanged AVAudioSession routes still trigger AudioUnit rebuilds")
-require("cubeb_ios_commit_audio_route(stm)" in ios_rebuild_callback and
+require("cubeb_ios_update_audio_route(aContext, &expectedGeneration)" in route_callback and
+        "cubeb_ios_reinit_stream_on_queue(aContext, expectedGeneration)" in route_callback,
+        "Route callback does not carry its captured generation into the matching rebuild")
+require("cubeb_ios_commit_audio_route(stm, aExpectedGeneration)" in ios_rebuild_callback and
         ios_rebuild_callback.find("if (reinitResult != CUBEB_OK)") <
-        ios_rebuild_callback.find("cubeb_ios_commit_audio_route(stm)"),
-        "Route snapshot must be committed only after a successful AudioUnit rebuild")
-require("cubeb_ios_commit_audio_route(stm)" in outer_start and
+        ios_rebuild_callback.find("cubeb_ios_commit_audio_route(stm, aExpectedGeneration)"),
+        "Route rebuild must commit only the exact generation it captured before rebuilding")
+require("cubeb_ios_commit_audio_route(stm, expected_route_generation)" in outer_start and
         outer_start.find("audiounit_reinit_stream_locked") <
-        outer_start.find("cubeb_ios_commit_audio_route(stm)"),
-        "Initial-start route snapshot must be committed only after a successful rebuild")
+        outer_start.find("cubeb_ios_commit_audio_route(stm, expected_route_generation)"),
+        "Initial-start route snapshot must commit only the generation used by its rebuild")
 require("audiounit_reinit_stream_async" not in ios_rebuild_callback,
         "iOS route callback nests another async task behind the destroy barrier")
 require("stm->reinit_pending = false" in ios_rebuild_callback,
@@ -510,12 +521,12 @@ require("cubeb_ios_acquire_audio_session(stm" in start,
         "Stream start does not acquire ownership using its cubeb_stream identity")
 require("cubeb_ios_acquire_audio_session(stm" in outer_start,
         "Outer start transaction does not activate/configure the session before checking the AudioUnit snapshot")
-require("cubeb_ios_update_audio_route(stm)" in outer_start,
-        "Outer start transaction does not compare the post-activation route with the setup-time snapshot")
+require("cubeb_ios_update_audio_route(stm, &expected_route_generation)" in outer_start,
+        "Outer start transaction does not capture the post-activation route generation")
 require("audiounit_reinit_stream_locked(stm, DEV_INPUT | DEV_OUTPUT)" in outer_start,
         "Outer start transaction does not rebuild the AudioUnit when activation changes its route/format")
 require(outer_start.find("cubeb_ios_acquire_audio_session(stm") <
-        outer_start.find("cubeb_ios_update_audio_route(stm)") <
+        outer_start.find("cubeb_ios_update_audio_route(stm, &expected_route_generation)") <
         outer_start.find("audiounit_reinit_stream_locked(stm") <
         outer_start.find("stm->shutdown = false"),
         "Outer start transaction order must be acquire, compare/rebuild, then start")
@@ -656,13 +667,13 @@ require("return false;" in commit_body,
 require("!cubeb_ios_commit_audio_route(stm)" in outer_start,
         "Outer stream start can proceed after a stale route commit")
 require(re.search(
-    r"if \(!cubeb_ios_commit_audio_route\(stm\)\) \{"
+    r"if \(!cubeb_ios_commit_audio_route\(stm, expected_route_generation\)\) \{"
     r"[\s\S]*?cubeb_ios_release_audio_session\(stm\);"
     r"[\s\S]*?return CUBEB_ERROR;",
     outer_start,
 ) is not None,
         "Stale route commit does not roll back the start-time session lease")
-require('extern "C" bool cubeb_ios_commit_audio_route(void* aContext);' in
+require('extern "C" bool cubeb_ios_commit_audio_route(void* aContext, uint64_t aExpectedGeneration);' in
         generator_source,
         "C++ declaration does not expose the route commit result")
 require('r\'extern "C" bool cubeb_ios_commit_audio_route' in generator_source,
