@@ -529,6 +529,41 @@ PY
     continue
   fi
 
+  # Remove the now-unreachable AMO XPI URL detector after external XPI installation is disabled.
+  if [[ "$name" == "0015-remove-dead-amo-xpi-detector.patch" ]]; then
+    python3 - "$SOURCE_ROOT/browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text()
+block = """    private func shouldInterceptAMOInstall(_ response: WebResponse) -> Bool {
+        guard let url = URL(string: response.uri),
+              url.host?.lowercased() == "addons.mozilla.org" else {
+            return false
+        }
+
+        let path = url.path.lowercased()
+        return path.contains("/firefox/downloads/file/") && path.hasSuffix(".xpi")
+    }
+
+"""
+if source.count(block) == 1:
+    source = source.replace(block, "", 1)
+elif source.count(block) == 0:
+    if "shouldInterceptAMOInstall" in source:
+        raise SystemExit("AMO XPI detector has an unexpected shape; refusing partial removal")
+else:
+    raise SystemExit(f"Expected one AMO XPI detector, found {source.count(block)}")
+
+if "shouldInterceptAMOInstall" in source or "addons.mozilla.org" in source:
+    raise SystemExit("Dead AMO XPI detector references remain")
+path.write_text(source)
+print("Applied: 0015-remove-dead-amo-xpi-detector.patch (guarded exact removal)")
+PY
+    continue
+  fi
+
   # Third-party add-on automatic update polling is unnecessary without user-installed add-ons.
   # Keep the update delegate implementation intact for built-in runtime compatibility.
   if [[ "$name" == "0014-disable-third-party-addon-auto-update-scan.patch" ]]; then
