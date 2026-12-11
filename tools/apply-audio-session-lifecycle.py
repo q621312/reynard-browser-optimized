@@ -333,6 +333,25 @@ extern "C" bool cubeb_ios_acquire_audio_session(
       return cubeb_ios_configure_audio_session_locked(nullptr);
     }
 
+    // Route reinitialization calls the ordinary internal start path while
+    // its original lease is deliberately parked in the reconfiguring map.
+    // Reuse that pending ownership instead of creating a second active lease.
+    auto pending = sReconfiguringStreams.find(aStream);
+    if (pending != sReconfiguringStreams.end()) {
+      if (!cubeb_ios_configure_audio_session_locked(nullptr)) {
+        NSLog(@"cubeb: could not restore policy for a stream restarting during route reconfiguration");
+        return false;
+      }
+      NSError* pendingActivationError = nil;
+      if (![[AVAudioSession sharedInstance]
+              setActive:YES error:&pendingActivationError]) {
+        NSLog(@"cubeb: AVAudioSession activation failed while restarting a reconfiguring stream: %@",
+              pendingActivationError);
+        return false;
+      }
+      return true;
+    }
+
     cubeb_ios_stream_requirements candidate = {
         aRecording, aVoiceProcessing, aPreferredOutputChannels};
     if (!cubeb_ios_configure_audio_session_locked(&candidate)) {
