@@ -35,7 +35,7 @@ diff --git a/browser/Reynard/Client/Preferences/BrowserPreferences.swift b/brows
 diff --git a/browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift b/browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift
 --- a/browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift
 +++ b/browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift
-@@ -25,6 +25,27 @@
+@@ -25,6 +25,34 @@
      @objc private func screenAwakeSwitchChanged(_ sender: UISwitch) {
          Prefs.ScreenAwakeSettings.isEnabled = sender.isOn
      }
