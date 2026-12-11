@@ -386,6 +386,18 @@ require("std::atomic_exchange(&stm->reinit_pending, true)" in ios_rebuild_callba
         "Inline iOS route rebuild does not deduplicate concurrent notifications")
 require("audiounit_reinit_stream(stm, DEV_INPUT | DEV_OUTPUT)" in ios_rebuild_callback,
         "Inline iOS route rebuild does not rebuild AudioUnits directly")
+require(ios_rebuild_callback.find("stm->reinit_pending = false;") <
+        ios_rebuild_callback.find("stm->state_callback("),
+        "Route rebuild error callback runs before clearing reentrancy state")
+error_callback = ios_rebuild_callback.find("stm->state_callback(")
+require(error_callback >= 0 and
+        "return;" in ios_rebuild_callback[error_callback:],
+        "Route rebuild error callback path does not return immediately")
+require("stm->switching_device = false;" in
+        ios_rebuild_callback[:error_callback] and
+        "stm->reinit_pending = false;" in
+        ios_rebuild_callback[:error_callback],
+        "Route rebuild error callback may destroy a stream with transition flags still set")
 reinit_locked = function_body(
     cpp,
     r'audiounit_reinit_stream_locked\s*\(cubeb_stream \*\s*stm\s*,\s*device_flags_value\s+flags\s*\)',
