@@ -431,6 +431,24 @@ remain pending.
 Listener registration now checks the process-wide registry under the same AVAudioSession synchronization lock before inserting. A duplicate Context identity is rejected instead of overwriting the existing map entry. This prevents silently replacing its queue/callback set and orphaning the retained route/device snapshots owned by the previous registration. Normal teardown continues to remove the exact identity and release those snapshots before the Context serial-queue drain. The static validator now asserts that registration uses emplace and rejects duplicates rather than using operator[].
 
 
+## Follow-up: enforce one lease state per stream during route rebuild
+
+The per-stream reconfiguration begin helper now rejects a second begin while
+the same stream identity already has a pending reconfiguration lease. It uses
+a checked map insertion and removes the active entry only after insertion
+succeeds. This prevents accidental replacement of the original pending
+requirements and makes the active-to-reconfiguring transfer explicit and
+failure-safe. The static validator checks duplicate rejection and insertion
+ordering.
+
+The acquire path also reports a failed best-effort policy restoration when
+candidate configuration fails after a partial AVAudioSession mutation. The
+failure remains observable in logs rather than being silently discarded.
+
+These are registry consistency and diagnostics safeguards. They do not
+replace the still-required cross-Context transaction coordinator, fault
+injection, build validation, or physical-device testing.
+
 ## Follow-up: transactional Session acquisition rollback
 
 A new stream acquisition now checks interruption and media-services-reset state before changing the process-wide category. It captures AVAudioSession activation errors and commits the stream lease only after activation succeeds. If candidate policy configuration partially succeeds but a later configuration step fails, or if setActive:YES fails, the helper recomputes the aggregate policy using only already-owned active/reconfiguring streams. This prevents a failed new stream from leaving its recording/category requirements applied to other streams without owning a lease. Rollback is best-effort: an AVAudioSession API failure may still prevent restoration, and fault-injection/runtime validation remains pending.
