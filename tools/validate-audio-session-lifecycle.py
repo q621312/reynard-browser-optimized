@@ -264,6 +264,11 @@ start = function_body(
     r'audiounit_stream_start_internal\s*\(cubeb_stream \*\s*stm\s*\)',
     "audiounit_stream_start_internal",
 )
+outer_start = function_body(
+    cpp,
+    r'audiounit_stream_start\s*\(cubeb_stream \*\s*stm\s*\)',
+    "audiounit_stream_start",
+)
 stream_init = function_body(
     cpp,
     r'audiounit_stream_init\s*\(',
@@ -433,6 +438,19 @@ require("sActiveStreams.empty() && sReconfiguringStreams.empty()" in release,
         "Session deactivation does not wait for all cross-context route rebuilds")
 require("cubeb_ios_acquire_audio_session(stm" in start,
         "Stream start does not acquire ownership using its cubeb_stream identity")
+require("cubeb_ios_acquire_audio_session(stm" in outer_start,
+        "Outer start transaction does not activate/configure the session before checking the AudioUnit snapshot")
+require("cubeb_ios_update_audio_route(stm)" in outer_start,
+        "Outer start transaction does not compare the post-activation route with the setup-time snapshot")
+require("audiounit_reinit_stream_locked(stm, DEV_INPUT | DEV_OUTPUT)" in outer_start,
+        "Outer start transaction does not rebuild the AudioUnit when activation changes its route/format")
+require(outer_start.find("cubeb_ios_acquire_audio_session(stm") <
+        outer_start.find("cubeb_ios_update_audio_route(stm)") <
+        outer_start.find("audiounit_reinit_stream_locked(stm") <
+        outer_start.find("stm->shutdown = false"),
+        "Outer start transaction order must be acquire, compare/rebuild, then start")
+require("audiounit_reinit_stream_locked" not in start,
+        "Inner AudioUnit start helper must not recursively invoke lock-aware reinit")
 require("cubeb_ios_release_audio_session(stm" in start,
         "Failed-start paths do not visibly roll back stream ownership")
 
