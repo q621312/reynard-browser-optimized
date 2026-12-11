@@ -379,10 +379,12 @@ require("std::atomic_exchange(&stm->reinit_pending, true)" in ios_rebuild_callba
 require("audiounit_reinit_stream(stm, DEV_INPUT | DEV_OUTPUT)" in ios_rebuild_callback,
         "Inline iOS route rebuild does not rebuild AudioUnits directly")
 reinit_locked = function_body(
+    cpp,
     r'audiounit_reinit_stream_locked\s*\(cubeb_stream \*\s*stm\s*,\s*device_flags_value\s+flags\s*\)',
     "audiounit_reinit_stream_locked",
 )
 reinit_wrapper = function_body(
+    cpp,
     r'audiounit_reinit_stream\s*\(cubeb_stream \*\s*stm\s*,\s*device_flags_value\s+flags\s*\)',
     "audiounit_reinit_stream",
 )
