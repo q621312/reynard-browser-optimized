@@ -345,9 +345,22 @@ index 000000000000..cfd1e4a21dc9
 +      return false;
 +    }
 +
++    // Keep the previous snapshot until the owning Context has rebuilt its
++    // AudioUnit successfully. A failed rebuild must remain detectable on the
++    // next start/route notification rather than being silently acknowledged.
++    return true;
++  }
++}
++
++extern "C" void cubeb_ios_commit_audio_route(void* aContext) {
++  @synchronized([AVAudioSession class]) {
++    auto listener = sAudioSessionListeners.find(aContext);
++    if (listener == sAudioSessionListeners.end()) {
++      return;
++    }
++    NSArray* configuration = cubeb_ios_audio_configuration();
 +    [listener->second.configuration release];
 +    listener->second.configuration = [configuration copy];
-+    return true;
 +  }
 +}
 +
