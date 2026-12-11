@@ -880,7 +880,7 @@ def edit_stop(body):
         "reset stop-failure state immediately before attempting AudioUnit stops",
     )
     stop_calls = [
-        ("r = AudioOutputUnitStop(stm->input_unit);\n    assert(r == 0);",
+        ("r = AudioOutputUnitStop(stm->input_unit);\n    assert(ignore_errors || r == 0);",
          "r = AudioOutputUnitStop(stm->input_unit);\n"
          "#if TARGET_OS_IPHONE\n"
          "    if (r != noErr) {\n"
@@ -890,7 +890,7 @@ def edit_stop(body):
          "#else\n"
          "    assert(r == 0);\n"
          "#endif"),
-        ("r = AudioOutputUnitStop(stm->output_unit);\n    assert(r == 0);",
+        ("r = AudioOutputUnitStop(stm->output_unit);\n    assert(ignore_errors || r == 0);",
          "r = AudioOutputUnitStop(stm->output_unit);\n"
          "#if TARGET_OS_IPHONE\n"
          "    if (r != noErr) {\n"
