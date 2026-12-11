@@ -360,14 +360,24 @@ extern "C" bool cubeb_ios_begin_audio_session_reconfiguration(void* aStream) {
   }
 }
 
-extern "C" void cubeb_ios_end_audio_session_reconfiguration(void* aStream) {
+extern "C" void cubeb_ios_end_audio_session_reconfiguration(
+    void* aStream, bool aRebuildSucceeded) {
   if (!aStream) {
     return;
   }
   @synchronized([AVAudioSession class]) {
-    if (sReconfiguringStreams.erase(aStream) == 0) {
+    auto pending = sReconfiguringStreams.find(aStream);
+    if (pending == sReconfiguringStreams.end()) {
       return;
     }
+
+    if (aRebuildSucceeded) {
+      // The stream is running again: transfer its existing lease back to the
+      // active set instead of dropping process-wide ownership at rebuild end.
+      sActiveStreams[aStream] = pending->second;
+    }
+    sReconfiguringStreams.erase(pending);
+
     if (sActiveStreams.empty() && sReconfiguringStreams.empty()) {
       AVAudioSession* session = [AVAudioSession sharedInstance];
       [session setActive:NO
@@ -906,7 +916,8 @@ static void cubeb_ios_reinit_stream_on_queue(void* aContext) {
       cubeb_ios_begin_audio_session_reconfiguration(stm);
   int reinitResult = audiounit_reinit_stream(stm, DEV_INPUT | DEV_OUTPUT);
   if (holdsSessionRequirements) {
-    cubeb_ios_end_audio_session_reconfiguration(stm);
+    cubeb_ios_end_audio_session_reconfiguration(
+        stm, reinitResult == CUBEB_OK);
   }
   stm->ios_session_reconfiguring = false;
   if (reinitResult != CUBEB_OK) {
