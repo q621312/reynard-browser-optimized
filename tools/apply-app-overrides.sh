@@ -831,8 +831,8 @@ def trim_menu(source):
     source = remove_once(source, "        addonItems: [AddonItem],\n", "AddressBarMenu add-on items argument")
     source = remove_once(source, "        onAddonSelected: @escaping (AddonMenuItem) -> Void,\n", "AddressBarMenu add-on selection callback")
     source, count = re.subn(
-        r"        let addonsChildren: \\[UIMenuElement\\].*?        var pageActions: \\[UIMenuElement\\] = \\[.*?\\n        \\]\\n",
-        "        var pageActions: [UIMenuElement] = []\\n",
+        r"        let addonsChildren: \[UIMenuElement\].*?        var pageActions: \[UIMenuElement\] = \[.*?\n        \]\n",
+        "        var pageActions: [UIMenuElement] = []\n",
         source,
         count=1,
         flags=re.S,
