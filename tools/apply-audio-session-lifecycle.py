@@ -888,6 +888,16 @@ def edit_stop(body):
     ]
     for old_call, new_call in stop_calls:
         body = replace_once(body, old_call, new_call, "check AudioUnit stop result before releasing Session")
+    body = replace_once(
+        body,
+        "  if (stm->output_unit != NULL) {",
+        "  if (stm->output_unit != NULL\n"
+        "#if TARGET_OS_IPHONE\n"
+        "      && stm->output_unit != stm->input_unit\n"
+        "#endif\n"
+        "  ) {",
+        "avoid stopping a shared input/output AudioUnit twice",
+    )
     branches = [
         (
             "  if (stm->suspended) {\n    stm->suspended = false;\n    return;\n  }",
