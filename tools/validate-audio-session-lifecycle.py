@@ -413,6 +413,14 @@ require("cubeb_ios_update_audio_route(aContext)" in route_callback,
         "Route callback does not filter notifications against the route snapshot")
 require("if (cubeb_ios_update_audio_route(aContext))" in route_callback,
         "Unchanged AVAudioSession routes still trigger AudioUnit rebuilds")
+require("cubeb_ios_commit_audio_route(stm)" in ios_rebuild_callback and
+        ios_rebuild_callback.find("if (reinitResult != CUBEB_OK)") <
+        ios_rebuild_callback.find("cubeb_ios_commit_audio_route(stm)"),
+        "Route snapshot must be committed only after a successful AudioUnit rebuild")
+require("cubeb_ios_commit_audio_route(stm)" in outer_start and
+        outer_start.find("audiounit_reinit_stream_locked") <
+        outer_start.find("cubeb_ios_commit_audio_route(stm)"),
+        "Initial-start route snapshot must be committed only after a successful rebuild")
 require("audiounit_reinit_stream_async" not in ios_rebuild_callback,
         "iOS route callback nests another async task behind the destroy barrier")
 require("stm->reinit_pending = false" in ios_rebuild_callback,
