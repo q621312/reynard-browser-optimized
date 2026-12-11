@@ -598,9 +598,12 @@ require("sActiveStreams.empty() && sReconfiguringStreams.empty()" in resume and
         "cubeb_ios_configure_audio_session_locked(nullptr)" in resume,
         "Resume must preserve and reactivate the aggregate session while route-rebuild leases exist")
 require("sActiveStreams.find(aStream)" in begin_reconfiguration and
-        "sReconfiguringStreams[aStream]" in begin_reconfiguration and
+        "sReconfiguringStreams.find(aStream)" in begin_reconfiguration and
+        "duplicate audio-session reconfiguration begin" in begin_reconfiguration and
+        "sReconfiguringStreams.emplace(aStream, active->second)" in begin_reconfiguration and
+        "sReconfiguringStreams[aStream]" not in begin_reconfiguration and
         "sActiveStreams.erase(active)" in begin_reconfiguration,
-        "Beginning a route rebuild must transfer active requirements into the pending registry")
+        "Beginning a route rebuild must reject duplicate pending leases and insert before removing the active lease")
 require("sReconfiguringStreams.erase(aStream)" in end_reconfiguration,
         "Ending a route rebuild does not release its pending requirements")
 require("sActiveStreams.empty() && sReconfiguringStreams.empty()" in end_reconfiguration,
@@ -676,6 +679,8 @@ require(acquire.find("if (sAudioSessionInterrupted || sMediaServicesReset)") <
         "Acquire mutates the process-wide category before checking interruption/media-services reset")
 require("cubeb_ios_configure_audio_session_locked(nullptr);" in acquire,
         "Acquire failure does not restore the policy for existing stream owners")
+require("failed to restore audio-session policy after configuration rollback" in acquire,
+        "Acquire does not report a failed rollback after candidate policy configuration fails")
 require(acquire.find("setActive:YES") < acquire.find("sActiveStreams.emplace(aStream, candidate)"),
         "Acquire commits the stream lease before AVAudioSession activation succeeds")
 require("activationError" in acquire and "error:&activationError" in acquire,
