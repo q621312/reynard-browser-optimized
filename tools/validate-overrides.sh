@@ -82,6 +82,8 @@ addon_registration_end = source.index("    private func registerSessionHandlersI
 addon_registration_block = source[addon_registration_start:addon_registration_end]
 if "guard !didRegisterAddonSessionListener else { return }" not in addon_registration_block:
     raise SystemExit("Validation failed: Reader View bridge registration is not one-shot.")
+if "didRegisterAddonSessionListener = true" not in addon_registration_block:
+    raise SystemExit("Validation failed: Reader View bridge registration guard is never committed.")
 if "AddonRuntime.shared.register(sessionListener: addonSessionListener)" not in addon_registration_block:
     raise SystemExit("Validation failed: deferred Reader View bridge registration is incomplete.")
 registration_start = source.index("    private func registerSessionHandlersIfNeeded()", open_start)
