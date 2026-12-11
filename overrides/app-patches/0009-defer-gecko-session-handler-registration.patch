@@ -1,8 +1,8 @@
 # GeckoSession startup optimization
 #
 # Applied by tools/apply-app-overrides.sh using guarded, idempotent source
-# replacements. Defers construction/registration of per-session Gecko event
-# handlers until GeckoSession.open(), immediately before GeckoViewOpenWindow.
+# replacements. Defers per-session Gecko event handler registration and the built-in Reader View
+# session bridge until GeckoSession.open(), immediately before GeckoViewOpenWindow.
 # A one-shot guard preserves close/reopen behavior and prevents duplicate
 # EventDispatcher registrations. The source validator checks ordering and
 # rejects eager listener registration from init().
