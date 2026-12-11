@@ -341,3 +341,19 @@ stopped-stream guard occurs before the rebuild call.
 
 This is a control-path/resource optimization; no RAM, CPU, thermal, or battery
 improvement is claimed without runtime measurements.
+
+
+## Follow-up: preserve route recovery state after bounded retries
+
+The route-commit helper previously cleared its owned pending candidate even
+when its three immediate retries had been exhausted. If no further route
+notification arrived, that erased the only record that the listener had not
+committed the observed process generation.
+
+The helper now clears an owned candidate only after a successful commit or
+when it is scheduling another bounded retry. On retry exhaustion it retains
+the pending configuration and generation. This does not claim that an active
+AudioUnit has been rebuilt; it preserves explicit recovery state so a later
+start or route reconciliation can detect and reconcile the generation rather
+than treating the listener as fully caught up. Immediate retry work remains
+bounded to three dispatches, with no unbounded queue loop.
