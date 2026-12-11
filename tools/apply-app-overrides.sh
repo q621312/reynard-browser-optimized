@@ -538,7 +538,7 @@ import sys
 
 path = Path(sys.argv[1])
 source = path.read_text()
-old = "        updateCoordinator.start()\\n"
+old = "        updateCoordinator.start()\n"
 if source.count(old) == 1:
     source = source.replace(old, "", 1)
 elif source.count(old) == 0:
