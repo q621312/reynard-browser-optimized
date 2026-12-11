@@ -581,8 +581,8 @@ require("if (aRebuildSucceeded)" in end_reconfiguration and
 require("sReconfiguringStreams.erase(pending)" in end_reconfiguration,
         "Reconfiguration completion does not retire the pending lease")
 require(re.search(
-            r"cubeb_ios_end_audio_session_reconfiguration\\s*\\(\\s*"
-            r"stm, reinitResult == CUBEB_OK\\s*\\)",
+            r"cubeb_ios_end_audio_session_reconfiguration\s*\(\s*"
+            r"stm, reinitResult == CUBEB_OK\s*\)",
             ios_rebuild_callback,
         ) is not None,
         "Per-stream callback does not commit or roll back its lease using rebuild status")
