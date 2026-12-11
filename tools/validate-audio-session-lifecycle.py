@@ -334,6 +334,10 @@ reconfigure = function_body(
     r'audiounit_reconfigure_context\s*\(cubeb \*\s*context\s*\)',
     "audiounit_reconfigure_context",
 )
+require("audiounit_stream_stop_internal(stream)" in reconfigure and
+        "if (!stream->ios_session_stop_failed.load())" in reconfigure and
+        "retaining Session lease after failed route-rebuild stop" in reconfigure,
+        "A failed route-rebuild stop must not release the stream's process Session lease")
 enumerate_devices = function_body(
     cpp,
     r'audiounit_enumerate_devices\s*\(',
