@@ -561,6 +561,9 @@ require(stop.count("cubeb_ios_release_audio_session(stm)") == 4,
         "Stop does not release on all three early returns and the common path")
 require("ios_session_reconfiguring" in cpp,
         "Single-stream route rebuild has no per-stream session-lease guard")
+require("extern \"C\" bool cubeb_ios_begin_audio_session_reconfiguration(void* aStream)" in cpp and
+        "void aStream, bool aRebuildSucceeded" in cpp,
+        "C++ call site lacks matching declarations for session lease transition helpers")
 require("stm->ios_session_reconfiguring = true" in ios_rebuild_callback and
         "stm->ios_session_reconfiguring = false" in ios_rebuild_callback,
         "Per-stream route rebuild does not bracket the stop/restart operation")
