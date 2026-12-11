@@ -1060,6 +1060,19 @@ cpp = replace_function(
     "audiounit_stream_init",
     lambda body: replace_once(
         body,
+        "  auto_lock context_lock(context->mutex);",
+        "  auto_lock context_lock(context->mutex);\n"
+        "#if TARGET_OS_IPHONE\n"
+        "  cubeb_ios_audio_transaction_guard ios_transaction_guard;\n"
+        "#endif",
+        "serialize initial AudioUnit construction after acquiring Context mutex",
+    ) if "cubeb_ios_audio_transaction_guard" not in body else body,
+)
+cpp = replace_function(
+    cpp, r'audiounit_stream_init\s*\(',
+    "audiounit_stream_init listener registration",
+    lambda body: replace_once(
+        body,
         "  *stream = stm.release();",
         """  *stream = stm.release();
 #if TARGET_OS_IPHONE
