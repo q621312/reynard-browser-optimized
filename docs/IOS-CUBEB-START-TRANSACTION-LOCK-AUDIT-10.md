@@ -55,17 +55,12 @@ not an implicit reinit from the inner AudioUnit-start helper:
 
 ## Why no speculative lock patch was applied
 
-The current source has no lock-aware reinit entry point and no setup-generation
-field. Moving the existing acquisition call earlier alone does not repair the
-format mismatch; calling the existing reinit helper from the inner start
-helper risks recursive Context locking. Adding a process-wide mutex around the
-whole start/reinit sequence risks lock inversion between Context queues.
-
-Therefore this change deliberately records the verified constraints rather
-than introducing an unproven lock or a redundant AudioUnit rebuild. The next
-code change must first refactor reinitialization into a lock-aware internal
-routine and add a setup-time route-generation snapshot; only then can start
-perform an acquire/compare/rebuild/start transaction safely.
+At the time of this original audit, the source had no lock-aware reinit entry
+point and no start-time route comparison. The implementation below now adds
+the lock-aware helper and uses the existing per-stream AVAudioSession listener
+snapshot to detect configuration changes after session activation. A process-
+wide lock around the entire cross-Context rebuild sequence is still avoided,
+because it could create lock inversion between Context queues.
 
 ## Verification status
 
