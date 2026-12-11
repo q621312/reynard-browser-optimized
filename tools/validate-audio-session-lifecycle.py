@@ -421,6 +421,19 @@ require("cubeb_ios_observe_audio_configuration_locked" in add_listener and
         "Listener registration and route callbacks do not share the process-wide route epoch")
 require("listener->second.pending_generation == generation" in ios,
         "Route commit can acknowledge an AudioUnit built against a stale A-B-A route epoch")
+commit_body = function_body(
+    ios,
+    r'cubeb_ios_commit_audio_route\\s*\\(',
+    "cubeb_ios_commit_audio_route",
+)
+require("if (!committed)" in commit_body and
+        "dispatch_async(retryQueue" in commit_body and
+        "retryCallback(aContext)" in commit_body,
+        "A stale route commit must schedule a nonblocking retry on its owning Context queue")
+require("listener->second.queue" in commit_body and
+        "listener->second.route_callback" in commit_body,
+        "Stale route retry must use the owning listener queue and callback")
+
 require("cubeb_ios_observe_audio_configuration_locked(" in ios and
         "auto routeChanged =" in ios and
         ios.find("cubeb_ios_observe_audio_configuration_locked(",
