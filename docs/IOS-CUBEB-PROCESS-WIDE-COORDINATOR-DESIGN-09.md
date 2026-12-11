@@ -524,3 +524,25 @@ property back to its original unspecified state. The policy remains process
 wide, and route changes can alter the available maximum/actual channel count.
 The static validator has corresponding ordering and rollback assertions.
 No validator, compiler, CI, TIPA build, or physical-device test was run.
+
+
+## Follow-up: make duplicate stream acquisition idempotent
+
+The public outer-start transaction acquires and configures a stream lease
+before comparing the route snapshot. It then enters the internal AudioUnit
+start path under the same process-wide recursive transaction guard. That
+nested path previously found the already-active lease and repeated the
+process-wide category and preferred-output-channel configuration calls.
+
+The existing-owner branch now returns success without repeating those
+setters. The lease already contains the requirements used by the outer
+transaction, and no competing Context control transaction can change the
+aggregate policy while the recursive transaction guard is held. This removes
+redundant AVAudioSession work and avoids introducing a second setter failure
+point during the same stream start. The pending-reconfiguration branch still
+reactivates the session and reapplies the aggregate channel policy because it
+represents a genuine route-rebuild restart, not a duplicate acquisition.
+
+The static validator now checks that the existing-owner branch is a no-op
+while the pending-owner path continues to reapply channel policy. No
+validator, compiler, CI, TIPA build, or physical-device test was run.
