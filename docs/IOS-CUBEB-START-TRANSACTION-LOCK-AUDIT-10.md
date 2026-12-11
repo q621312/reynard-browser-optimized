@@ -180,3 +180,25 @@ not serialize simultaneous AudioUnit rebuilds, guarantee gapless playback,
 or replace a real iOS route-change stress test. The generator has not been
 applied to a complete Gecko checkout; no validator, build, CI, or device test
 has been run.
+
+
+## Restore session ownership after a successful single-stream rebuild
+
+A follow-up lifecycle review found that the per-stream rebuild guard preserved a
+lease during audiounit_stream_stop_internal, but the completion helper then
+unconditionally erased the pending lease. Since route/interruption rebuilds
+restart through the internal AudioUnit path, they do not pass through the outer
+normal-start lease acquisition. A successfully restarted stream could
+therefore remain audible while disappearing from the process-wide ownership
+registry.
+
+The generator now passes the rebuild result to
+cubeb_ios_end_audio_session_reconfiguration. On success, the helper moves
+the original requirements from the pending registry back into the active
+registry; on failure, it discards the failed stream's lease. It only deactivates
+AVAudioSession when both registries are empty. The validator now checks both
+the success transfer and the callback's success/failure handoff.
+
+This is a source-level correction. The validator has intentionally not been
+run yet, and the generator has not been applied to a complete Gecko checkout;
+there is no compile, CI, or device-test result for this change.
