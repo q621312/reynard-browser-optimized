@@ -92,10 +92,16 @@ if grep -Fq '        fetchUpdates()' "$SOURCE_ROOT/browser/Reynard/Client/Startu
   exit 1
 fi
 
-# Keep GeckoView's built-in Reader View event bridge, but do not run
-# third-party add-on automatic update scans at browser startup.
-require "browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift" 'AddonEventRouter.shared.start()'
-require "browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift" '_ = try? await AddonRuntime.shared.list()'
+# The third-party runtime router and update scanner are intentionally not
+# started. Reader View has its own built-in extension and per-session port bridge.
+if grep -Fq 'AddonEventRouter.shared.start()' "$SOURCE_ROOT/browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift"; then
+  echo "Third-party add-on event router is still started from AddonCoordinator." >&2
+  exit 1
+fi
+if grep -Fq 'AddonRuntime.shared.list()' "$SOURCE_ROOT/browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift"; then
+  echo "Unneeded global add-on enumeration remains in AddonCoordinator." >&2
+  exit 1
+fi
 if grep -Fq 'updateCoordinator.start()' "$SOURCE_ROOT/browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift"; then
   echo "Third-party add-on automatic update scan is still started at browser launch." >&2
   exit 1
@@ -157,9 +163,6 @@ for required in (
         raise SystemExit(f"Built-in Reader View bridge missing: {required}")
 print("Third-party add-on runtime router is not booted; built-in Reader View bridge remains.")
 PY
-
-
-echo "All optimized app and Gecko source checks passed."
 
 
 # Remove third-party add-on management entry points while preserving Gecko's
@@ -233,3 +236,4 @@ if "AddonRuntime.shared" not in reader:
     raise SystemExit("Built-in Reader View runtime integration is missing.")
 print("Third-party add-on backup routes are disabled; built-in Reader View remains connected.")
 PY
+\necho "All optimized app and Gecko source checks passed."\n
