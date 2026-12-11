@@ -407,3 +407,20 @@ storage is released.
 This closes the registry-entry and retained-snapshot teardown gap at source
 level. Queue-drain ordering and concurrent route churn still require the
 deferred lifecycle validation and runtime testing.
+
+
+## Follow-up: make lease restoration failure observable
+
+The end-of-reconfiguration helper now returns a success result instead of
+silently discarding the aggregate AVAudioSession policy update result. After
+the stream's prior lease is restored (or discarded after a failed rebuild),
+the helper recomputes the process-wide category/mode/channel policy. If that
+policy update fails, a just-restored lease is removed, surviving owners get a
+best-effort policy recomputation, and the route callback converts an otherwise
+successful AudioUnit rebuild into a stream error notification.
+
+This avoids reporting a route rebuild as successful while the shared
+AVAudioSession policy could not be restored. It does not guarantee recovery
+from an AVAudioSession API failure; it makes the failure visible and avoids
+retaining a false healthy lease. Static validation and runtime fault injection
+remain pending.
