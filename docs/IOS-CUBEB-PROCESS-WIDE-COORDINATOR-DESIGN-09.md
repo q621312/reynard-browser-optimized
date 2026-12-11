@@ -275,3 +275,10 @@ release cannot bypass the transaction merely because they do not enter through
 the public outer-start/reinit wrappers. The route callback explicitly acquires
 the Context mutex before the coordinator guard and only then moves its lease
 into the reconfiguring registry.
+
+
+A queued per-stream route callback now rechecks `destroy_pending` after it
+has acquired the Context mutex and the process-wide transaction guard. This
+covers the case where destruction begins while the callback is blocked waiting
+for that Context mutex; the callback clears its pending flag and exits without
+restarting a stream that is already entering teardown.
