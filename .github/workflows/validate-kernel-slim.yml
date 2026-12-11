@@ -1,0 +1,90 @@
+name: Validate Kernel Slim Gecko Patches
+
+on:
+  push:
+    branches: [kernel-slim/reader-only-webextensions]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-gecko-trim:
+    name: Apply and validate iOS Gecko trim (no compilation)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out optimization overlay
+        uses: actions/checkout@v4
+
+      - name: Install zsh required by upstream development scripts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y zsh
+
+      - name: Clone pinned Reynard source
+        run: |
+          git clone --depth 1 --branch 0.24.3 https://github.com/minh-ton/reynard-browser.git upstream
+
+      - name: Initialize required source submodules
+        working-directory: upstream
+        run: |
+          git submodule sync --recursive
+          git submodule update --init --recursive support/idevice
+          git submodule update --init --depth 1 engine/firefox
+
+      - name: Stage app and Gecko overlays
+        run: |
+          bash tools/prepare-upstream-overrides.sh "$GITHUB_WORKSPACE/upstream"
+          bash tools/apply-app-overrides.sh "$GITHUB_WORKSPACE/upstream"
+          bash tools/set-bundle-id.sh "$GITHUB_WORKSPACE/upstream"
+
+      - name: Pin Gecko and apply complete patch series
+        working-directory: upstream
+        run: |
+          zsh ./tools/development/update-gecko.sh
+          # Fail closed rather than waiting for an interactive conflict prompt.
+          echo q | zsh ./tools/development/apply-patches.sh
+
+      - name: Validate optimized sources and iOS trim guards
+        run: |
+          bash tools/validate-overrides.sh "$GITHUB_WORKSPACE/upstream"
+          python3 - "$GITHUB_WORKSPACE/upstream/engine/firefox/toolkit/components/extensions/moz.build" <<'PY'
+          from pathlib import Path
+          import sys
+
+          path = Path(sys.argv[1])
+          lines = path.read_text().splitlines()
+          expected = (
+              "NativeMessaging.sys.mjs",
+              "nsINativeMessagingPortal.idl",
+              "nsINativeMessagingProxy.idl",
+          )
+          guards = [
+              i for i, line in enumerate(lines)
+              if line == 'if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":'
+          ]
+          if len(guards) != 2:
+              raise SystemExit(f"Expected two uikit exclusion guards, found {len(guards)}")
+          for item in expected:
+              matches = [i for i, line in enumerate(lines) if f'"{item}"' in line]
+              if len(matches) != 1:
+                  raise SystemExit(f"Expected exactly one {item} entry, found {len(matches)}")
+              index = matches[0]
+              guard = max((g for g in guards if g < index), default=-1)
+              if guard < 0:
+                  raise SystemExit(f"{item} is not guarded for non-uikit builds")
+              if any(line and not line.startswith((" ", "\t")) and not line.startswith("#")
+                     for line in lines[guard + 1:index]):
+                  raise SystemExit(f"{item} escaped its uikit exclusion block")
+          print("Native Messaging module and XPIDLs are excluded only for uikit.")
+          PY
+          git -C upstream/engine/firefox diff --check
+          git -C upstream diff --check
+
+      - name: Report applied Gecko trim
+        working-directory: upstream/engine/firefox
+        run: |
+          git status --short
+          git diff --stat
+          git diff -- toolkit/components/extensions/moz.build
