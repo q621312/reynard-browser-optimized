@@ -601,3 +601,30 @@ This is a failure-path safety improvement, not a claim that the unit will
 always stop successfully. A stop failure still requires runtime fault
 injection and device-level confirmation. No validator, compiler, CI, TIPA
 build, or physical-device test was run.
+
+
+## Follow-up: preserve the Session lease when AudioUnit stop fails
+
+The upstream stop routine asserted that `AudioOutputUnitStop` succeeded, but
+in release builds the assertion does not provide error handling. The
+process-wide lease release added around that routine could therefore
+deactivate or reconfigure AVAudioSession even if an input or output AudioUnit
+had failed to stop and might still be executing.
+
+The generated iOS path now:
+- records input and output stop failures in a per-stream atomic state;
+- keeps the stream's process-wide Session lease while either stop fails;
+- returns `CUBEB_ERROR` from the public stop operation before reporting
+  `CUBEB_STATE_STOPPED`;
+- refuses a new start while the previous stop failure remains unresolved;
+- lets a subsequent stop attempt retry both AudioUnit stops, clearing the
+  failure state only when the new attempt succeeds;
+- preserves the voice-processing AudioUnit initialization after a failed
+  input stop during start rollback, and does not release its lease.
+
+Non-iOS stop behavior retains the upstream assertion path. The validator now
+checks both stop results, lease retention, error propagation, and the restart
+guard. A stop failure can still require teardown-level recovery; destroy-time
+handling and injected AudioUnit failures remain part of the outstanding
+lifecycle audit. No validator, compiler, CI, TIPA build, or physical-device
+test was run.
