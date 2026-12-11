@@ -1,0 +1,36 @@
+diff --git a/toolkit/components/extensions/moz.build b/toolkit/components/extensions/moz.build
+--- a/toolkit/components/extensions/moz.build
++++ b/toolkit/components/extensions/moz.build
+@@ -45,7 +45,6 @@ EXTRA_JS_MODULES += [
+     "MatchURLFilters.sys.mjs",
+     "MessageManagerProxy.sys.mjs",
+     "NativeManifests.sys.mjs",
+-    "NativeMessaging.sys.mjs",
+     "ProxyChannelFilter.sys.mjs",
+     "Schemas.sys.mjs",
+     "WebNavigation.sys.mjs",
+@@ -54,6 +53,9 @@ EXTRA_JS_MODULES += [
+     "WPTEventsParent.sys.mjs",
+ ]
+ 
++if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":
++    EXTRA_JS_MODULES += ["NativeMessaging.sys.mjs"]
++
+ EXTRA_COMPONENTS += [
+     "extensions-toolkit.manifest",
+ ]
+@@ -82,8 +84,11 @@ XPIDL_SOURCES += [
+     "extIWebNavigation.idl",
+     "mozIExtensionAPIRequestHandling.idl",
+     "mozIExtensionProcessScript.idl",
+-    "nsINativeMessagingPortal.idl",
+-    "nsINativeMessagingProxy.idl",
+ ]
+ 
++if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":
++    XPIDL_SOURCES += [
++        "nsINativeMessagingPortal.idl",
++        "nsINativeMessagingProxy.idl",
++    ]
++
+ XPIDL_MODULE = "webextensions"
