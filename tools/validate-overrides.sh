@@ -307,12 +307,21 @@ if [[ -e "$SOURCE_ROOT/patches/dom/media/platforms/apple/AppleVTDecoder.zz-video
   exit 1
 fi
 
-for identifier in 'com.r2' 'com.r2.Helper' 'com.r2.OpenIn'; do
-  if ! grep -Fq "PRODUCT_BUNDLE_IDENTIFIER = ${identifier};" "$SOURCE_ROOT/browser/Reynard.xcodeproj/project.pbxproj"; then
-    echo "Validation failed: expected bundle identifier is missing: ${identifier}" >&2
-    exit 1
-  fi
-done
+python3 - "$SOURCE_ROOT/browser/Reynard.xcodeproj/project.pbxproj" <<'PY'
+from pathlib import Path
+import re
+import sys
+
+project = Path(sys.argv[1]).read_text()
+found = set(re.findall(r'PRODUCT_BUNDLE_IDENTIFIER\\s*=\\s*"?([^";]+)"?\\s*;', project))
+expected = {"com.r2", "com.r2.Helper", "com.r2.OpenIn"}
+missing = sorted(expected - found)
+if missing:
+    raise SystemExit(
+        "Validation failed: expected bundle identifiers are missing: "
+        + ", ".join(missing)
+    )
+PY
 
 # The updater manager and update UI are intentionally deleted by the UI-removal overlay.
 if [[ -e "$SOURCE_ROOT/browser/Reynard/Client/Startup/BrowserUpdates.swift" ]]; then
