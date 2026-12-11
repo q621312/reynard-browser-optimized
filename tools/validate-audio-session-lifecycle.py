@@ -319,6 +319,16 @@ destroy = function_body(
     r'audiounit_stream_destroy_internal\s*\(cubeb_stream \*\s*stm\s*\)',
     "audiounit_stream_destroy_internal",
 )
+require("ios_session_stop_failed.load()" in destroy and
+        "retrying failed AudioUnit stop before final close" in destroy and
+        "audiounit_stream_stop_internal(stm)" in destroy,
+        "Final destruction must retry an earlier failed AudioUnit stop")
+require(destroy.find("audiounit_stream_stop_internal(stm)") <
+        destroy.find("audiounit_close_stream(stm)") <
+        destroy.find("cubeb_ios_release_audio_session(stm)"),
+        "Destroy must retry stop, dispose AudioUnits, and only then release the process Session lease")
+require("disposing units before releasing Session lease" in destroy,
+        "Persistent stop failure during destruction must be logged before forced disposal")
 reconfigure = function_body(
     cpp,
     r'audiounit_reconfigure_context\s*\(cubeb \*\s*context\s*\)',
