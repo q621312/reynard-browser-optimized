@@ -214,6 +214,14 @@ def replace_function(source, signature, label, new_function):
         raise SystemExit(f"{label}: replacement must be a string, got {type(replacement).__name__}")
     return source[:start] + replacement + source[end:]
 
+def insert_function_entry(function, insertion, label):
+    opening = function.find("{")
+    if opening < 0:
+        raise SystemExit(f"{label}: function opening brace not found")
+    if insertion.strip() in function[opening + 1:opening + 1 + len(insertion) + 32]:
+        return function
+    return function[:opening + 1] + "\n" + insertion + function[opening + 1:]
+
 # iOS registry stores every active stream, not only recording streams.
 ios = replace_once(ios, "#include <map>", "#include <map>\n#include <algorithm>",
                    "include algorithm")
@@ -845,9 +853,9 @@ cpp = replace_function(
 cpp = replace_function(
     cpp, r'audiounit_stream_start_internal\s*\(cubeb_stream \*\s*stm\s*\)',
     "audiounit_stream_start_internal transaction guard",
-    lambda body: replace_once(
-        body, "{\n",
-        "{\n#if TARGET_OS_IPHONE\n"
+    lambda body: insert_function_entry(
+        body,
+        "#if TARGET_OS_IPHONE\n"
         "  cubeb_ios_audio_transaction_guard ios_transaction_guard;\n"
         "#endif\n",
         "serialize internal AudioUnit start",
@@ -856,10 +864,9 @@ cpp = replace_function(
 
 
 def edit_stop(body):
-    body = replace_once(
+    body = insert_function_entry(
         body,
-        "{\n",
-        "{\n#if TARGET_OS_IPHONE\n"
+        "#if TARGET_OS_IPHONE\n"
         "  cubeb_ios_audio_transaction_guard ios_transaction_guard;\n"
         "#endif\n",
         "serialize AudioUnit stop and lease release with process-wide transactions",
