@@ -1271,10 +1271,18 @@ ios = replace_once(
         [cubeb_ios_input_device_snapshot() copy],
         [outputs copy],
     };""",
-    """    NSArray* configuration = cubeb_ios_audio_configuration();
+    """    // A Context identity has exactly one listener registration. Replacing
+    // an existing entry would orphan its retained snapshots and silently
+    // redirect callbacks to a different queue/function set.
+    if (sAudioSessionListeners.find(aContext) != sAudioSessionListeners.end()) {
+      NSLog(@"cubeb: duplicate audio-session listener registration for %p",
+            aContext);
+      return false;
+    }
+    NSArray* configuration = cubeb_ios_audio_configuration();
     uint64_t generation =
         cubeb_ios_observe_audio_configuration_locked(configuration);
-    sAudioSessionListeners[aContext] = {
+    sAudioSessionListeners.emplace(aContext, cubeb_ios_audio_session_listener{
         aQueue,
         aInterruptionCallback,
         aRouteCallback,
@@ -1288,7 +1296,7 @@ ios = replace_once(
         generation,
         0,
         0,
-    };""",
+    });""",
     "initialize listener with current process route generation",
 )
 
