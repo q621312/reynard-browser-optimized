@@ -77,6 +77,13 @@ if "AddonRuntime.shared.register(sessionListener: addonSessionListener)" in sour
     raise SystemExit("Validation failed: Reader View bridge is still initialized for unopened sessions.")
 if "for sessionHandler in sessionHandlers" in source[init_start:open_start]:
     raise SystemExit("Validation failed: session handler objects are still eagerly materialized in init.")
+addon_registration_start = source.index("    private func registerAddonSessionListenerIfNeeded()", open_start)
+addon_registration_end = source.index("    private func registerSessionHandlersIfNeeded()", addon_registration_start)
+addon_registration_block = source[addon_registration_start:addon_registration_end]
+if "guard !didRegisterAddonSessionListener else { return }" not in addon_registration_block:
+    raise SystemExit("Validation failed: Reader View bridge registration is not one-shot.")
+if "AddonRuntime.shared.register(sessionListener: addonSessionListener)" not in addon_registration_block:
+    raise SystemExit("Validation failed: deferred Reader View bridge registration is incomplete.")
 registration_start = source.index("    private func registerSessionHandlersIfNeeded()", open_start)
 registration_end = source.index("    // MARK: - Lifecycle", registration_start)
 registration_block = source[registration_start:registration_end]
@@ -86,7 +93,7 @@ if "for sessionHandler in sessionHandlers" not in registration_block or "dispatc
     raise SystemExit("Validation failed: deferred session handler registration is incomplete.")
 PY
 session_open_block=$(sed -n '/^    public func open(/,/^    public func isOpen()/p' "$SOURCE_ROOT/browser/GeckoView/Session/GeckoSession.swift")
-addon_line=$(printf '%s\n' "$session_open_block" | grep -n 'AddonRuntime.shared.register(sessionListener: addonSessionListener)' | head -n 1 | cut -d: -f1)
+addon_line=$(printf '%s\n' "$session_open_block" | grep -n 'registerAddonSessionListenerIfNeeded()' | head -n 1 | cut -d: -f1)
 register_line=$(printf '%s\n' "$session_open_block" | grep -n 'registerSessionHandlersIfNeeded()' | head -n 1 | cut -d: -f1)
 window_line=$(printf '%s\n' "$session_open_block" | grep -n 'GeckoViewOpenWindow(' | head -n 1 | cut -d: -f1)
 if [[ -z "$addon_line" || -z "$register_line" || -z "$window_line" || "$addon_line" -ge "$register_line" || "$register_line" -ge "$window_line" ]]; then
