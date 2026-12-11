@@ -457,6 +457,13 @@ pending identity, reapplies the aggregate policy and reactivates the session
 without inserting a second lease. The route callback remains responsible for
 moving the pending lease back to active only after the rebuild completes.
 
+The route callback now treats a failed active-to-pending lease transfer as a
+hard precondition failure. It does not run AudioUnit teardown/rebuild when the
+stream cannot prove ownership of its process-wide Session requirements. The
+stream follows the existing error-notification path instead. This closes the
+previous gap where a failed `begin` could be followed by an unprotected
+rebuild, allowing another Context's category/route update to race it.
+
 ## Follow-up: transactional Session acquisition rollback
 
 A new stream acquisition now checks interruption and media-services-reset state before changing the process-wide category. It captures AVAudioSession activation errors and commits the stream lease only after activation succeeds. If candidate policy configuration partially succeeds but a later configuration step fails, or if setActive:YES fails, the helper recomputes the aggregate policy using only already-owned active/reconfiguring streams. This prevents a failed new stream from leaving its recording/category requirements applied to other streams without owning a lease. Rollback is best-effort: an AVAudioSession API failure may still prevent restoration, and fault-injection/runtime validation remains pending.
