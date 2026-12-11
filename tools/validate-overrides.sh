@@ -329,8 +329,6 @@ if [[ -e "$SOURCE_ROOT/browser/Reynard/Client/Startup/BrowserUpdates.swift" ]]; 
   exit 1
 fi
 
-require "browser/Reynard/Client/Startup/BrowserUpdates.swift" 'private(set) var hasUpdate = false'
-require "browser/Reynard/Client/Startup/BrowserUpdates.swift" 'private override init()'
 
 for needle in RemoteDebuggingSettingController DeveloperPreferencesViewController DeveloperSettings remoteDebuggingEnabled remoteDebuggingPort devtools.debugger.remote-enabled; do
   if grep -R -Fq "$needle" "$SOURCE_ROOT/browser/Reynard/Client"; then
