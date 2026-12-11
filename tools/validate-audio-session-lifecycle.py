@@ -22,9 +22,10 @@ cpp = cpp_path.read_text()
 errors = []
 
 # Validate the generator itself before trusting the generated source patches.
-generator_path = root / "tools/apply-audio-session-lifecycle.py"
+generator_path = Path(__file__).resolve().with_name("apply-audio-session-lifecycle.py")
+generator_source = ""
 if not generator_path.is_file():
-    errors.append(f"Missing lifecycle generator: {generator_path}")
+    errors.append(f"Missing lifecycle generator beside validator: {generator_path}")
 else:
     generator_source = generator_path.read_text()
     try:
