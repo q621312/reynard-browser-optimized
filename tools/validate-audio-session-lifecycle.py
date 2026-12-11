@@ -431,7 +431,7 @@ require("sAudioSessionConfigurationGeneration" in ios and
 require("cubeb_ios_observe_audio_configuration_locked" in add_listener and
         "cubeb_ios_observe_audio_configuration_locked" in ios,
         "Listener registration and route callbacks do not share the process-wide route epoch")
-require("listener->second.pending_generation == aExpectedGeneration" in commit_body if "commit_body" in globals() else "aExpectedGeneration == generation" in ios,
+require("aExpectedGeneration == generation" in ios,
         "Route commit is not tied to the exact generation captured before AudioUnit rebuild")
 commit_body = function_body(
     ios,
