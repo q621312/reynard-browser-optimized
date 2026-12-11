@@ -410,6 +410,13 @@ source = replace_once_or_already(
     "    ]\n"
     "\n"
     "    private var didRegisterSessionHandlers = false\n"
+    "    private var didRegisterAddonSessionListener = false\n"
+    "    \n"
+    "    private func registerAddonSessionListenerIfNeeded() {\n"
+    "        guard !didRegisterAddonSessionListener else { return }\n"
+    "        AddonRuntime.shared.register(sessionListener: addonSessionListener)\n"
+    "        didRegisterAddonSessionListener = true\n"
+    "    }\n"
     "    \n"
     "    private func registerSessionHandlersIfNeeded() {\n"
     "        guard !didRegisterSessionHandlers else { return }\n"
@@ -471,7 +478,7 @@ if open_block.count("AddonRuntime.shared.register(sessionListener: addonSessionL
 if "AddonRuntime.shared.register(sessionListener: addonSessionListener)" not in open_block:
     anchor = "        let modules: [String: Bool] = Dictionary("
     inserted = (
-        "        AddonRuntime.shared.register(sessionListener: addonSessionListener)\n"
+        "        registerAddonSessionListenerIfNeeded()\n"
         "        registerSessionHandlersIfNeeded()\n"
         "\n"
         + anchor
