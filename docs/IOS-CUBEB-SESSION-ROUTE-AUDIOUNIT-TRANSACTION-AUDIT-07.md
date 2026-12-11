@@ -187,3 +187,21 @@ Two additional source-level hazards were addressed in the lifecycle generator:
 The static validator has matching source invariants for both changes. These changes narrow two lifecycle hazards; they do not provide a process-wide AudioUnit transaction coordinator, do not guarantee recovery after the bounded retry budget is exhausted, and do not solve the earlier setup-time hardware-format ordering problem.
 
 The generator and validator files were re-read from the branch after committing. The validator itself was not run, and no compilation, CI, TIPA packaging, or physical-device test was performed.
+
+
+## 2026-12-11 follow-up: bind route acknowledgement to the exact rebuild epoch
+
+A second race was found in the previous stale-commit guard: it compared the pending candidate with the current global generation after rebuild, but did not prove that the candidate being committed was the same generation used to construct the AudioUnit. A newer candidate could replace the pending snapshot while an older rebuild was still in flight; the older rebuild could then accidentally acknowledge the newer route.
+
+The generator now carries an explicit generation token through each route transaction:
+
+- `cubeb_ios_update_audio_route(context, &generation)` captures the pending route generation before rebuilding.
+- The owning-queue rebuild callback receives that exact token.
+- `cubeb_ios_commit_audio_route(context, expectedGeneration)` requires the pending candidate to belong to that token and requires the current process generation to still equal it.
+- A late rebuild cannot clear a newer pending candidate; it clears pending state only when it owns that exact candidate.
+- Initial stream start uses the same capture/rebuild/commit token sequence.
+- Interruption and media-services-reset recovery also capture the post-resume route generation before rebuilding.
+
+This closes the specific “older AudioUnit rebuild acknowledges newer route candidate” race at the snapshot-commit boundary. It still does not serialize AudioUnit rebuilds across different Contexts or guarantee all active streams are rebuilt atomically; that broader process-wide transaction coordinator remains outstanding.
+
+The generator and validator were re-read after the changes. No static validator, CI, compilation, TIPA packaging, or physical-device test was run.
