@@ -1228,17 +1228,18 @@ cpp = replace_once(
 # Connect process-wide AVAudioSession notifications to each stream's lifetime.
 cpp = replace_once(
     cpp,
-    """static int
-audiounit_reinit_stream(cubeb_stream * stm, device_flags_value flags);
+    """#if !TARGET_OS_IPHONE
 static void
 audiounit_reinit_stream_async(cubeb_stream * stm, device_flags_value flags);
-""",
-    """static int
-audiounit_reinit_stream(cubeb_stream * stm, device_flags_value flags);
+#endif""",
+    """#if !TARGET_OS_IPHONE
 static void
 audiounit_reinit_stream_async(cubeb_stream * stm, device_flags_value flags);
+#endif
 
 #if TARGET_OS_IPHONE
+static int
+audiounit_reinit_stream(cubeb_stream * stm, device_flags_value flags);
 extern "C" bool cubeb_ios_add_audio_session_listener(
     void* aContext, dispatch_queue_t aQueue,
     void (*aInterruptionCallback)(void*, bool, bool),
@@ -1265,8 +1266,7 @@ class cubeb_ios_audio_transaction_guard {
   cubeb_ios_audio_transaction_guard& operator=(
       const cubeb_ios_audio_transaction_guard&) = delete;
 };
-#endif
-""",
+#endif""",
     "declare iOS per-stream audio session listeners",
 )
 
