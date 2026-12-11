@@ -450,13 +450,38 @@ else:
     open_start = source.index("    public func open(", init_start)
     if "dispatcher.addListener" in source[init_start:open_start]:
         raise SystemExit("GeckoSession lazy-handler override refused: unexpected eager init listener")
-# Delay creation of the global add-on runtime and the per-session Reader View
-# message bridge until this session is actually opened.
-addon_registration = "        AddonRuntime.shared.register(sessionListener: addonSessionListener)\n"
-if source.count(addon_registration) == 1:
-    source = source.replace(addon_registration, "", 1)
-elif source.count(addon_registration) != 0:
-    raise SystemExit("GeckoSession add-on listener registration is ambiguous")
+# Move Reader View bridge registration out of init and into GeckoSession.open.
+class_start = source.index("public class GeckoSession {")
+init_start = source.index("    public init(", class_start)
+open_start = source.index("    public func open(", init_start)
+addon_registration = "        AddonRuntime.shared.register(sessionListener: addonSessionListener)\\n"
+init_block = source[init_start:open_start]
+if addon_registration in init_block:
+    if init_block.count(addon_registration) != 1:
+        raise SystemExit("GeckoSession init has ambiguous Reader View bridge registration")
+    init_block = init_block.replace(addon_registration, "", 1)
+    source = source[:init_start] + init_block + source[open_start:]
+elif "AddonRuntime.shared.register(sessionListener: addonSessionListener)" in init_block:
+    raise SystemExit("GeckoSession init has malformed Reader View bridge registration")
+open_start = source.index("    public func open(", init_start)
+open_end = source.index("    public func isOpen()", open_start)
+open_block = source[open_start:open_end]
+if open_block.count("AddonRuntime.shared.register(sessionListener: addonSessionListener)") > 1:
+    raise SystemExit("GeckoSession.open has duplicate Reader View bridge registration")
+if "AddonRuntime.shared.register(sessionListener: addonSessionListener)" not in open_block:
+    anchor = "        let modules: [String: Bool] = Dictionary("
+    inserted = (
+        "        AddonRuntime.shared.register(sessionListener: addonSessionListener)\\n"
+        "        registerSessionHandlersIfNeeded()\\n"
+        "\\n"
+        + anchor
+    )
+    if open_block.count(anchor) != 1:
+        raise SystemExit("GeckoSession.open module construction anchor is ambiguous")
+    open_block = open_block.replace(anchor, inserted, 1)
+    source = source[:open_start] + open_block + source[open_end:]
+elif "registerSessionHandlersIfNeeded()" not in open_block:
+    raise SystemExit("GeckoSession.open has Reader View registration but no handler registration")
 source = replace_once_or_already(
     source,
     "        registerSessionHandlersIfNeeded()\n",
