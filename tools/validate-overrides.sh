@@ -101,4 +101,19 @@ if grep -Fq 'updateCoordinator.start()' "$SOURCE_ROOT/browser/Reynard/Client/Int
   exit 1
 fi
 
+# External third-party XPI downloads must not enter the add-on installer.
+require "browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift" 'func handleExternalResponse(_ response: WebResponse) -> Bool'
+python3 - "$SOURCE_ROOT/browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift" <<'PY'
+from pathlib import Path
+import sys
+
+source = Path(sys.argv[1]).read_text()
+start = source.index("func handleExternalResponse(")
+end = source.index("// MARK: - Tab State", start)
+handler = source[start:end]
+if "return false" not in handler or "AddonRuntime.shared.install" in handler:
+    raise SystemExit("External XPI responses can still reach the third-party add-on installer.")
+print("External XPI auto-install is disabled.")
+PY
+
 echo "All optimized app and Gecko source checks passed."
