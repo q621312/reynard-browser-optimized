@@ -748,6 +748,17 @@ require("entry.second.stale_commit_retry_generation = routeGeneration" in ios,
         "A route notification does not reset retry accounting for its exact generation")
 require("listener->second.pending_generation = 0;" in commit_body,
         "Successful commits and scheduled retries must retire only their owned candidate")
+require("stale_commit_recovery_generation" in commit_body and
+        "dispatch_after(" in commit_body and
+        "recoveryCallback(aContext)" in commit_body,
+        "Retry exhaustion lacks a bounded delayed recovery attempt")
+require("current != sAudioSessionListeners.end()" in commit_body and
+        "current->second.pending_generation == generation" in commit_body,
+        "Delayed recovery does not revalidate listener lifetime and pending generation")
+require("entry.second.stale_commit_recovery_generation = 0;" in ios,
+        "A new route generation does not invalidate an older delayed recovery")
+require("listener->second.stale_commit_recovery_generation = 0;" in commit_body,
+        "A successful route commit does not retire its delayed recovery token")
 require("!cubeb_ios_commit_audio_route(stm)" in outer_start,
         "Outer stream start can proceed after a stale route commit")
 require(re.search(
