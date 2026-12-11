@@ -192,7 +192,7 @@ replace_once("export_ui", "                    case .history:\n                 
 replace_once("export_ui", "Export your bookmarks, history, and other browser data to a file that can be imported into other browsers.", "Export your bookmarks and browsing history to a file that can be imported into other browsers.", "export introduction")
 replace_once("summary", "        case .extensions(_, let report):\n            let imported = report.restoredAddonCount + report.partiallyRestoredAddonCount\n            if imported > 0 {\n                hasImportedData = true\n            }\n            \n            let skipped = Set(report.issues.map(\\.addonID)).count - report.partiallyRestoredAddonCount\n            counts[.extensions, default: Counts()].imported += imported\n            counts[.extensions, default: Counts()].skipped += skipped\n            if report.partiallyRestoredAddonCount > 0 {\n                hasUnrestoredAddonSettings = true\n            }\n", "", "import summary add-on result")
 replace_once("summary", "    private var hasUnrestoredAddonSettings = false\n", "", "import summary add-on state")
-replace_once("summary", "        if type == .extensions, hasUnrestoredAddonSettings {\n            subtitle += \"\n\" + NSLocalizedString(\"Some add-on settings couldn’t be restored.\", comment: \"\")\n        }\n", "", "import summary add-on warning")
+replace_once("summary", "        if type == .extensions, hasUnrestoredAddonSettings {\n            subtitle += \"\\n\" + NSLocalizedString(\"Some add-on settings couldn’t be restored.\", comment: \"\")\n        }\n", "", "import summary add-on warning")
 
 # Guard against a partially transformed or still reachable third-party backup path.
 checks = {
