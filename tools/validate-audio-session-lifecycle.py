@@ -606,6 +606,10 @@ require("sActiveStreams.find(aStream)" in begin_reconfiguration and
         "Beginning a route rebuild must reject duplicate pending leases and insert before removing the active lease")
 require("sReconfiguringStreams.erase(aStream)" in end_reconfiguration,
         "Ending a route rebuild does not release its pending requirements")
+require("sActiveStreams.emplace(aStream, pending->second)" in end_reconfiguration and
+        "refusing to restore a pending audio-session lease over an active lease" in end_reconfiguration and
+        "sActiveStreams[aStream]" not in end_reconfiguration,
+        "Ending a route rebuild must reject active/pending overlap instead of overwriting an existing active lease")
 require("sActiveStreams.empty() && sReconfiguringStreams.empty()" in end_reconfiguration,
         "Route rebuild completion may deactivate while another context still owns or rebuilds a stream")
 require("cubeb_ios_begin_audio_session_reconfiguration(stm)" in ios_rebuild_callback and
