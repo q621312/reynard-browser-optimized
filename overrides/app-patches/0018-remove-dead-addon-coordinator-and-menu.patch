@@ -1,0 +1,3 @@
+# Marker patch: guarded transformation in tools/apply-app-overrides.sh removes the unreachable
+# third-party AddonCoordinator, AddonEventRouter, and address-bar add-on menu.
+# Built-in Reader View and ordinary browser downloads remain enabled.
