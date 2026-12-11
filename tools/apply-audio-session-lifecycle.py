@@ -1168,6 +1168,7 @@ ios = replace_once(
     """  NSArray* output_devices;
   uint64_t configuration_generation;
   uint64_t pending_generation;
+  uint64_t stale_commit_retry_generation;
   unsigned int stale_commit_retries;
 };""",
     "add per-listener route generation",
@@ -1210,9 +1211,11 @@ ios = replace_once(
           for (const auto& entry : sAudioSessionListeners) {""",
     """      auto routeChanged = ^(NSNotification* /* notification */) {
         @synchronized([AVAudioSession class]) {
-          cubeb_ios_observe_audio_configuration_locked(
-              cubeb_ios_audio_configuration());
+          uint64_t routeGeneration =
+              cubeb_ios_observe_audio_configuration_locked(
+                  cubeb_ios_audio_configuration());
           for (const auto& entry : sAudioSessionListeners) {
+            entry.second.stale_commit_retry_generation = routeGeneration;
             entry.second.stale_commit_retries = 0;""",
     "record route generation before cross-context callback fanout",
 )
@@ -1241,6 +1244,7 @@ ios = replace_once(
         [outputs copy],
         generation,
         0,
+        generation,
         0,
     };""",
     "initialize listener with current process route generation",
@@ -1305,6 +1309,13 @@ ios = replace_function(
     // The generation is captured before AudioUnit rebuild and passed back by
     // that exact rebuild. Never acknowledge a newer candidate using hardware
     // objects that were configured for an older route epoch.
+    // Retry budgets belong to the currently observed process generation.
+    // A late completion from an older generation must not consume or reset
+    // the budget for a newer route transaction.
+    if (listener->second.stale_commit_retry_generation != generation) {
+      listener->second.stale_commit_retry_generation = generation;
+      listener->second.stale_commit_retries = 0;
+    }
     bool committed = ownsCandidate &&
                      [candidate isEqualToArray:configuration] &&
                      aExpectedGeneration == generation;
