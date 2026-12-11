@@ -793,6 +793,8 @@ def trim_address_bar(source):
     source = remove_once(source, "    func addressBarAddonItems(_ addressBar: AddressBar) -> [AddressBarMenu.AddonItem]\n", "AddressBar add-on items delegate")
     source = remove_once(source, "    func addressBar(_ addressBar: AddressBar, didSelectAddon item: AddonMenuItem)\n", "AddressBar add-on selection delegate")
     source = remove_once(source, "    private var addonsMenu: UIMenu?\n", "AddressBar add-ons menu property")
+    source = remove_once(source, "    private var preserveAutocompleteAfterResign = false\n", "AddressBar autocomplete state anchor")
+    source = source.replace("    private var preserveAutocompleteAfterResign = false\n", "    private var preserveAutocompleteAfterResign = false\n    private var pageMenu: UIMenu?\n", 1)
     source = source.replace("addonsMenu = AddressBarMenu.makeMenu(", "pageMenu = AddressBarMenu.makeMenu(")
     source = remove_once(source, "            addonItems: delegate?.addressBarAddonItems(self) ?? [],\n", "AddressBar add-on menu items argument")
     source = remove_once(
