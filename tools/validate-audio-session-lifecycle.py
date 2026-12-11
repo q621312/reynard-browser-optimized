@@ -389,6 +389,11 @@ require("Publish teardown before stopping" in generator_source,
         "Destroy path does not document the early teardown publication")
 require("destroy_pending.load()" in ios_rebuild_callback,
         "Inline iOS route rebuild does not reject a stream pending destruction")
+require(ios_rebuild_callback.find("if (stm->shutdown.load())") <
+        ios_rebuild_callback.find("audiounit_reinit_stream_locked"),
+        "Stopped streams must defer route-dependent AudioUnit rebuild until their next start")
+require("Leave their route candidate uncommitted" in generator_source,
+        "Stopped-stream route deferral must preserve the pending generation for the next start")
 require("std::atomic_exchange(&stm->reinit_pending, true)" in ios_rebuild_callback,
         "Inline iOS route rebuild does not deduplicate concurrent notifications")
 require("audiounit_reinit_stream(stm, DEV_INPUT | DEV_OUTPUT)" in ios_rebuild_callback,
