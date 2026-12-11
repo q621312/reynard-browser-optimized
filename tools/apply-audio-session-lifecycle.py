@@ -360,32 +360,55 @@ extern "C" bool cubeb_ios_begin_audio_session_reconfiguration(void* aStream) {
   }
 }
 
-extern "C" void cubeb_ios_end_audio_session_reconfiguration(
+extern "C" bool cubeb_ios_end_audio_session_reconfiguration(
     void* aStream, bool aRebuildSucceeded) {
   if (!aStream) {
-    return;
+    return false;
   }
   @synchronized([AVAudioSession class]) {
     auto pending = sReconfiguringStreams.find(aStream);
     if (pending == sReconfiguringStreams.end()) {
-      return;
+      return false;
     }
 
     if (aRebuildSucceeded) {
-      // The stream is running again: transfer its existing lease back to the
-      // active set instead of dropping process-wide ownership at rebuild end.
+      // Restore the lease before recomputing the aggregate process policy.
       sActiveStreams[aStream] = pending->second;
     }
     sReconfiguringStreams.erase(pending);
 
     if (sActiveStreams.empty() && sReconfiguringStreams.empty()) {
       AVAudioSession* session = [AVAudioSession sharedInstance];
-      [session setActive:NO
-             withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation
-                   error:nil];
-      return;
+      NSError* error = nil;
+      BOOL deactivated = [session
+          setActive:NO
+        withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation
+              error:&error];
+      if (!deactivated && error) {
+        NSLog(@"cubeb: AVAudioSession deactivation after rebuild failed: %@",
+              error);
+      }
+      return deactivated;
     }
-    cubeb_ios_configure_audio_session_locked(nullptr);
+
+    if (cubeb_ios_configure_audio_session_locked(nullptr)) {
+      return true;
+    }
+
+    // A failed policy update must not leave the just-rebuilt stream recorded
+    // as a healthy lease. Remove it and make a best-effort pass for survivors.
+    if (aRebuildSucceeded) {
+      sActiveStreams.erase(aStream);
+      if (sActiveStreams.empty() && sReconfiguringStreams.empty()) {
+        [[AVAudioSession sharedInstance]
+            setActive:NO
+          withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation
+                error:nil];
+      } else {
+        cubeb_ios_configure_audio_session_locked(nullptr);
+      }
+    }
+    return false;
   }
 }'''
 
@@ -938,7 +961,7 @@ extern "C" void cubeb_ios_remove_audio_session_listener(void* aContext);
 extern "C" bool cubeb_ios_update_audio_route(void* aContext, uint64_t* aGeneration);
 extern "C" bool cubeb_ios_commit_audio_route(void* aContext, uint64_t aExpectedGeneration);
 extern "C" bool cubeb_ios_begin_audio_session_reconfiguration(void* aStream);
-extern "C" void cubeb_ios_end_audio_session_reconfiguration(
+extern "C" bool cubeb_ios_end_audio_session_reconfiguration(
     void* aStream, bool aRebuildSucceeded);
 extern "C" bool cubeb_ios_resume_audio_session(void);
 extern "C" void cubeb_ios_begin_audio_unit_transaction(void);
@@ -1009,8 +1032,13 @@ static void cubeb_ios_reinit_stream_on_queue(void* aContext,
     int reinitResult =
         audiounit_reinit_stream_locked(stm, DEV_INPUT | DEV_OUTPUT);
     if (holdsSessionRequirements) {
-      cubeb_ios_end_audio_session_reconfiguration(
-          stm, reinitResult == CUBEB_OK);
+      bool sessionReconfigurationSucceeded =
+          cubeb_ios_end_audio_session_reconfiguration(
+              stm, reinitResult == CUBEB_OK);
+      if (reinitResult == CUBEB_OK && !sessionReconfigurationSucceeded) {
+        LOG("(%p) Could not restore the process-wide audio-session policy.", stm);
+        reinitResult = CUBEB_ERROR;
+      }
     }
     stm->ios_session_reconfiguring = false;
     if (reinitResult != CUBEB_OK) {
