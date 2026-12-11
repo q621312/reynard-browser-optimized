@@ -154,6 +154,9 @@ index 000000000000..cfd1e4a21dc9
 +  void (*route_callback)(void*);
 +  void (*reset_callback)(void*);
 +  NSArray* configuration;
++  // Candidate snapshot is committed only if the process-wide route remains
++  // unchanged for the duration of this stream's AudioUnit rebuild.
++  NSArray* pending_configuration;
 +  NSArray* input_devices;
 +  NSArray* output_devices;
 +};
@@ -327,6 +330,7 @@ index 000000000000..cfd1e4a21dc9
 +      return;
 +    }
 +    [listener->second.configuration release];
++    [listener->second.pending_configuration release];
 +    [listener->second.input_devices release];
 +    [listener->second.output_devices release];
 +    sAudioSessionListeners.erase(listener);
@@ -346,8 +350,10 @@ index 000000000000..cfd1e4a21dc9
 +    }
 +
 +    // Keep the previous snapshot until the owning Context has rebuilt its
-+    // AudioUnit successfully. A failed rebuild must remain detectable on the
-+    // next start/route notification rather than being silently acknowledged.
++    // AudioUnit successfully. If another Context changes the process-wide
++    // route during that rebuild, commit will reject this stale candidate.
++    [listener->second.pending_configuration release];
++    listener->second.pending_configuration = [configuration copy];
 +    return true;
 +  }
 +}
@@ -359,8 +365,19 @@ index 000000000000..cfd1e4a21dc9
 +      return;
 +    }
 +    NSArray* configuration = cubeb_ios_audio_configuration();
-+    [listener->second.configuration release];
-+    listener->second.configuration = [configuration copy];
++    NSArray* candidate = listener->second.pending_configuration;
++    if (!candidate) {
++      return;
++    }
++    // A different Context may have changed AVAudioSession while this stream
++    // was rebuilding. Never acknowledge that newer route against an AudioUnit
++    // that was built for the older candidate.
++    if ([candidate isEqualToArray:configuration]) {
++      [listener->second.configuration release];
++      listener->second.configuration = [candidate copy];
++    }
++    [listener->second.pending_configuration release];
++    listener->second.pending_configuration = nil;
 +  }
 +}
 +
