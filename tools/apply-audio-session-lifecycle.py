@@ -1262,9 +1262,40 @@ ios = replace_once(
     };""",
     "initialize listener with current process route generation",
 )
+
+# Unregister the stream listener before the owning Context queue is drained.
+# Do not synchronously wait on that queue while holding the AVAudioSession
+# registry lock: route callbacks acquire Context state before consulting this
+# registry, so a cross-queue wait here would invert the lock order.
+_, add_listener_end = function_span(
+    ios,
+    r'extern "C" bool cubeb_ios_add_audio_session_listener\\s*\\(',
+    "cubeb_ios_add_audio_session_listener removal insertion",
+)
+ios = (
+    ios[:add_listener_end]
+    + """
+
+extern "C" void cubeb_ios_remove_audio_session_listener(void* aContext) {
+  @synchronized([AVAudioSession class]) {
+    auto listener = sAudioSessionListeners.find(aContext);
+    if (listener == sAudioSessionListeners.end()) {
+      return;
+    }
+    [listener->second.configuration release];
+    [listener->second.pending_configuration release];
+    [listener->second.input_devices release];
+    [listener->second.output_devices release];
+    sAudioSessionListeners.erase(listener);
+  }
+}
+"""
+    + ios[add_listener_end:]
+)
+
 ios = replace_function(
     ios,
-    r'extern "C" bool cubeb_ios_update_audio_route\s*\(',
+    r'extern "C" bool cubeb_ios_update_audio_route\\s*\\(',
     "cubeb_ios_update_audio_route generation guard",
     r'''extern "C" bool cubeb_ios_update_audio_route(
     void* aContext, uint64_t* aGeneration) {
