@@ -424,6 +424,13 @@ require("auto_lock context_lock(stm->context->mutex)" in ios_rebuild_callback an
         "Route rebuild does not acquire Context then process-wide transaction lock before lease mutation and AudioUnit work")
 require(ios_rebuild_callback.find("auto_lock context_lock") <
         ios_rebuild_callback.find("cubeb_ios_audio_transaction_guard") <
+        ios_rebuild_callback.find("if (stm->destroy_pending.load())"),
+        "Route rebuild does not recheck stream lifetime after waiting for the Context mutex")
+require("stm->reinit_pending = false;" in
+        ios_rebuild_callback[ios_rebuild_callback.find("if (stm->destroy_pending.load())"):],
+        "A route callback abandoned after destroy begins leaves its reinit-pending flag stuck")
+require(ios_rebuild_callback.find("auto_lock context_lock") <
+        ios_rebuild_callback.find("cubeb_ios_audio_transaction_guard") <
         ios_rebuild_callback.find("cubeb_ios_begin_audio_session_reconfiguration"),
         "Route rebuild lock order must be Context mutex, coordinator, then lease registry")
 require("auto_lock context_lock(stm->context->mutex)" in outer_start and
