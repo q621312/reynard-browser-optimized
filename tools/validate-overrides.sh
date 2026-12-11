@@ -117,3 +117,28 @@ print("External XPI auto-install is disabled.")
 PY
 
 echo "All optimized app and Gecko source checks passed."
+
+
+# Remove third-party add-on management entry points while preserving Gecko's
+# built-in Reader View event bridge and runtime.
+require "browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift" 'case .browsing'
+if grep -Fq 'case .addons' "$SOURCE_ROOT/browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift"; then
+  echo "Third-party add-ons settings entry is still exposed." >&2
+  exit 1
+fi
+require "browser/Reynard/Client/Interface/BrowserViewController+AddressBar.swift" 'func addressBarAddonItems(_ addressBar: AddressBar) -> [AddressBarMenu.AddonItem]'
+python3 - "$SOURCE_ROOT/browser/Reynard/Client/Interface/BrowserViewController+AddressBar.swift" <<'PY'
+from pathlib import Path
+import sys
+
+source = Path(sys.argv[1]).read_text()
+start = source.index("func addressBarAddonItems(")
+end = source.index("func addressBar(_ addressBar: AddressBar, didSelectAddon", start)
+handler = source[start:end]
+if "return []" not in handler or "currentSiteMenuItems" in handler or "menuIcon(" in handler:
+    raise SystemExit("Third-party add-on actions are still exposed in the address-bar menu.")
+if "addonCoordinator.prepareMenuIcons()" in source:
+    raise SystemExit("Third-party add-on menu icons are still preloaded during address-bar refresh.")
+print("Third-party add-on settings and address-bar entry points are disabled.")
+PY
+
