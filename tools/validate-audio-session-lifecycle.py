@@ -421,6 +421,16 @@ route_callback = function_body(
     r'cubeb_ios_stream_route_callback\s*\(',
     "cubeb_ios_stream_route_callback",
 )
+interruption_callback = function_body(
+    cpp,
+    r'cubeb_ios_stream_interruption_callback\s*\(',
+    "cubeb_ios_stream_interruption_callback",
+)
+reset_callback = function_body(
+    cpp,
+    r'cubeb_ios_stream_reset_callback\s*\(',
+    "cubeb_ios_stream_reset_callback",
+)
 require("pending_configuration" in ios and
         "[candidate isEqualToArray:configuration]" in ios,
         "Route acknowledgement must reject stale candidates changed by another Context")
@@ -476,6 +486,12 @@ require("cubeb_ios_observe_audio_configuration_locked(" in ios and
 require("cubeb_ios_update_audio_route(aContext, &expectedGeneration)" in route_callback and
         "cubeb_ios_reinit_stream_on_queue(aContext, expectedGeneration)" in route_callback,
         "Route callback does not carry its captured generation into the matching rebuild")
+require("cubeb_ios_update_audio_route(aContext, &expectedGeneration)" in interruption_callback and
+        "cubeb_ios_reinit_stream_on_queue(aContext, expectedGeneration)" in interruption_callback,
+        "Interruption recovery does not capture and commit its actual route generation")
+require("cubeb_ios_update_audio_route(aContext, &expectedGeneration)" in reset_callback and
+        "cubeb_ios_reinit_stream_on_queue(aContext, expectedGeneration)" in reset_callback,
+        "Media-services reset recovery does not capture and commit its actual route generation")
 require("cubeb_ios_commit_audio_route(stm, aExpectedGeneration)" in ios_rebuild_callback and
         ios_rebuild_callback.find("if (reinitResult != CUBEB_OK)") <
         ios_rebuild_callback.find("cubeb_ios_commit_audio_route(stm, aExpectedGeneration)"),
