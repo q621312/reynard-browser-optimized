@@ -473,14 +473,14 @@ elif "AddonRuntime.shared.register(sessionListener: addonSessionListener)" in in
 open_start = source.index("    public func open(", init_start)
 open_end = source.index("    public func isOpen()", open_start)
 open_block = source[open_start:open_end]
-if open_block.count("AddonRuntime.shared.register(sessionListener: addonSessionListener)") > 1:
+if open_block.count("registerAddonSessionListenerIfNeeded()") > 1:
     raise SystemExit("GeckoSession.open has duplicate Reader View bridge registration")
-if "AddonRuntime.shared.register(sessionListener: addonSessionListener)" not in open_block:
+if "registerAddonSessionListenerIfNeeded()" not in open_block:
     anchor = "        let modules: [String: Bool] = Dictionary("
     inserted = (
-        "        registerAddonSessionListenerIfNeeded()\n"
-        "        registerSessionHandlersIfNeeded()\n"
-        "\n"
+        "        registerAddonSessionListenerIfNeeded()\\n"
+        "        registerSessionHandlersIfNeeded()\\n"
+        "\\n"
         + anchor
     )
     if open_block.count(anchor) != 1:
@@ -489,15 +489,6 @@ if "AddonRuntime.shared.register(sessionListener: addonSessionListener)" not in 
     source = source[:open_start] + open_block + source[open_end:]
 elif "registerSessionHandlersIfNeeded()" not in open_block:
     raise SystemExit("GeckoSession.open has Reader View registration but no handler registration")
-source = replace_once_or_already(
-    source,
-    "        registerSessionHandlersIfNeeded()\n",
-    "        AddonRuntime.shared.register(sessionListener: addonSessionListener)\n"
-    "        registerSessionHandlersIfNeeded()\n",
-    "AddonRuntime.shared.register(sessionListener: addonSessionListener)",
-    "register Reader View bridge only when session opens",
-)
-
 source = replace_once_or_already(
     source,
     "        let modules: [String: Bool] = Dictionary(",
