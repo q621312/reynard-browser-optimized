@@ -830,27 +830,15 @@ def trim_menu(source):
     )
     source = remove_once(source, "        addonItems: [AddonItem],\n", "AddressBarMenu add-on items argument")
     source = remove_once(source, "        onAddonSelected: @escaping (AddonMenuItem) -> Void,\n", "AddressBarMenu add-on selection callback")
-    source = re.sub(
-        r"        let addonsChildren: \[UIMenuElement\].*?(?=        if url\?\.host != nil \{)",
-        "",
+    source, count = re.subn(
+        r"        let addonsChildren: \\[UIMenuElement\\].*?        var pageActions: \\[UIMenuElement\\] = \\[.*?\\n        \\]\\n",
+        "        var pageActions: [UIMenuElement] = []\\n",
         source,
         count=1,
         flags=re.S,
     )
-    source = remove_once(
-        source,
-        """        var pageActions: [UIMenuElement] = [
-            UIMenu(
-                title: NSLocalizedString("Add-ons", comment: ""),
-                image: UIImage(named: "reynard.puzzlepiece.extension"),
-                identifier: Identifier.manageAddonsMenu,
-                children: addonsChildren
-            )
-        ]
-""",
-        "AddressBarMenu add-ons submenu",
-    )
-    source = source.replace("        var pageActions: [UIMenuElement] = []", "        var pageActions: [UIMenuElement] = []")
+    if count != 1:
+        raise SystemExit(f"AddressBarMenu add-ons submenu block: expected one block, found {count}")
     if "Addon" in source or "addon" in source:
         raise SystemExit("AddressBarMenu still contains third-party add-on integration")
     return source
