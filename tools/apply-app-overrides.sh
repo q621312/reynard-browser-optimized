@@ -478,9 +478,9 @@ if open_block.count("registerAddonSessionListenerIfNeeded()") > 1:
 if "registerAddonSessionListenerIfNeeded()" not in open_block:
     anchor = "        let modules: [String: Bool] = Dictionary("
     inserted = (
-        "        registerAddonSessionListenerIfNeeded()\\n"
-        "        registerSessionHandlersIfNeeded()\\n"
-        "\\n"
+        "        registerAddonSessionListenerIfNeeded()\n"
+        "        registerSessionHandlersIfNeeded()\n"
+        "\n"
         + anchor
     )
     if open_block.count(anchor) != 1:
