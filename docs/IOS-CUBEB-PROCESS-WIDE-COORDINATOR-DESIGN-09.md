@@ -546,3 +546,37 @@ represents a genuine route-rebuild restart, not a duplicate acquisition.
 The static validator now checks that the existing-owner branch is a no-op
 while the pending-owner path continues to reapply channel policy. No
 validator, compiler, CI, TIPA build, or physical-device test was run.
+
+
+## Follow-up: fan out locally initiated process-wide Session changes
+
+A cross-Context audit found that the process configuration generation was
+advanced by system route notifications and observed by a stream when it
+started, but a category/mode/output-channel change initiated by that start
+did not itself notify other registered stream listeners. Such a policy change
+does not guarantee a separate route-change notification. Consequently, an
+already-running AudioUnit in another Context could continue using a setup
+snapshot from the prior process-wide AVAudioSession configuration.
+
+When `cubeb_ios_update_audio_route` observes a new process generation, it now
+asynchronously fans that generation out to every other registered stream
+listener. The initiating stream is excluded because its caller owns the
+current rebuild. The fan-out resets each listener's stale-commit retry and
+delayed-recovery tokens for the new generation, then dispatches its existing
+route callback on the listener's owning serial queue. The callback re-reads
+the current process configuration and follows the normal lease-preserving
+AudioUnit rebuild and generation-checked commit path.
+
+The fan-out is asynchronous and does not wait on another Context queue while
+holding the AVAudioSession registry lock. A stream that is stopped still
+takes the existing stopped-stream fast path and reconciles the pending
+generation on its next start. Listener removal remains safe because the
+callback rechecks listener registration before touching stream state, and
+the destroy path drains the owning queue before freeing the stream.
+
+The static validator now checks that local process-generation changes are
+fanned out to other listeners and that retry state is reset for the new epoch.
+This closes the missing notification path at source level; concurrent route
+churn, queue teardown races, AudioUnit rebuild success, and real background
+audio coexistence still require runtime validation. No validator, compiler,
+CI, TIPA build, or physical-device test was run.
