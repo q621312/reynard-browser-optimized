@@ -122,6 +122,43 @@ print("Third-party XPI install path removed; normal downloads remain connected."
 PY
 
 
+
+# The browser no longer boots the user-installed WebExtension event router or
+# dispatches extension-only active-tab state. Built-in Reader View is separate.
+python3 - "$SOURCE_ROOT" <<'PY'
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+for relative in (
+    "browser/Reynard/Client/Interface/BrowserViewController.swift",
+    "browser/Reynard/Client/Interface/BrowserViewController+TabManager.swift",
+    "browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift",
+):
+    source = (root / relative).read_text()
+    for forbidden in (
+        "AddonEventRouter.shared.start()",
+        "AddonRuntime.shared.list()",
+        "setAddonTabActive",
+        "handleTabSelectionChange",
+        "handleSelectedTabSessionReplacement",
+    ):
+        if forbidden in source:
+            raise SystemExit(f"Third-party add-on runtime bootstrap remains in {relative}: {forbidden}")
+
+reader = (root / "browser/Reynard/Client/SessionManagement/ReaderMode/ReaderModeController.swift").read_text()
+for required in (
+    'private static let extensionID = "readerview@mozac.org"',
+    "AddonRuntime.shared.ensureBuiltIn(",
+    "session.setAddonMessageDelegate(",
+    "AddonPortDelegate",
+):
+    if required not in reader:
+        raise SystemExit(f"Built-in Reader View bridge missing: {required}")
+print("Third-party add-on runtime router is not booted; built-in Reader View bridge remains.")
+PY
+
+
 echo "All optimized app and Gecko source checks passed."
 
 
