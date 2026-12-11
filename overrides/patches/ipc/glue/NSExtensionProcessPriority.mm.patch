@@ -1,6 +1,6 @@
 diff --git a/ipc/glue/NSExtensionProcessPriority.mm b/ipc/glue/NSExtensionProcessPriority.mm
 new file mode 100644
-index 000000000000..db409809794d
+index 000000000000..fb45f0dee0f9
 --- /dev/null
 +++ b/ipc/glue/NSExtensionProcessPriority.mm
 @@ -0,0 +1,322 @@
