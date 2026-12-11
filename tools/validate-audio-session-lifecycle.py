@@ -611,6 +611,11 @@ require("sActiveStreams.empty() && sReconfiguringStreams.empty()" in end_reconfi
 require("cubeb_ios_begin_audio_session_reconfiguration(stm)" in ios_rebuild_callback and
         "cubeb_ios_end_audio_session_reconfiguration(stm)" in ios_rebuild_callback,
         "Route rebuild does not hold and release process-wide session requirements")
+require("if (!holdsSessionRequirements)" in ios_rebuild_callback and
+        "Route rebuild aborted: stream has no transferable audio-session lease." in ios_rebuild_callback and
+        ios_rebuild_callback.find("if (!holdsSessionRequirements)") <
+        ios_rebuild_callback.find("audiounit_reinit_stream_locked(stm, DEV_INPUT | DEV_OUTPUT)"),
+        "Route rebuild must abort before touching AudioUnit when the stream lease cannot be transferred")
 require("sActiveStreams.empty() && sReconfiguringStreams.empty()" in release,
         "Session deactivation does not wait for all cross-context route rebuilds")
 require("cubeb_ios_acquire_audio_session(stm" in start,
