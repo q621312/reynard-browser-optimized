@@ -529,6 +529,54 @@ PY
     continue
   fi
 
+  # Remove the inert external-response add-on hook; ordinary downloads remain handled by DownloadCoordinator.
+  if [[ "$name" == "0016-remove-inert-external-xpi-hook.patch" ]]; then
+    python3 - "$SOURCE_ROOT/browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift" "$SOURCE_ROOT/browser/Reynard/Client/Interface/BrowserViewController+TabManager.swift" <<'PY'
+from pathlib import Path
+import sys
+
+coordinator_path = Path(sys.argv[1])
+tab_path = Path(sys.argv[2])
+coordinator = coordinator_path.read_text()
+tab = tab_path.read_text()
+
+start_marker = "    func handleExternalResponse(_ response: WebResponse) -> Bool {"
+end_marker = "    // MARK: - Tab State"
+if start_marker in coordinator:
+    start = coordinator.index(start_marker)
+    end = coordinator.index(end_marker, start)
+    block = coordinator[start:end]
+    if "return false" not in block or "AddonRuntime.shared.install" in block:
+        raise SystemExit("External response hook is not the expected inert stub")
+    coordinator = coordinator[:start] + coordinator[end:]
+elif "handleExternalResponse" in coordinator:
+    raise SystemExit("Unexpected external response hook reference remains")
+
+old = """    func tabSessionHandler(_ handler: TabSessionHandler, didReceiveExternalResponse response: WebResponse, for session: GeckoSession) {
+        if addonCoordinator.handleExternalResponse(response) {
+            return
+        }
+
+        guard let tab = handler.tab else {
+"""
+new = """    func tabSessionHandler(_ handler: TabSessionHandler, didReceiveExternalResponse response: WebResponse, for session: GeckoSession) {
+        guard let tab = handler.tab else {
+"""
+if tab.count(old) == 1:
+    tab = tab.replace(old, new, 1)
+elif "addonCoordinator.handleExternalResponse(response)" in tab:
+    raise SystemExit("External response call site has an unexpected shape")
+    
+if "handleExternalResponse" in coordinator or "handleExternalResponse" in tab:
+    raise SystemExit("Dead external-response add-on hook remains")
+
+coordinator_path.write_text(coordinator)
+tab_path.write_text(tab)
+print("Applied: 0016-remove-inert-external-xpi-hook.patch (guarded exact removals)")
+PY
+    continue
+  fi
+
   # Remove the now-unreachable AMO XPI URL detector after external XPI installation is disabled.
   if [[ "$name" == "0015-remove-dead-amo-xpi-detector.patch" ]]; then
     python3 - "$SOURCE_ROOT/browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift" <<'PY'
