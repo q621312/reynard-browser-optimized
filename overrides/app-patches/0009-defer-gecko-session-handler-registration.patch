@@ -2,8 +2,10 @@
 #
 # Applied by tools/apply-app-overrides.sh using guarded, idempotent source
 # replacements. Defers per-session Gecko event-listener registration and the built-in Reader View
-# bridge until GeckoSession.open(), immediately before GeckoViewOpenWindow. Delegate
-# binding may still instantiate handler objects before open; it is not deferred.
+# bridge until GeckoSession.open(), immediately before GeckoViewOpenWindow. The
+# Reader View registration is guarded per session so close/reopen does not add
+# duplicate dispatcher listeners. Delegate binding may still instantiate handler
+# objects before open; it is not deferred.
 # A one-shot guard preserves close/reopen behavior and prevents duplicate
 # EventDispatcher registrations. The source validator checks ordering and
 # rejects eager listener registration from init().
