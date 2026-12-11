@@ -426,7 +426,7 @@ commit_body = function_body(
     r'cubeb_ios_commit_audio_route\s*\(',
     "cubeb_ios_commit_audio_route",
 )
-require("if (!committed)" in commit_body and
+require("if (!committed &&" in commit_body and
         "dispatch_async(retryQueue" in commit_body and
         "retryCallback(aContext)" in commit_body,
         "A stale route commit must schedule a nonblocking retry on its owning Context queue")
