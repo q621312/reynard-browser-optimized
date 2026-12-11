@@ -93,20 +93,20 @@ import sys
 
 path = Path(sys.argv[1])
 source = path.read_text()
-prepare = "        addonCoordinator.prepareMenuIcons()\\n"
+prepare = "        addonCoordinator.prepareMenuIcons()\n"
 old_method = (
-    "    func addressBarAddonItems(_ addressBar: AddressBar) -> [AddressBarMenu.AddonItem] {\\n"
-    "        addonCoordinator.currentSiteMenuItems().map { item in\\n"
-    "            AddressBarMenu.AddonItem(\\n"
-    "                menuItem: item,\\n"
-    "                image: addonCoordinator.menuIcon(for: item.addon)\\n"
-    "            )\\n"
-    "        }\\n"
+    "    func addressBarAddonItems(_ addressBar: AddressBar) -> [AddressBarMenu.AddonItem] {\n"
+    "        addonCoordinator.currentSiteMenuItems().map { item in\n"
+    "            AddressBarMenu.AddonItem(\n"
+    "                menuItem: item,\n"
+    "                image: addonCoordinator.menuIcon(for: item.addon)\n"
+    "            )\n"
+    "        }\n"
     "    }"
 )
 new_method = (
-    "    func addressBarAddonItems(_ addressBar: AddressBar) -> [AddressBarMenu.AddonItem] {\\n"
-    "        return []\\n"
+    "    func addressBarAddonItems(_ addressBar: AddressBar) -> [AddressBarMenu.AddonItem] {\n"
+    "        return []\n"
     "    }"
 )
 
