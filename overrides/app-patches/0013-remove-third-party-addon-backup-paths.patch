@@ -1,0 +1,2 @@
+# Applied by tools/apply-app-overrides.sh using guarded, idempotent exact source replacements.
+# This intentionally removes third-party add-on import/export while preserving legacy archive safety.
