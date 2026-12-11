@@ -1269,7 +1269,7 @@ ios = replace_once(
 # registry, so a cross-queue wait here would invert the lock order.
 _, add_listener_end = function_span(
     ios,
-    r'extern "C" bool cubeb_ios_add_audio_session_listener\\s*\\(',
+    r'extern "C" bool cubeb_ios_add_audio_session_listener\s*\(',
     "cubeb_ios_add_audio_session_listener removal insertion",
 )
 ios = (
@@ -1295,7 +1295,7 @@ extern "C" void cubeb_ios_remove_audio_session_listener(void* aContext) {
 
 ios = replace_function(
     ios,
-    r'extern "C" bool cubeb_ios_update_audio_route\\s*\\(',
+    r'extern "C" bool cubeb_ios_update_audio_route\s*\(',
     "cubeb_ios_update_audio_route generation guard",
     r'''extern "C" bool cubeb_ios_update_audio_route(
     void* aContext, uint64_t* aGeneration) {
