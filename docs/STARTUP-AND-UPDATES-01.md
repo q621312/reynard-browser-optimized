@@ -9,7 +9,7 @@ The optimized build pins the startup policy to **Last Tab**.
 - The existing persisted preference is ignored, so upgrades from an installation that previously selected Homepage are migrated behaviorally without deleting tab data.
 - The homepage startup selector is presented as a fixed, non-interactive "Last Tab" row.
 - TabManager restores the persisted tab snapshot, keeps all regular and private tabs, restores the selected tab, and does not append a fresh homepage tab when tabs were restored.
-- Unopened GeckoSession instances do not initialize the global add-on runtime or register the built-in Reader View message bridge; both are attached immediately before the Gecko window is opened. Delegate binding may still instantiate individual handler objects before open, so this change does not claim to defer all handler allocations.
+- Unopened GeckoSession instances do not initialize the global add-on runtime or register the built-in Reader View message bridge; both are attached immediately before the Gecko window is opened. Both listener-registration paths are one-shot per session, preventing duplicate dispatcher listeners after close/reopen. Delegate binding may still instantiate individual handler objects before open, so this change does not claim to defer all handler allocations.
 - If there is no restorable tab snapshot, the normal initial-tab creation path remains available.
 - The change does not clear the tab database or close background tabs.
 
