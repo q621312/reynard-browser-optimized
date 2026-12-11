@@ -117,3 +117,17 @@ yet provide a global serialization protocol for simultaneous AudioUnit
 rebuilds across independent Context queues, nor does it prove zero audio gaps
 on real hardware. The transformation has not been run against the complete
 Gecko source tree; no validator, build, CI, or device test has been run.
+
+
+## Reference-driven correction: acknowledge route only after rebuild success
+
+The prior route comparison also mutated the saved snapshot before AudioUnit
+reconstruction. If reconstruction failed, the next start or route notification
+could treat the failed target as already acknowledged and skip the needed
+rebuild. The contract is now split: comparison is non-mutating, and
+`cubeb_ios_commit_audio_route` records the new snapshot only after successful
+AudioUnit reconstruction. Both the outer first-start path and queued rebuild
+path commit only on success, leaving failures retryable.
+
+This is a source-level retry-safety correction, not a claim of measured
+zero-gap playback. No validator, compile, CI, or device test was run.
