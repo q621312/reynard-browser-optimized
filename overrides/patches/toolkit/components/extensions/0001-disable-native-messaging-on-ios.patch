@@ -19,7 +19,7 @@ diff --git a/toolkit/components/extensions/moz.build b/toolkit/components/extens
  EXTRA_COMPONENTS += [
      "extensions-toolkit.manifest",
  ]
-@@ -82,8 +84,11 @@ XPIDL_SOURCES += [
+@@ -81,8 +83,12 @@ XPIDL_SOURCES += [
      "extIWebNavigation.idl",
      "mozIExtensionAPIRequestHandling.idl",
      "mozIExtensionProcessScript.idl",
