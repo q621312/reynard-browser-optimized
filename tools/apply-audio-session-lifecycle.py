@@ -853,9 +853,16 @@ def edit_stop(body):
         "{\n",
         "{\n#if TARGET_OS_IPHONE\n"
         "  cubeb_ios_audio_transaction_guard ios_transaction_guard;\n"
-        "  stm->ios_session_stop_failed = false;\n"
         "#endif\n",
         "serialize AudioUnit stop and lease release with process-wide transactions",
+    )
+    body = replace_once(
+        body,
+        "  OSStatus r;\n",
+        "  OSStatus r;\n#if TARGET_OS_IPHONE\n"
+        "  stm->ios_session_stop_failed = false;\n"
+        "#endif\n",
+        "reset stop-failure state immediately before attempting AudioUnit stops",
     )
     stop_calls = [
         ("r = AudioOutputUnitStop(stm->input_unit);\n    assert(r == 0);",
@@ -892,13 +899,15 @@ def edit_stop(body):
         (
             "    if (audiounit_unregister_output(stm)) {\n      return;\n    }",
             "    if (audiounit_unregister_output(stm)) {\n      if (!stm->context->reconfiguring &&
-        !stm->ios_session_reconfiguring.load()) {\n        cubeb_ios_release_audio_session(stm);\n      }\n      return;\n    }",
+        !stm->ios_session_reconfiguring.load() &&
+        !stm->ios_session_stop_failed.load()) {\n        cubeb_ios_release_audio_session(stm);\n      }\n      return;\n    }",
             "shared-output early return",
         ),
         (
             "  if (has_voice_input(stm) && !stm->voice_processing_initialized) {\n    return;\n  }",
             "  if (has_voice_input(stm) && !stm->voice_processing_initialized) {\n    if (!stm->context->reconfiguring &&
-        !stm->ios_session_reconfiguring.load()) {\n      cubeb_ios_release_audio_session(stm);\n    }\n    return;\n  }",
+        !stm->ios_session_reconfiguring.load() &&
+        !stm->ios_session_stop_failed.load()) {\n      cubeb_ios_release_audio_session(stm);\n    }\n    return;\n  }",
             "voice-processing early return",
         ),
     ]
@@ -911,7 +920,8 @@ def edit_stop(body):
     return (trimmed[:-1] +
             "\n\n#if TARGET_OS_IPHONE\n"
             "  if (!stm->context->reconfiguring &&
-        !stm->ios_session_reconfiguring.load()) {\n"
+        !stm->ios_session_reconfiguring.load() &&
+        !stm->ios_session_stop_failed.load()) {\n"
             "    cubeb_ios_release_audio_session(stm);\n"
             "  }\n"
             "#endif\n}")
