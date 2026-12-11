@@ -502,6 +502,9 @@ source = replace_once_or_already(
 # Refuse partial or unsafe transformations before writing.
 required = [
     "private var didRegisterSessionHandlers = false",
+    "private var didRegisterAddonSessionListener = false",
+    "guard !didRegisterAddonSessionListener else { return }",
+    "didRegisterAddonSessionListener = true",
     "guard !didRegisterSessionHandlers else { return }",
     "didRegisterSessionHandlers = true",
     "registerSessionHandlersIfNeeded()",
