@@ -653,6 +653,8 @@ require(stop.count("!stm->context->reconfiguring") == 4,
         "Stop must preserve AVAudioSession ownership while route reconfiguration rebuilds AudioUnits")
 require("if (!stm->context->reconfiguring &&" in stop,
         "Stop releases session ownership during a route-change rebuild")
+require("cubeb_ios_audio_transaction_guard ios_transaction_guard" in stop,
+        "AudioUnit stop and its session-lease release are not serialized with route/start transactions")
 
 # A successful single-stream rebuild must transfer its preserved lease back
 # to the active registry; a failed rebuild must discard that lease.
