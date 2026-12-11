@@ -35,7 +35,8 @@ for file in \
   "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.h" \
   "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" \
   "engine/firefox/gfx/layers/ImageContainer.cpp" \
-  "engine/firefox/dom/media/platforms/apple/AppleDecoderModule.cpp"; do
+  "engine/firefox/dom/media/platforms/apple/AppleDecoderModule.cpp" \
+  "engine/firefox/dom/webauthn/moz.build"; do
   [[ -f "$SOURCE_ROOT/$file" ]] || { echo "Missing expected source file: $file" >&2; exit 1; }
 done
 
@@ -135,6 +136,13 @@ if grep -Fq '"aboutprocesses"' "$SOURCE_ROOT/engine/firefox/toolkit/components/m
   echo "Validation failed: diagnostic about:processes module remains in the production graph." >&2
   exit 1
 fi
+# about:webauthn is a Firefox diagnostic UI, not the WebAuthn implementation.
+# Keep the DOM WebAuthn API while excluding only this internal chrome page.
+if grep -Fq '"aboutwebauthn"' "$SOURCE_ROOT/engine/firefox/toolkit/components/moz.build"; then
+  echo "Validation failed: diagnostic about:webauthn page remains in the production graph." >&2
+  exit 1
+fi
+require "engine/firefox/dom/webauthn/moz.build" 'UNIFIED_SOURCES'
 
 # Remote debugging and all DevTools modules are excluded from this build.
 require "engine/firefox/browser/moz.configure" 'imply_option("MOZ_DEVTOOLS", "none")'
