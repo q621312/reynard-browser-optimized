@@ -375,7 +375,7 @@ require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" '- (void)invalida
 require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'if (tier == ProcessTier::Idle) {'
 require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'dispatch_sync(ProcessPriorityQueue(), ^{'
 require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'if (!names) {'
-require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'preserve the'
+require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'keeps the current memory limit'
 require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'return;'
 
 
