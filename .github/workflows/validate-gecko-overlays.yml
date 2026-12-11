@@ -49,6 +49,14 @@ jobs:
           # The upstream patch script prompts on conflicts; answer q so CI fails closed.
           echo q | zsh ./tools/development/apply-patches.sh
 
+      # Inventory is independent of the later audio/decoder overlays. Run and
+      # upload it first so a source-level failure in another subsystem cannot
+      # suppress the Gecko dependency report needed for safe module trimming.
+      - name: Inventory Gecko build graph (audit only; no module removal)
+        run: |
+          python3 tools/audit-gecko-build-graph.py "$GITHUB_WORKSPACE/upstream/engine/firefox" "$GITHUB_WORKSPACE/gecko-build-inventory.md"
+
+
       - name: Apply guarded audio-session lifecycle optimization
         run: |
           python3 tools/apply-audio-session-lifecycle.py "$GITHUB_WORKSPACE/upstream"
@@ -56,10 +64,6 @@ jobs:
       - name: Apply exact callback decoder ownership factory binding
         run: |
           bash tools/fix-callback-decoder-ownership.sh "$GITHUB_WORKSPACE/upstream"
-
-      - name: Inventory Gecko build graph (audit only; no module removal)
-        run: |
-          python3 tools/audit-gecko-build-graph.py "$GITHUB_WORKSPACE/upstream/engine/firefox" "$GITHUB_WORKSPACE/gecko-build-inventory.md"
 
       - name: Validate optimized source invariants
         run: |
