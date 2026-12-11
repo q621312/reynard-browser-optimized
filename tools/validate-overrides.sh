@@ -6,7 +6,7 @@ SOURCE_ROOT="${1:?Usage: $0 /path/to/reynard-browser}"
 require() {
   local file="$1"
   local expected="$2"
-  if ! grep -Fq "$expected" "$SOURCE_ROOT/$file"; then
+  if ! grep -Fq -- "$expected" "$SOURCE_ROOT/$file"; then
     echo "Validation failed: '$expected' missing from $file" >&2
     exit 1
   fi
