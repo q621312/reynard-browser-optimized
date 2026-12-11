@@ -379,8 +379,12 @@ extern "C" bool cubeb_ios_acquire_audio_session(
 
     auto existing = sActiveStreams.find(aStream);
     if (existing != sActiveStreams.end()) {
-      return cubeb_ios_configure_audio_session_locked(nullptr) &&
-             cubeb_ios_configure_preferred_output_channels_locked(nullptr);
+      // The outer start transaction already acquired and configured this
+      // exact stream before route comparison/rebuild. The internal start path
+      // is nested under the same process-wide recursive transaction guard;
+      // repeating process-wide category/channel setters here adds work and
+      // creates another failure point without changing the owned requirements.
+      return true;
     }
 
     // Route reinitialization calls the ordinary internal start path while
