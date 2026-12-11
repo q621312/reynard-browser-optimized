@@ -1099,17 +1099,23 @@ cpp = replace_function(
     cpp, r'audiounit_stream_destroy\s*\(',
     "audiounit_stream_destroy",
     lambda body: replace_once(
-        body,
-        "  stm->destroy_pending = true;",
-        """  stm->destroy_pending = true;
-#if TARGET_OS_IPHONE
-  // Prevent new notifications from queueing work for this stream. The
-  // following synchronous queue barrier drains callbacks already enqueued;
-  // those callbacks observe destroy_pending and return without touching
-  // AudioUnit state.
-  cubeb_ios_remove_audio_session_listener(stm);
-#endif""",
-        "unregister stream audio-session listeners before queue drain",
+        replace_once(
+            body,
+            "  if (!stm->shutdown.load()) {",
+            "  // Publish teardown before stopping so queued route/interruption\n"
+            "  // callbacks cannot start another rebuild during destruction.\n"
+            "  stm->destroy_pending = true;\n"
+            "  if (!stm->shutdown.load()) {",
+            "publish destroy_pending before stopping the AudioUnit",
+        ),
+        "  stm->destroy_pending = true;\n  // Execute close in serial queue to avoid collision",
+        "#if TARGET_OS_IPHONE\n"
+        "  // Stop accepting notifications, then let the serial-queue barrier\n"
+        "  // drain callbacks that were already dispatched.\n"
+        "  cubeb_ios_remove_audio_session_listener(stm);\n"
+        "#endif\n"
+        "  // Execute close in serial queue to avoid collision",
+        "unregister audio-session listener before queue drain",
     ),
 )
 
