@@ -9,7 +9,7 @@ diff --git a/toolkit/components/moz.build b/toolkit/components/moz.build
      "alerts",
      "antitracking",
      "apppicker",
-@@ -135,12 +132,10 @@
+@@ -135,13 +132,11 @@
  if CONFIG["TARGET_OS"] not in ("Android", "iOS"):
      EXTRA_JS_MODULES += [
          "DefaultCLH.sys.mjs",
@@ -23,4 +23,4 @@ diff --git a/toolkit/components/moz.build b/toolkit/components/moz.build
 -    DIRS += ["aboutwebauthn"]
 -
  if CONFIG["MOZ_BUILD_APP"] == "browser":
-     DIRS += ["messaging-system", "normandy"]
+     DIRS += ["messaging-system", "normandy"
