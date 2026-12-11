@@ -750,6 +750,17 @@ require("cubeb_ios_configure_preferred_output_channels_locked(nullptr)" in relea
         "Release, resume, and route completion must recompute aggregate output-channel policy")
 require("cubeb_ios_configure_preferred_output_channels_locked(nullptr)" in acquire,
         "Existing/restarting owners do not reapply output-channel policy after activation")
+candidate_activation = acquire.find("setActive:YES error:&activationError")
+candidate_channels = acquire.find("cubeb_ios_configure_preferred_output_channels_locked(&candidate)")
+candidate_commit = acquire.find("sActiveStreams.emplace(aStream, candidate)")
+require(0 <= candidate_activation < candidate_channels < candidate_commit,
+        "New-stream output-channel policy must run after successful activation and before ownership commit")
+require("sActiveStreams.empty() && sReconfiguringStreams.empty()" in acquire and
+        "cubeb_ios_deactivate_audio_session_if_unowned_locked()" in acquire,
+        "A channel-policy failure after activation must deactivate an ownerless candidate session")
+require("session.outputNumberOfChannels" in preferred_output_channels and
+        "preferredOutputChannels ? " in preferred_output_channels,
+        "A zero channel requirement must fall back to the current route rather than issue an invalid zero-channel request")
 require("cubeb_ios_release_audio_session(stm)" in destroy,
         "Destroy does not provide an idempotent last-resort release")
 require(re.search(
