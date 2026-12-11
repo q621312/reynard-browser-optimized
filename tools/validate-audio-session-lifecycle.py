@@ -269,6 +269,11 @@ preferred_input = function_body(
     r'extern "C" bool cubeb_ios_set_preferred_input\s*\(',
     "cubeb_ios_set_preferred_input",
 )
+update_route = function_body(
+    ios,
+    r'extern "C" bool cubeb_ios_update_audio_route\s*\(',
+    "cubeb_ios_update_audio_route",
+)
 setup = function_body(
     cpp,
     r'audiounit_setup_stream\s*\(cubeb_stream \*\s*stm\s*\)',
@@ -548,6 +553,18 @@ require("if (ownsCandidate)" in commit_body,
 require("uint64_t* aGeneration" in ios and
         "*aGeneration = generation" in ios,
         "Route snapshot update does not return the generation captured for rebuild")
+require("previousGeneration = sAudioSessionConfigurationGeneration" in update_route and
+        "processConfigurationChanged" in update_route,
+        "A locally initiated process-wide AVAudioSession policy change is not distinguished from an unchanged generation")
+require("for (const auto& entry : sAudioSessionListeners)" in update_route and
+        "entry.first == aContext" in update_route and
+        "dispatch_async(queue" in update_route and
+        "routeCallback(listenerContext)" in update_route,
+        "A process-wide category/mode/route change is not fanned out asynchronously to other stream listeners")
+require("stale_commit_retry_generation = generation" in update_route and
+        "stale_commit_retries = 0" in update_route and
+        "stale_commit_recovery_generation = 0" in update_route,
+        "Cross-Context fan-out does not reset stale-commit recovery state for the new generation")
 require("uint64_t expectedGeneration = 0" in route_callback and
         "cubeb_ios_reinit_stream_on_queue(aContext, expectedGeneration)" in route_callback,
         "Route callback loses the exact generation between snapshot and AudioUnit rebuild")
