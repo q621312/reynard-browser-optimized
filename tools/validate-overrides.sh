@@ -18,7 +18,6 @@ for file in \
   "browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift" \
   "browser/Reynard/SceneDelegate.swift" \
   "browser/Reynard/Client/TabManagement/TabManager.swift" \
-  "browser/Reynard/Client/Startup/BrowserUpdates.swift" \
   "browser/Reynard/Client/Interface/Library/Settings/Sections/General/Homepage/HomepagePreferencesViewController.swift" \
   "browser/GeckoView/Session/GeckoSession.swift" \
   "browser/Reynard/Client/SessionManagement/SessionManager.swift" \
