@@ -738,7 +738,7 @@ def edit_outer_start(body):
     return body
 
 cpp = replace_function(
-    cpp, r'audiounit_stream_start\\s*\\(cubeb_stream \\*\\s*stm\\s*\\)',
+    cpp, r'audiounit_stream_start\s*\(cubeb_stream \*\s*stm\s*\)',
     "audiounit_stream_start", edit_outer_start
 )
 
