@@ -784,13 +784,19 @@ def edit_start(body):
     if (r != noErr) {
       LOG("AudioOutputUnitStart (output) rv=%d", r);
 #if TARGET_OS_IPHONE
+      bool input_stopped_for_rollback = stm->input_unit == NULL;
       if (stm->input_unit != NULL) {
         OSStatus stop_input_result = AudioOutputUnitStop(stm->input_unit);
-        if (stop_input_result != noErr) {
-          LOG("AudioOutputUnitStop (input rollback) rv=%d", stop_input_result);
+        input_stopped_for_rollback = stop_input_result == noErr;
+        if (!input_stopped_for_rollback) {
+          LOG("AudioOutputUnitStop (input rollback) rv=%d; preserving initialized input unit",
+              stop_input_result);
         }
       }
-      if (stm->voice_processing_initialized) {
+      // Never uninitialize a voice-processing AudioUnit whose render path
+      // could still be running after a failed stop. Leave its initialized
+      // state intact so the normal stop/destroy path can retry safely.
+      if (input_stopped_for_rollback && stm->voice_processing_initialized) {
         OSStatus uninitialize_result = AudioUnitUninitialize(stm->input_unit);
         if (uninitialize_result == noErr) {
           stm->voice_processing_initialized = false;
