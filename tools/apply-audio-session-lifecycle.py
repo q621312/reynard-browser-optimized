@@ -732,8 +732,13 @@ def edit_outer_start(body):
       cubeb_ios_release_audio_session(stm);
       return reinit_result;
     }
-    // Commit the observed route only after the AudioUnit matches it.
-    cubeb_ios_commit_audio_route(stm);
+    // Do not start an AudioUnit whose route snapshot became stale while
+    // another Context changed the process-wide AVAudioSession configuration.
+    // The commit helper schedules a bounded retry on this Context's queue.
+    if (!cubeb_ios_commit_audio_route(stm)) {
+      cubeb_ios_release_audio_session(stm);
+      return CUBEB_ERROR;
+    }
   }
 #endif
 
@@ -884,7 +889,7 @@ extern "C" bool cubeb_ios_add_audio_session_listener(
     void (*aRouteCallback)(void*), void (*aResetCallback)(void*));
 extern "C" void cubeb_ios_remove_audio_session_listener(void* aContext);
 extern "C" bool cubeb_ios_update_audio_route(void* aContext);
-extern "C" void cubeb_ios_commit_audio_route(void* aContext);
+extern "C" bool cubeb_ios_commit_audio_route(void* aContext);
 extern "C" bool cubeb_ios_begin_audio_session_reconfiguration(void* aStream);
 extern "C" void cubeb_ios_end_audio_session_reconfiguration(
     void* aStream, bool aRebuildSucceeded);
@@ -1129,20 +1134,20 @@ ios = replace_function(
 )
 ios = replace_function(
     ios,
-    r'extern "C" void cubeb_ios_commit_audio_route\s*\(',
+    r'extern "C" bool cubeb_ios_commit_audio_route\\s*\\(',
     "cubeb_ios_commit_audio_route generation guard",
-    r'''extern "C" void cubeb_ios_commit_audio_route(void* aContext) {
+    r'''extern "C" bool cubeb_ios_commit_audio_route(void* aContext) {
   @synchronized([AVAudioSession class]) {
     auto listener = sAudioSessionListeners.find(aContext);
     if (listener == sAudioSessionListeners.end()) {
-      return;
+      return false;
     }
     NSArray* configuration = cubeb_ios_audio_configuration();
     uint64_t generation =
         cubeb_ios_observe_audio_configuration_locked(configuration);
     NSArray* candidate = listener->second.pending_configuration;
     if (!candidate) {
-      return;
+      return false;
     }
 
     // Commit only if neither the effective configuration nor its observed
@@ -1172,6 +1177,7 @@ ios = replace_function(
         });
       }
     }
+    return committed;
   }
 }''',
 )
