@@ -1044,11 +1044,20 @@ cpp = replace_function(
     cpp, r'audiounit_stream_destroy_internal\s*\(cubeb_stream \*\s*stm\s*\)',
     "audiounit_stream_destroy_internal transaction guard",
     lambda body: replace_once(
-        body, "{\n",
-        "{\n#if TARGET_OS_IPHONE\n"
+        body,
+        "  stm->context->mutex.assert_current_thread_owns();\n",
+        "  stm->context->mutex.assert_current_thread_owns();\n"
+        "#if TARGET_OS_IPHONE\n"
         "  cubeb_ios_audio_transaction_guard ios_transaction_guard;\n"
+        "  if (stm->ios_session_stop_failed.load()) {\n"
+        "    LOG(\"(%p) retrying failed AudioUnit stop before final close\", stm);\n"
+        "    audiounit_stream_stop_internal(stm);\n"
+        "    if (stm->ios_session_stop_failed.load()) {\n"
+        "      LOG(\"(%p) AudioUnit stop still failed; disposing units before releasing Session lease\", stm);\n"
+        "    }\n"
+        "  }\n"
         "#endif\n",
-        "serialize final stream destruction and lease release",
+        "retry a failed stop during final destruction before disposing AudioUnits",
     ),
 )
 
