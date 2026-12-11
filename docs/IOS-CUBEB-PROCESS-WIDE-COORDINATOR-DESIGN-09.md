@@ -387,3 +387,23 @@ an unbounded queue backlog.
 This is source-level recovery logic only. It does not establish successful
 AudioUnit reconstruction under real route churn; that still requires the
 deferred lifecycle validation and device testing.
+
+
+## Follow-up: unregister listeners before Context queue teardown
+
+Stream destruction now has a concrete process-wide listener removal operation.
+It removes the stream key under the AVAudioSession registry synchronization
+domain and releases the listener's retained committed/pending configuration
+and input/output device snapshots. It deliberately does not synchronously
+wait on the Context queue while holding the registry lock.
+
+The destroy path first publishes `destroy_pending`, unregisters the listener,
+and then drains the owning serial queue before freeing the stream. Delayed
+route-recovery blocks re-check registry membership on that same queue; if
+unregistration wins, they become no-ops. If a recovery callback has already
+started on the queue, the destroy drain waits for it to finish before stream
+storage is released.
+
+This closes the registry-entry and retained-snapshot teardown gap at source
+level. Queue-drain ordering and concurrent route churn still require the
+deferred lifecycle validation and runtime testing.
