@@ -412,6 +412,22 @@ route_callback = function_body(
 require("pending_configuration" in ios and
         "[candidate isEqualToArray:configuration]" in ios,
         "Route acknowledgement must reject stale candidates changed by another Context")
+require("sAudioSessionConfigurationGeneration" in ios and
+        "pending_generation" in ios and
+        "configuration_generation" in ios,
+        "Per-stream route snapshots lack a process-wide monotonic configuration generation")
+require("cubeb_ios_observe_audio_configuration_locked" in add_listener and
+        "cubeb_ios_observe_audio_configuration_locked" in ios,
+        "Listener registration and route callbacks do not share the process-wide route epoch")
+require("listener->second.pending_generation == generation" in ios,
+        "Route commit can acknowledge an AudioUnit built against a stale A-B-A route epoch")
+require("cubeb_ios_observe_audio_configuration_locked(" in ios and
+        "auto routeChanged =" in ios and
+        ios.find("cubeb_ios_observe_audio_configuration_locked(",
+                 ios.find("auto routeChanged =")) <
+        ios.find("for (const auto& entry : sAudioSessionListeners)",
+                 ios.find("auto routeChanged =")),
+        "Route notifications must advance the global epoch before Context callback fanout")
 require("cubeb_ios_update_audio_route(aContext)" in route_callback,
         "Route callback does not filter notifications against the route snapshot")
 require("if (cubeb_ios_update_audio_route(aContext))" in route_callback,
