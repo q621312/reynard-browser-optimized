@@ -131,3 +131,10 @@ path commit only on success, leaving failures retryable.
 
 This is a source-level retry-safety correction, not a claim of measured
 zero-gap playback. No validator, compile, CI, or device test was run.
+
+
+The pending route candidate is also checked at commit time: if another Context
+changes the process-wide AVAudioSession configuration while a stream rebuilds,
+that stream does not acknowledge the newer configuration against an AudioUnit
+built for the older candidate. Its prior committed snapshot remains, so a later
+route callback/start can detect the mismatch again.
