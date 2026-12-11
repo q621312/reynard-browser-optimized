@@ -450,6 +450,22 @@ else:
     open_start = source.index("    public func open(", init_start)
     if "dispatcher.addListener" in source[init_start:open_start]:
         raise SystemExit("GeckoSession lazy-handler override refused: unexpected eager init listener")
+# Delay creation of the global add-on runtime and the per-session Reader View
+# message bridge until this session is actually opened.
+addon_registration = "        AddonRuntime.shared.register(sessionListener: addonSessionListener)\n"
+if source.count(addon_registration) == 1:
+    source = source.replace(addon_registration, "", 1)
+elif source.count(addon_registration) != 0:
+    raise SystemExit("GeckoSession add-on listener registration is ambiguous")
+source = replace_once_or_already(
+    source,
+    "        registerSessionHandlersIfNeeded()\n",
+    "        AddonRuntime.shared.register(sessionListener: addonSessionListener)\n"
+    "        registerSessionHandlersIfNeeded()\n",
+    "AddonRuntime.shared.register(sessionListener: addonSessionListener)",
+    "register Reader View bridge only when session opens",
+)
+
 source = replace_once_or_already(
     source,
     "        let modules: [String: Bool] = Dictionary(",
