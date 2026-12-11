@@ -381,9 +381,9 @@ PY
     continue
   fi
 
-  # Defer Gecko session handler construction and listener registration until a session is opened.
-  # Background/restored tab models can hold unopened GeckoSession objects; they do not need
-  # twelve handler objects and their dispatcher listeners until GeckoViewOpenWindow is created.
+  # Defer session event-listener registration and the Reader View bridge until open.
+  # Delegate binding may still instantiate handler objects before open; this change
+  # specifically avoids dispatcher registration and AddonRuntime startup for unopened tabs.
   if [[ "$name" == "0009-defer-gecko-session-handler-registration.patch" ]]; then
     python3 - "$SOURCE_ROOT/browser/GeckoView/Session/GeckoSession.swift" <<'PY'
 from pathlib import Path
