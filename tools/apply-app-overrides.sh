@@ -552,19 +552,10 @@ if start_marker in coordinator:
 elif "handleExternalResponse" in coordinator:
     raise SystemExit("Unexpected external response hook reference remains")
 
-old = """    func tabSessionHandler(_ handler: TabSessionHandler, didReceiveExternalResponse response: WebResponse, for session: GeckoSession) {
-        if addonCoordinator.handleExternalResponse(response) {
-            return
-        }
-
-        guard let tab = handler.tab else {
-"""
-new = """    func tabSessionHandler(_ handler: TabSessionHandler, didReceiveExternalResponse response: WebResponse, for session: GeckoSession) {
-        guard let tab = handler.tab else {
-"""
-if tab.count(old) == 1:
-    tab = tab.replace(old, new, 1)
-elif "addonCoordinator.handleExternalResponse(response)" in tab:
+import re
+pattern = r"        if addonCoordinator\\.handleExternalResponse\\(response\\) \\{\\n            return\\n        \\}\\n[ \\t]*\\n"
+tab, removed = re.subn(pattern, "", tab, count=1)
+if removed == 0 and "addonCoordinator.handleExternalResponse(response)" in tab:
     raise SystemExit("External response call site has an unexpected shape")
     
 if "handleExternalResponse" in coordinator or "handleExternalResponse" in tab:
