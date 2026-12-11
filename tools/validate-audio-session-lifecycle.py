@@ -227,6 +227,11 @@ configure = function_body(
     r'static bool cubeb_ios_configure_audio_session_locked\s*\(',
     "cubeb_ios_configure_audio_session_locked",
 )
+preferred_output_channels = function_body(
+    ios,
+    r'static bool cubeb_ios_configure_preferred_output_channels_locked\s*\(',
+    "cubeb_ios_configure_preferred_output_channels_locked",
+)
 begin_reconfiguration = function_body(
     ios,
     r'extern "C" bool cubeb_ios_begin_audio_session_reconfiguration\s*\(',
@@ -727,8 +732,24 @@ require("setActive:YES" not in configure,
         "Configuration helper activates the session before stream start")
 require("categoryError" in configure and "error:&categoryError" in configure,
         "Category configuration failure is not captured and reported")
-require("channelError" in configure and "error:&channelError" in configure,
-        "Preferred output channel failure is not captured and reported")
+require("setPreferredOutputNumberOfChannels:" not in configure,
+        "Preferred output channels are mutated before AVAudioSession activation")
+require("session.maximumOutputNumberOfChannels" in preferred_output_channels and
+        "session.outputNumberOfChannels" in preferred_output_channels and
+        "setPreferredOutputNumberOfChannels:" in preferred_output_channels and
+        "error:&channelError" in preferred_output_channels,
+        "Preferred output channel helper must clamp to the current route and report setter failures")
+require("preferredOutputChannels" not in configure,
+        "Category configuration still computes an unused/stale output-channel aggregate")
+require(acquire.find("setActive:YES") < acquire.find("cubeb_ios_configure_preferred_output_channels_locked(&candidate)") <
+        acquire.find("sActiveStreams.emplace(aStream, candidate)"),
+        "Candidate output-channel preference must be applied after activation and before lease commit")
+require("cubeb_ios_configure_preferred_output_channels_locked(nullptr)" in release and
+        "cubeb_ios_configure_preferred_output_channels_locked(nullptr)" in resume and
+        "cubeb_ios_configure_preferred_output_channels_locked(nullptr)" in end_reconfiguration,
+        "Release, resume, and route completion must recompute aggregate output-channel policy")
+require("cubeb_ios_configure_preferred_output_channels_locked(nullptr)" in acquire,
+        "Existing/restarting owners do not reapply output-channel policy after activation")
 require("cubeb_ios_release_audio_session(stm)" in destroy,
         "Destroy does not provide an idempotent last-resort release")
 require(re.search(
