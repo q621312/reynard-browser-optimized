@@ -493,3 +493,34 @@ is once again intentionally active. The static validator checks the shared
 guard, pending-state transitions, and retry call sites. This is source-level
 protection only; AVAudioSession failure injection and device behavior remain
 unverified.
+
+
+## Follow-up: apply preferred output channels only after activation
+
+The output-channel policy is now separated from category/mode configuration.
+Apple documents that `setPreferredOutputNumberOfChannels:error:` must run
+after the category and mode are set and the session is active; values below
+one are rejected. The previous combined helper attempted to set this
+process-wide preference before the new stream activated the session.
+
+The generator now:
+- computes the process-wide maximum channel requirement separately from
+  category/mode aggregation;
+- applies the channel request only after `setActive:YES` succeeds, and before
+  committing a new stream lease;
+- reapplies the surviving aggregate after release and route-rebuild completion;
+- reapplies the aggregate after interruption/media-services resume;
+- on a failed post-activation candidate channel request, restores surviving
+  owners' category/channel policy, or deactivates the session if the candidate
+  was the only would-be owner;
+- when no stream requests a specific channel count, uses the current route's
+  actual `outputNumberOfChannels` as the best supported replacement for a
+  stale explicit preference. It does not pass zero to an API that rejects
+  channel counts below one.
+
+This is a best-effort reset to the current route's actual channel count, not
+a claim that AVAudioSession exposes an API to clear the preferred-channel
+property back to its original unspecified state. The policy remains process
+wide, and route changes can alter the available maximum/actual channel count.
+The static validator has corresponding ordering and rollback assertions.
+No validator, compiler, CI, TIPA build, or physical-device test was run.
