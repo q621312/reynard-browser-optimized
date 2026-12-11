@@ -138,3 +138,22 @@ changes the process-wide AVAudioSession configuration while a stream rebuilds,
 that stream does not acknowledge the newer configuration against an AudioUnit
 built for the older candidate. Its prior committed snapshot remains, so a later
 route callback/start can detect the mismatch again.
+
+
+## Per-stream lease preservation during route rebuild
+
+A lifecycle review found that a single-stream route/interruption rebuild moved
+its active session lease into the reconfiguring registry, then called
+`audiounit_reinit_stream`. The stop path only checked the Context-wide
+`reconfiguring` flag, which is not set for a single-stream callback. It could
+therefore release the pending lease during the rebuild.
+
+The generator now adds an iOS-only atomic
+`cubeb_stream::ios_session_reconfiguring` flag, brackets the per-stream
+rebuild with it, and makes every stop release path preserve the session lease
+when either the Context-wide or per-stream rebuild flag is active. This keeps
+single-stream and whole-Context rebuild ownership distinct without introducing
+a global lock across Context queues.
+
+This is source-generator work only; the transformation has not been applied to
+a complete Gecko checkout and has not been validated or compiled.
