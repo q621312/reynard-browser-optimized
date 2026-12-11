@@ -1,20 +1,20 @@
 diff --git a/browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift b/browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift
 --- a/browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift
 +++ b/browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift
-@@ -8,7 +8,6 @@
+@@ -8,6 +8,5 @@
  struct GeneralSettingsSection {
      enum Row: CaseIterable {
 -        case addons
          case browsing
          case search
          case newTab
-@@ -25,5 +24,3 @@
+@@ -25,4 +24,2 @@
          switch Row.allCases[index] {
 -        case .addons:
 -            return SettingsViewUtils.disclosureCell(title: NSLocalizedString("Add-ons", comment: ""))
          case .browsing:
              return SettingsViewUtils.disclosureCell(title: NSLocalizedString("Browsing", comment: ""))
-@@ -46,5 +42,3 @@
+@@ -46,4 +42,2 @@
          let destination: UIViewController
          switch Row.allCases[index] {
 -        case .addons:
