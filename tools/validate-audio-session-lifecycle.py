@@ -552,7 +552,7 @@ require(stop.count("ios_session_reconfiguring.load()") == 4,
         "All stop early-return and common paths must preserve the per-stream lease")
 require(stop.count("!stm->context->reconfiguring") == 4,
         "Stop must preserve AVAudioSession ownership while route reconfiguration rebuilds AudioUnits")
-require("if (!stm->context->reconfiguring) {" in stop,
+require("if (!stm->context->reconfiguring &&" in stop,
         "Stop releases session ownership during a route-change rebuild")
 
 # Resume must not reactivate an idle session.
