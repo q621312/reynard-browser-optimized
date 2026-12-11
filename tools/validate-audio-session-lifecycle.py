@@ -571,6 +571,22 @@ require(stop.count("!stm->context->reconfiguring") == 4,
 require("if (!stm->context->reconfiguring &&" in stop,
         "Stop releases session ownership during a route-change rebuild")
 
+# A successful single-stream rebuild must transfer its preserved lease back
+# to the active registry; a failed rebuild must discard that lease.
+require("bool aRebuildSucceeded" in end_reconfiguration,
+        "Reconfiguration completion does not distinguish success from failure")
+require("if (aRebuildSucceeded)" in end_reconfiguration and
+        "sActiveStreams[aStream] = pending->second" in end_reconfiguration,
+        "Successful rebuild does not restore the stream's active session lease")
+require("sReconfiguringStreams.erase(pending)" in end_reconfiguration,
+        "Reconfiguration completion does not retire the pending lease")
+require(re.search(
+            r"cubeb_ios_end_audio_session_reconfiguration\\s*\\(\\s*"
+            r"stm, reinitResult == CUBEB_OK\\s*\\)",
+            ios_rebuild_callback,
+        ) is not None,
+        "Per-stream callback does not commit or roll back its lease using rebuild status")
+
 # Resume must not reactivate an idle session.
 require("sActiveStreams.empty()" in resume,
         "Resume does not check whether logical owners remain")
