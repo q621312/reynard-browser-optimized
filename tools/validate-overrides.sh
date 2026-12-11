@@ -313,7 +313,7 @@ import re
 import sys
 
 project = Path(sys.argv[1]).read_text()
-found = set(re.findall(r'PRODUCT_BUNDLE_IDENTIFIER\\s*=\\s*"?([^";]+)"?\\s*;', project))
+found = set(re.findall(r'PRODUCT_BUNDLE_IDENTIFIER\s*=\s*"?([^";]+)"?\s*;', project))
 expected = {"com.r2", "com.r2.Helper", "com.r2.OpenIn"}
 missing = sorted(expected - found)
 if missing:
