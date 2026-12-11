@@ -112,7 +112,7 @@ for forbidden in ("handleExternalResponse", "shouldInterceptAMOInstall", "addons
     if forbidden in coordinator:
         raise SystemExit(f"Third-party XPI install path remains in AddonCoordinator.swift: {forbidden}")
 import re
-if re.search(r"AddonRuntime\\.shared\\.install\\s*\\(", coordinator):
+if re.search(r"AddonRuntime\.shared\.install\s*\(", coordinator):
     raise SystemExit("Third-party XPI install call remains in AddonCoordinator.swift")
 if "addonCoordinator.handleExternalResponse" in tab:
     raise SystemExit("Dead external-response add-on hook remains in the tab download path.")
