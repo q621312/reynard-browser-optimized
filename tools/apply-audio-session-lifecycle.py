@@ -901,23 +901,17 @@ def edit_stop(body):
     branches = [
         (
             "  if (stm->suspended) {\n    stm->suspended = false;\n    return;\n  }",
-            "  if (stm->suspended) {\n    stm->suspended = false;\n    if (!stm->context->reconfiguring &&
-        !stm->ios_session_reconfiguring.load() &&
-        !stm->ios_session_stop_failed.load()) {\n      cubeb_ios_release_audio_session(stm);\n    }\n    return;\n  }",
+            "  if (stm->suspended) {\n    stm->suspended = false;\n    if (!stm->context->reconfiguring &&\n        !stm->ios_session_reconfiguring.load() &&\n        !stm->ios_session_stop_failed.load()) {\n      cubeb_ios_release_audio_session(stm);\n    }\n    return;\n  }",
             "suspended early return",
         ),
         (
             "    if (audiounit_unregister_output(stm)) {\n      return;\n    }",
-            "    if (audiounit_unregister_output(stm)) {\n      if (!stm->context->reconfiguring &&
-        !stm->ios_session_reconfiguring.load() &&
-        !stm->ios_session_stop_failed.load()) {\n        cubeb_ios_release_audio_session(stm);\n      }\n      return;\n    }",
+            "    if (audiounit_unregister_output(stm)) {\n      if (!stm->context->reconfiguring &&\n        !stm->ios_session_reconfiguring.load() &&\n        !stm->ios_session_stop_failed.load()) {\n        cubeb_ios_release_audio_session(stm);\n      }\n      return;\n    }",
             "shared-output early return",
         ),
         (
             "  if (has_voice_input(stm) && !stm->voice_processing_initialized) {\n    return;\n  }",
-            "  if (has_voice_input(stm) && !stm->voice_processing_initialized) {\n    if (!stm->context->reconfiguring &&
-        !stm->ios_session_reconfiguring.load() &&
-        !stm->ios_session_stop_failed.load()) {\n      cubeb_ios_release_audio_session(stm);\n    }\n    return;\n  }",
+            "  if (has_voice_input(stm) && !stm->voice_processing_initialized) {\n    if (!stm->context->reconfiguring &&\n        !stm->ios_session_reconfiguring.load() &&\n        !stm->ios_session_stop_failed.load()) {\n      cubeb_ios_release_audio_session(stm);\n    }\n    return;\n  }",
             "voice-processing early return",
         ),
     ]
@@ -929,9 +923,7 @@ def edit_stop(body):
     # Insert the common release before the function's closing brace, not after it.
     return (trimmed[:-1] +
             "\n\n#if TARGET_OS_IPHONE\n"
-            "  if (!stm->context->reconfiguring &&
-        !stm->ios_session_reconfiguring.load() &&
-        !stm->ios_session_stop_failed.load()) {\n"
+            "  if (!stm->context->reconfiguring &&\n        !stm->ios_session_reconfiguring.load() &&\n        !stm->ios_session_stop_failed.load()) {\n"
             "    cubeb_ios_release_audio_session(stm);\n"
             "  }\n"
             "#endif\n}")
