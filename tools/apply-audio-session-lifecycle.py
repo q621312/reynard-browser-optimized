@@ -686,6 +686,63 @@ def edit_stop(body):
             "  }\n"
             "#endif\n}")
 
+# The outer start boundary owns Context::mutex. Acquire the process-wide
+# session here, compare the post-activation configuration with the snapshot
+# captured when this stream's listener was registered, and rebuild before
+# starting if activation changed the effective route/format. shutdown remains
+# true during the rebuild so the locked helper does not stop an AudioUnit that
+# has never started.
+def edit_outer_start(body):
+    old = """  stm->shutdown = false;
+  stm->draining = false;
+
+  int r = audiounit_stream_start_internal(stm);"""
+    new = """  stm->draining = false;
+
+#if TARGET_OS_IPHONE
+  uint32_t preferred_output_channels =
+      has_output(stm) ? stm->output_stream_params.channels : 0;
+  if (!cubeb_ios_acquire_audio_session(stm, has_input(stm),
+                                       has_voice_input(stm),
+                                       preferred_output_channels)) {
+    return CUBEB_ERROR;
+  }
+
+  // Activation can change category, sample rate, channel count or route.
+  // Compare against the stream listener's setup-time snapshot and rebuild
+  // under the already-held Context lock before starting the AudioUnits.
+  if (cubeb_ios_update_audio_route(stm)) {
+    int reinit_result =
+        audiounit_reinit_stream_locked(stm, DEV_INPUT | DEV_OUTPUT);
+    if (reinit_result != CUBEB_OK) {
+      cubeb_ios_release_audio_session(stm);
+      return reinit_result;
+    }
+  }
+#endif
+
+  stm->shutdown = false;
+  int r = audiounit_stream_start_internal(stm);"""
+    body = replace_once(body, old, new, "outer start acquire/compare/rebuild transaction")
+    body = replace_once(
+        body,
+        """  if (r != CUBEB_OK) {
+    return r;
+  }""",
+        """  if (r != CUBEB_OK) {
+    stm->shutdown = true;
+    return r;
+  }""",
+        "restore shutdown state after failed start",
+    )
+    return body
+
+cpp = replace_function(
+    cpp, r'audiounit_stream_start\\s*\\(cubeb_stream \\*\\s*stm\\s*\\)',
+    "audiounit_stream_start", edit_outer_start
+)
+
+
 cpp = replace_function(
     cpp, r'audiounit_stream_stop_internal\s*\(cubeb_stream \*\s*stm\s*\)',
     "audiounit_stream_stop_internal", edit_stop
