@@ -237,6 +237,11 @@ add_listener = function_body(
     r'extern "C" bool cubeb_ios_add_audio_session_listener\s*\(',
     "cubeb_ios_add_audio_session_listener",
 )
+remove_listener = function_body(
+    ios,
+    r'extern "C" void cubeb_ios_remove_audio_session_listener\s*\(',
+    "cubeb_ios_remove_audio_session_listener",
+)
 resume = function_body(
     ios,
     r'extern "C" bool cubeb_ios_resume_audio_session\s*\(',
@@ -380,6 +385,17 @@ require("cubeb_ios_stream_route_callback" in stream_init and
         "Stream initialization does not register all three system callbacks")
 require("cubeb_ios_remove_audio_session_listener(stm)" in stream_destroy,
         "Stream destruction does not unregister AVAudioSession listeners")
+require("sAudioSessionListeners.find(aContext)" in remove_listener and
+        "sAudioSessionListeners.erase(listener)" in remove_listener,
+        "Listener removal does not atomically unregister the stream from process-wide fanout")
+require("listener->second.configuration release" in remove_listener and
+        "listener->second.pending_configuration release" in remove_listener and
+        "listener->second.input_devices release" in remove_listener and
+        "listener->second.output_devices release" in remove_listener,
+        "Listener removal does not release its retained Objective-C route snapshots")
+require("dispatch_sync" not in remove_listener and
+        "dispatch_barrier_sync" not in remove_listener,
+        "Listener removal must not wait on a Context queue while holding the registry lock")
 require(stream_destroy.find("stm->destroy_pending = true;") <
         stream_destroy.find("if (!stm->shutdown.load())") <
         stream_destroy.find("cubeb_ios_remove_audio_session_listener(stm)") <
