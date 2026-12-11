@@ -981,50 +981,60 @@ static void cubeb_ios_reinit_stream_on_queue(void* aContext,
     return;
   }
 
-  auto_lock context_lock(stm->context->mutex);
-  cubeb_ios_audio_transaction_guard ios_transaction_guard;
-  // Destruction may begin while this callback waits for the Context mutex.
-  // Recheck under the lifetime barrier before touching AudioUnit or leases.
-  if (stm->destroy_pending.load()) {
-    stm->reinit_pending = false;
-    return;
-  }
-  // Stopped streams have no live AudioUnit render path to preserve. Leave
-  // their route candidate uncommitted: the next start rechecks the current
-  // process generation and rebuilds against the then-current route. This
-  // avoids rebuilding every inactive stream on each device/session change.
-  if (stm->shutdown.load()) {
-    stm->reinit_pending = false;
-    return;
-  }
-  stm->switching_device = true;
-  stm->ios_session_reconfiguring = true;
-  bool holdsSessionRequirements =
-      cubeb_ios_begin_audio_session_reconfiguration(stm);
-  int reinitResult =
-      audiounit_reinit_stream_locked(stm, DEV_INPUT | DEV_OUTPUT);
-  if (holdsSessionRequirements) {
-    cubeb_ios_end_audio_session_reconfiguration(
-        stm, reinitResult == CUBEB_OK);
-  }
-  stm->ios_session_reconfiguring = false;
-  if (reinitResult != CUBEB_OK) {
-    // Clear all stream-owned transition state before notifying the client.
-    // The client callback may synchronously stop or destroy this stream.
-    stm->switching_device = false;
-    stm->reinit_pending = false;
-    LOG("(%p) Could not reopen the stream after an iOS audio-session change.", stm);
-    stm->state_callback(stm, stm->user_ptr, CUBEB_STATE_ERROR);
-    return;
+  bool notifyError = false;
+  {
+    // Keep the Context mutex and process-wide AudioUnit transaction only
+    // around cubeb's internal state changes. Client callbacks are arbitrary
+    // application code and must never run while either lock is held.
+    auto_lock context_lock(stm->context->mutex);
+    cubeb_ios_audio_transaction_guard ios_transaction_guard;
+    // Destruction may begin while this callback waits for the Context mutex.
+    // Recheck under the lifetime barrier before touching AudioUnit or leases.
+    if (stm->destroy_pending.load()) {
+      stm->reinit_pending = false;
+      return;
+    }
+    // Stopped streams have no live AudioUnit render path to preserve. Leave
+    // their route candidate uncommitted: the next start rechecks the current
+    // process generation and rebuilds against the then-current route. This
+    // avoids rebuilding every inactive stream on each device/session change.
+    if (stm->shutdown.load()) {
+      stm->reinit_pending = false;
+      return;
+    }
+    stm->switching_device = true;
+    stm->ios_session_reconfiguring = true;
+    bool holdsSessionRequirements =
+        cubeb_ios_begin_audio_session_reconfiguration(stm);
+    int reinitResult =
+        audiounit_reinit_stream_locked(stm, DEV_INPUT | DEV_OUTPUT);
+    if (holdsSessionRequirements) {
+      cubeb_ios_end_audio_session_reconfiguration(
+          stm, reinitResult == CUBEB_OK);
+    }
+    stm->ios_session_reconfiguring = false;
+    if (reinitResult != CUBEB_OK) {
+      // Clear all stream-owned transition state before notifying the client.
+      // The client callback may synchronously stop or destroy this stream.
+      stm->switching_device = false;
+      stm->reinit_pending = false;
+      notifyError = true;
+    } else {
+      // Do not consume a route change until its AudioUnit rebuild succeeds.
+      if (aExpectedGeneration &&
+          !cubeb_ios_commit_audio_route(stm, aExpectedGeneration)) {
+        LOG("(%p) Route changed again while rebuilding the AudioUnit.", stm);
+      }
+      stm->switching_device = false;
+      stm->reinit_pending = false;
+    }
   }
 
-  // Do not consume a route change until its AudioUnit rebuild succeeds.
-  if (aExpectedGeneration &&
-      !cubeb_ios_commit_audio_route(stm, aExpectedGeneration)) {
-    LOG("(%p) Route changed again while rebuilding the AudioUnit.", stm);
+  // The callback may synchronously destroy stm. Do not access it afterwards.
+  if (notifyError) {
+    LOG("(%p) Could not reopen the stream after an iOS audio-session change.", stm);
+    stm->state_callback(stm, stm->user_ptr, CUBEB_STATE_ERROR);
   }
-  stm->switching_device = false;
-  stm->reinit_pending = false;
 }
 
 static void cubeb_ios_stream_interruption_callback(void* aContext,
