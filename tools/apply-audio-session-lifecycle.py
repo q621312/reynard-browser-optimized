@@ -1084,15 +1084,16 @@ ios = replace_once(
 )
 ios = replace_once(
     ios,
-    "static bool sAudioSessionInterrupted = false;",
+    "}  // namespace\n\nextern \"C\" bool cubeb_ios_add_audio_session_listener(",
+    "}  // namespace\n\n"
     "extern \"C\" void cubeb_ios_begin_audio_unit_transaction(void) {\n"
     "  sAudioUnitTransactionMutex.lock();\n"
     "}\n"
     "extern \"C\" void cubeb_ios_end_audio_unit_transaction(void) {\n"
     "  sAudioUnitTransactionMutex.unlock();\n"
     "}\n\n"
-    "static bool sAudioSessionInterrupted = false;",
-    "export process-wide AudioUnit transaction lock",
+    "extern \"C\" bool cubeb_ios_add_audio_session_listener(",
+    "export process-wide AudioUnit transaction lock with external C linkage",
 )
 
 # Track process-wide route/configuration epochs. Array equality alone cannot
