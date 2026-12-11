@@ -449,6 +449,14 @@ These are registry consistency and diagnostics safeguards. They do not
 replace the still-required cross-Context transaction coordinator, fault
 injection, build validation, or physical-device testing.
 
+The ordinary AudioUnit start routine is also used by the route-rebuild path.
+During that restart, the stream's original lease is intentionally held in
+`sReconfiguringStreams`; attempting a fresh acquisition would otherwise add
+the same stream to `sActiveStreams` as well. Acquisition now recognizes this
+pending identity, reapplies the aggregate policy and reactivates the session
+without inserting a second lease. The route callback remains responsible for
+moving the pending lease back to active only after the rebuild completes.
+
 ## Follow-up: transactional Session acquisition rollback
 
 A new stream acquisition now checks interruption and media-services-reset state before changing the process-wide category. It captures AVAudioSession activation errors and commits the stream lease only after activation succeeds. If candidate policy configuration partially succeeds but a later configuration step fails, or if setActive:YES fails, the helper recomputes the aggregate policy using only already-owned active/reconfiguring streams. This prevents a failed new stream from leaving its recording/category requirements applied to other streams without owning a lease. Rollback is best-effort: an AVAudioSession API failure may still prevent restoration, and fault-injection/runtime validation remains pending.
