@@ -685,6 +685,11 @@ require(rollback is not None,
         "Failed-start rollback lambda is missing or recursively rewritten")
 require("AudioOutputUnitStop (input rollback)" in start,
         "Output-start failure does not stop an input AudioUnit already started")
+require("input_stopped_for_rollback = stop_input_result == noErr" in start and
+        "if (input_stopped_for_rollback && stm->voice_processing_initialized)" in start,
+        "A failed input stop must preserve the potentially running voice-processing AudioUnit")
+require("preserving initialized input unit" in start,
+        "A failed rollback stop must be explicitly reported without uninitializing the live unit")
 require("AudioUnitUninitialize/input rollback" in start,
         "Failed voice-processing start does not unwind input-unit initialization")
 require("audiounit_restore_output(stm)" in start,
