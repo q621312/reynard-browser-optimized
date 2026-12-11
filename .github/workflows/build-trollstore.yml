@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 360
     env:
       SCCACHE_GHA_ENABLED: "true"
-      SCCACHE_GHA_VERSION: kernel-slim-0.24.3
+      SCCACHE_GHA_VERSION: optimized-0.24.3
       MOZ_NOSPAM: "1"
     steps:
       - name: Check out private optimization overlay
@@ -98,9 +98,9 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             ~/.mozbuild
-          key: kernel-slim-gecko-deps-0.24.3-${{ hashFiles('upstream/engine/release.txt') }}
+          key: optimized-gecko-deps-0.24.3-${{ hashFiles('upstream/engine/release.txt') }}
           restore-keys: |
-            kernel-slim-gecko-deps-0.24.3-
+            optimized-gecko-deps-0.24.3-
 
       - name: Restore idevice build cache
         uses: actions/cache@v4
@@ -108,9 +108,9 @@ jobs:
           path: |
             upstream/support/idevice/target
             upstream/browser/Reynard/JIT/RPPairing/libidevice_ffi.a
-          key: kernel-slim-idevice-${{ hashFiles('upstream/support/idevice/Cargo.lock', 'upstream/support/idevice/Cargo.toml', 'upstream/tools/development/build-idevice.sh') }}
+          key: optimized-idevice-${{ hashFiles('upstream/support/idevice/Cargo.lock', 'upstream/support/idevice/Cargo.toml', 'upstream/tools/development/build-idevice.sh') }}
           restore-keys: |
-            kernel-slim-idevice-
+            optimized-idevice-
 
       - name: Set up sccache
         uses: mozilla-actions/sccache-action@v0.0.11
@@ -122,6 +122,15 @@ jobs:
           CXX: clang++
           LD: ld64.lld
         run: ./tools/development/build-gecko.sh --use-sccache --auto-clobber
+
+      - name: Report Gecko compiler cache statistics
+        if: always()
+        run: |
+          if command -v sccache >/dev/null 2>&1; then
+            sccache --show-stats
+          else
+            echo "sccache executable not found" >&2
+          fi
 
       - name: Build idevice support library
         working-directory: upstream
