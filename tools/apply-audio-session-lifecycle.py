@@ -1113,6 +1113,9 @@ cpp = replace_function(
     }
   }
   stm->input_unit = nullptr;
+#if TARGET_OS_IPHONE
+  stm->voice_processing_initialized = false;
+#endif
   stm->output_unit = nullptr;""",
         "dispose each distinct AudioUnit once and report cleanup errors",
     ),
