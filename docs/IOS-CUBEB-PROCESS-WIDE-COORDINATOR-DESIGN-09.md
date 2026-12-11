@@ -651,3 +651,17 @@ before relinquishing Session policy. The validator now checks retry-before-
 close-before-release ordering. AudioComponent disposal error handling,
 failure injection, and runtime confirmation remain outstanding. No validator,
 compiler, CI, TIPA build, or device test was run.
+
+
+## Follow-up: route-rebuild failure must honor stop-failure ownership
+
+A second release site exists in the Context route-rebuild failure path. After
+a failed AudioUnit restart, it stops the stream and previously released its
+Session lease unconditionally. If that stop itself fails, this would bypass
+the per-stream stop-failure protection used by normal stop and rollback.
+
+The route-rebuild failure path now releases the lease only when the stop
+attempt succeeded. If the AudioUnit remains potentially active, it keeps the
+lease and logs the condition; final stream destruction performs the bounded
+stop retry and closes the units before releasing ownership. The validator
+checks this route-specific failure branch as well.
