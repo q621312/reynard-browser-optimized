@@ -848,6 +848,7 @@ edit(menu, trim_menu)
 for relative in (
     "browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift",
     "browser/Reynard/Client/Interface/Addons/AddonEventRouter.swift",
+    "browser/Reynard/Client/Interface/Addons/AddonMenuItem.swift",
     "browser/Reynard/Client/Interface/BrowserViewController+Addons.swift",
 ):
     path = root / relative
