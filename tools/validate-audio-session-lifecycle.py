@@ -677,6 +677,11 @@ require("sActiveStreams.emplace(aStream, candidate)" in acquire,
 require(acquire.find("if (sAudioSessionInterrupted || sMediaServicesReset)") <
         acquire.find("cubeb_ios_configure_audio_session_locked(&candidate)"),
         "Acquire mutates the process-wide category before checking interruption/media-services reset")
+require(acquire.find("sReconfiguringStreams.find(aStream)") <
+        acquire.find("cubeb_ios_configure_audio_session_locked(&candidate)") and
+        "setActive:YES error:&pendingActivationError" in acquire and
+        "sActiveStreams.emplace(aStream, candidate)" in acquire,
+        "A route-restarting stream must reactivate through its pending lease without creating a duplicate active lease")
 require("cubeb_ios_configure_audio_session_locked(nullptr);" in acquire,
         "Acquire failure does not restore the policy for existing stream owners")
 require("failed to restore audio-session policy after configuration rollback" in acquire,
