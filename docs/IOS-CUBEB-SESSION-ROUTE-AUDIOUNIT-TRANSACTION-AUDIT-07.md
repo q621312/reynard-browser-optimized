@@ -175,3 +175,15 @@ route-dependent AudioUnit setup, or implement a coordinated rebuild of every
 affected stream across contexts with complete rollback.
 
 No compilation, TIPA packaging, or physical-device test was performed.
+
+
+## 2026-12-11 follow-up: stale start rejection and callback teardown ordering
+
+Two additional source-level hazards were addressed in the lifecycle generator:
+
+1. **Initial-start stale route commit:** the route snapshot commit helper now returns a boolean. If the candidate route changed while the stream was rebuilding its AudioUnit, the outer start transaction releases that stream's session lease and aborts instead of starting an AudioUnit whose route snapshot was rejected. The bounded retry remains queued on the owning Context queue; it does not synchronously wait for another Context.
+2. **Error callback reentrancy:** the inline route-rebuild callback now clears `switching_device` and `reinit_pending` before invoking the client state callback on failure, and returns immediately afterward. A client callback may synchronously stop or destroy the stream, so touching the stream again after that callback would risk use-after-free.
+
+The static validator has matching source invariants for both changes. These changes narrow two lifecycle hazards; they do not provide a process-wide AudioUnit transaction coordinator, do not guarantee recovery after the bounded retry budget is exhausted, and do not solve the earlier setup-time hardware-format ordering problem.
+
+The generator and validator files were re-read from the branch after committing. The validator itself was not run, and no compilation, CI, TIPA packaging, or physical-device test was performed.
