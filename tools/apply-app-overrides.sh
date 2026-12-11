@@ -84,6 +84,59 @@ PY
     continue
   fi
 
+  # Third-party add-on address-bar hooks are disabled with guarded exact replacements.
+  # The upstream file has whitespace-only lines that make the unified diff brittle.
+  if [[ "$name" == "0012-disable-third-party-addon-addressbar-menu.patch" ]]; then
+    python3 - "$SOURCE_ROOT/browser/Reynard/Client/Interface/BrowserViewController+AddressBar.swift" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text()
+prepare = "        addonCoordinator.prepareMenuIcons()\\n"
+old_method = (
+    "    func addressBarAddonItems(_ addressBar: AddressBar) -> [AddressBarMenu.AddonItem] {\\n"
+    "        addonCoordinator.currentSiteMenuItems().map { item in\\n"
+    "            AddressBarMenu.AddonItem(\\n"
+    "                menuItem: item,\\n"
+    "                image: addonCoordinator.menuIcon(for: item.addon)\\n"
+    "            )\\n"
+    "        }\\n"
+    "    }"
+)
+new_method = (
+    "    func addressBarAddonItems(_ addressBar: AddressBar) -> [AddressBarMenu.AddonItem] {\\n"
+    "        return []\\n"
+    "    }"
+)
+
+prepare_count = source.count(prepare)
+old_count = source.count(old_method)
+new_count = source.count(new_method)
+if prepare_count == 1:
+    source = source.replace(prepare, "", 1)
+elif prepare_count != 0:
+    raise SystemExit(f"Address-bar icon preload: expected 1 occurrence or already removed, found {prepare_count}")
+
+if old_count == 1:
+    source = source.replace(old_method, new_method, 1)
+elif old_count == 0 and new_count == 1:
+    pass
+else:
+    raise SystemExit(
+        "Address-bar add-on menu override refused: expected the exact upstream method "
+        f"or one already-applied replacement; old={old_count}, new={new_count}"
+    )
+
+if "addonCoordinator.currentSiteMenuItems()" in source or "addonCoordinator.prepareMenuIcons()" in source:
+    raise SystemExit("Address-bar add-on menu references remain; source was not written")
+
+path.write_text(source)
+print("Applied: 0012-disable-third-party-addon-addressbar-menu.patch (guarded exact replacements)")
+PY
+    continue
+  fi
+
   # Session flush coalescing is applied with guarded exact replacements because
   # git-apply context matching is unreliable for this upstream file's whitespace.
   if [[ "$name" == "0004-coalesce-background-session-flush.patch" ]]; then
