@@ -1,0 +1,2 @@
+# Applied by tools/apply-app-overrides.sh using guarded exact source replacements.
+# Remove the inert external XPI response hook and its no-op call site; keep normal download handling.
