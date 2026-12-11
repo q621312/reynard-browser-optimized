@@ -323,3 +323,21 @@ The validator checks the required order:
 `destroy_pending` -> stop -> listener removal -> serial-queue drain.
 This change narrows the teardown race without holding the process-wide
 transaction mutex while synchronously waiting on another queue.
+
+
+## Follow-up: defer route rebuilds for stopped streams
+
+Route notifications are process-wide, but rebuilding an AudioUnit for every
+registered stream is unnecessary when a stream is already stopped. The iOS
+route callback now checks `shutdown` under the owning Context mutex and the
+process-wide AudioUnit transaction guard. If the stream is stopped, it clears
+the callback's pending flag and leaves the route candidate uncommitted.
+
+That is deliberate: the next stream start rechecks the current route
+generation before starting the AudioUnit. Thus inactive streams avoid
+unnecessary teardown/recreation during device changes, while active streams
+still take the serialized rebuild path. The validator now checks that the
+stopped-stream guard occurs before the rebuild call.
+
+This is a control-path/resource optimization; no RAM, CPU, thermal, or battery
+improvement is claimed without runtime measurements.
