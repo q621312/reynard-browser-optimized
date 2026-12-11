@@ -659,17 +659,20 @@ def edit_stop(body):
     branches = [
         (
             "  if (stm->suspended) {\n    stm->suspended = false;\n    return;\n  }",
-            "  if (stm->suspended) {\n    stm->suspended = false;\n    if (!stm->context->reconfiguring) {\n      cubeb_ios_release_audio_session(stm);\n    }\n    return;\n  }",
+            "  if (stm->suspended) {\n    stm->suspended = false;\n    if (!stm->context->reconfiguring &&
+        !stm->ios_session_reconfiguring.load()) {\n      cubeb_ios_release_audio_session(stm);\n    }\n    return;\n  }",
             "suspended early return",
         ),
         (
             "    if (audiounit_unregister_output(stm)) {\n      return;\n    }",
-            "    if (audiounit_unregister_output(stm)) {\n      if (!stm->context->reconfiguring) {\n        cubeb_ios_release_audio_session(stm);\n      }\n      return;\n    }",
+            "    if (audiounit_unregister_output(stm)) {\n      if (!stm->context->reconfiguring &&
+        !stm->ios_session_reconfiguring.load()) {\n        cubeb_ios_release_audio_session(stm);\n      }\n      return;\n    }",
             "shared-output early return",
         ),
         (
             "  if (has_voice_input(stm) && !stm->voice_processing_initialized) {\n    return;\n  }",
-            "  if (has_voice_input(stm) && !stm->voice_processing_initialized) {\n    if (!stm->context->reconfiguring) {\n      cubeb_ios_release_audio_session(stm);\n    }\n    return;\n  }",
+            "  if (has_voice_input(stm) && !stm->voice_processing_initialized) {\n    if (!stm->context->reconfiguring &&
+        !stm->ios_session_reconfiguring.load()) {\n      cubeb_ios_release_audio_session(stm);\n    }\n    return;\n  }",
             "voice-processing early return",
         ),
     ]
@@ -681,7 +684,8 @@ def edit_stop(body):
     # Insert the common release before the function's closing brace, not after it.
     return (trimmed[:-1] +
             "\n\n#if TARGET_OS_IPHONE\n"
-            "  if (!stm->context->reconfiguring) {\n"
+            "  if (!stm->context->reconfiguring &&
+        !stm->ios_session_reconfiguring.load()) {\n"
             "    cubeb_ios_release_audio_session(stm);\n"
             "  }\n"
             "#endif\n}")
@@ -837,6 +841,19 @@ cpp = replace_function(
     "audiounit_reinit_stream lock split", split_reinit_lock
 )
 
+# A single-stream route rebuild does not set Context::reconfiguring. Give
+# that stream its own atomic guard so stop_internal preserves the pending
+# process-wide AVAudioSession lease during stop/setup/restart.
+cpp = replace_once(
+    cpp,
+    "  atomic<bool> destroy_pending{false};",
+    """  atomic<bool> destroy_pending{false};
+#if TARGET_OS_IPHONE
+  atomic<bool> ios_session_reconfiguring{false};
+#endif""",
+    "add per-stream iOS session-reconfiguration state",
+)
+
 # Connect process-wide AVAudioSession notifications to each stream's lifetime.
 cpp = replace_once(
     cpp,
@@ -884,12 +901,14 @@ static void cubeb_ios_reinit_stream_on_queue(void* aContext) {
   }
 
   stm->switching_device = true;
+  stm->ios_session_reconfiguring = true;
   bool holdsSessionRequirements =
       cubeb_ios_begin_audio_session_reconfiguration(stm);
   int reinitResult = audiounit_reinit_stream(stm, DEV_INPUT | DEV_OUTPUT);
   if (holdsSessionRequirements) {
     cubeb_ios_end_audio_session_reconfiguration(stm);
   }
+  stm->ios_session_reconfiguring = false;
   if (reinitResult != CUBEB_OK) {
     stm->state_callback(stm, stm->user_ptr, CUBEB_STATE_ERROR);
     LOG("(%p) Could not reopen the stream after an iOS audio-session change.", stm);
