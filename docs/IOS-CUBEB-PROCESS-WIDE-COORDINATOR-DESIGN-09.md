@@ -357,3 +357,12 @@ AudioUnit has been rebuilt; it preserves explicit recovery state so a later
 start or route reconciliation can detect and reconcile the generation rather
 than treating the listener as fully caught up. Immediate retry work remains
 bounded to three dispatches, with no unbounded queue loop.
+
+
+## Follow-up: scope stale-commit retry budgets to route generations
+
+The retry counter is now paired with the process configuration generation.
+A late completion from an older route epoch cannot consume the retry allowance
+for a newer epoch, and a new notification resets the counter against the exact
+generation observed before cross-Context fan-out. The retry loop remains
+bounded; the retained pending candidate behavior after exhaustion is unchanged.
