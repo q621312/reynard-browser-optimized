@@ -380,6 +380,13 @@ require("cubeb_ios_stream_route_callback" in stream_init and
         "Stream initialization does not register all three system callbacks")
 require("cubeb_ios_remove_audio_session_listener(stm)" in stream_destroy,
         "Stream destruction does not unregister AVAudioSession listeners")
+require(stream_destroy.find("stm->destroy_pending = true;") <
+        stream_destroy.find("if (!stm->shutdown.load())") <
+        stream_destroy.find("cubeb_ios_remove_audio_session_listener(stm)") <
+        stream_destroy.find("dispatch_sync(stm->context->serial_queue"),
+        "Stream teardown must publish destroy_pending before stop, unregister listeners, then drain its serial queue")
+require("Publish teardown before stopping" in generator_source,
+        "Destroy path does not document the early teardown publication")
 require("destroy_pending.load()" in ios_rebuild_callback,
         "Inline iOS route rebuild does not reject a stream pending destruction")
 require("std::atomic_exchange(&stm->reinit_pending, true)" in ios_rebuild_callback,
