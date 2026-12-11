@@ -75,6 +75,15 @@ if "dispatcher.addListener" in source[init_start:open_start]:
     raise SystemExit("Validation failed: Gecko session handlers are still eagerly registered in init.")
 if "AddonRuntime.shared.register(sessionListener: addonSessionListener)" in source[init_start:open_start]:
     raise SystemExit("Validation failed: Reader View bridge is still initialized for unopened sessions.")
+if "for sessionHandler in sessionHandlers" in source[init_start:open_start]:
+    raise SystemExit("Validation failed: session handler objects are still eagerly materialized in init.")
+registration_start = source.index("    private func registerSessionHandlersIfNeeded()", open_start)
+registration_end = source.index("    // MARK: - Lifecycle", registration_start)
+registration_block = source[registration_start:registration_end]
+if "guard !didRegisterSessionHandlers else { return }" not in registration_block:
+    raise SystemExit("Validation failed: session handler registration is not one-shot.")
+if "for sessionHandler in sessionHandlers" not in registration_block or "dispatcher.addListener(type: type, listener: sessionHandler)" not in registration_block:
+    raise SystemExit("Validation failed: deferred session handler registration is incomplete.")
 PY
 session_open_block=$(sed -n '/^    public func open(/,/^    public func isOpen()/p' "$SOURCE_ROOT/browser/GeckoView/Session/GeckoSession.swift")
 addon_line=$(printf '%s\n' "$session_open_block" | grep -n 'AddonRuntime.shared.register(sessionListener: addonSessionListener)' | head -n 1 | cut -d: -f1)
