@@ -176,6 +176,7 @@ replace_once("models", "Choose bookmarks for HTML, history or add-ons for JSON, 
 
 # Importer: legacy extension JSON is intentionally ignored, never installed.
 replace_once("importer", "                case .extensions:\n                    let result = try await AddonImporter.importAddons(from: source.url)\n                    report.results.append(.extensions(fileName: source.name, report: result))\n                case .safariExtensions:\n                    report.results.append(.skipped(\n                        fileName: source.name,\n                        reason: UserDataError.unsupportedSafariExtensions.localizedDescription\n                    ))", "", "importer extension restore branches")
+replace_once("importer", "                case .safariExtensions:\n                    report.results.append(.skipped(\n                        fileName: source.name,\n                        reason: UserDataError.unsupportedSafariExtensions.localizedDescription\n                    ))", "", "legacy Safari extension import branch")
 replace_once("importer", "        case chromeHistory\n        case extensions\n        case safariExtensions", "        case chromeHistory", "importer format cases")
 replace_once("importer", "            case .extensions, .safariExtensions:\n                return .extensions", "", "importer data type mapping")
 replace_once("importer", "        case \"extensions\":\n            let data = try Data(contentsOf: url, options: .mappedIfSafe)\n            if let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],\n               root[\"extensions\"] is [Any] {\n                return .safariExtensions\n            }\n            return .extensions", "        case \"extensions\":\n            throw UserDataError.unsupportedFile", "legacy extensions JSON detection")
@@ -197,7 +198,7 @@ replace_once("summary", "        if type == .extensions, hasUnrestoredAddonSetti
 # Guard against a partially transformed or still reachable third-party backup path.
 checks = {
     "models": ["case extensions", "AddonImportReport"],
-    "importer": ["AddonImporter.importAddons", "case .extensions", "return .extensions"],
+    "importer": ["AddonImporter.importAddons", "case .extensions", "case .safariExtensions", "return .extensions"],
     "exporter": ["AddonExporter.exportAddons", "case .extensions", "types == [.extensions]"],
     "utils": ["case .extensions", "Add-ons"],
     "export_ui": ["AddonRuntime.shared.list", "case .extensions"],
