@@ -1,0 +1,1 @@
+# Marker patch: the guarded transformation in tools/apply-app-overrides.sh performs the source edits.\n# User-installed WebExtension runtime routing is disabled; built-in Reader View remains enabled.\n
