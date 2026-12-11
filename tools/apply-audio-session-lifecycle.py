@@ -721,7 +721,12 @@ def edit_start(body):
     return CUBEB_ERROR;
   }
   auto fail_after_acquire = [&](int error) {
-    cubeb_ios_release_audio_session(stm);
+    if (!stm->ios_session_stop_failed.load()) {
+      cubeb_ios_release_audio_session(stm);
+    } else {
+      LOG("(%p) retaining AVAudioSession lease because an AudioUnit stop failed during start rollback",
+          stm);
+    }
     return error;
   };"""
     marker = "__CUBEB_IOS_ACQUIRE_INSERTION__"
@@ -788,8 +793,9 @@ def edit_start(body):
       if (stm->input_unit != NULL) {
         OSStatus stop_input_result = AudioOutputUnitStop(stm->input_unit);
         input_stopped_for_rollback = stop_input_result == noErr;
+        stm->ios_session_stop_failed = !input_stopped_for_rollback;
         if (!input_stopped_for_rollback) {
-          LOG("AudioOutputUnitStop (input rollback) rv=%d; preserving initialized input unit",
+          LOG("AudioOutputUnitStop (input rollback) rv=%d; preserving initialized input unit and Session lease",
               stop_input_result);
         }
       }
@@ -847,14 +853,40 @@ def edit_stop(body):
         "{\n",
         "{\n#if TARGET_OS_IPHONE\n"
         "  cubeb_ios_audio_transaction_guard ios_transaction_guard;\n"
+        "  stm->ios_session_stop_failed = false;\n"
         "#endif\n",
         "serialize AudioUnit stop and lease release with process-wide transactions",
     )
+    stop_calls = [
+        ("r = AudioOutputUnitStop(stm->input_unit);\n    assert(r == 0);",
+         "r = AudioOutputUnitStop(stm->input_unit);\n"
+         "#if TARGET_OS_IPHONE\n"
+         "    if (r != noErr) {\n"
+         "      stm->ios_session_stop_failed = true;\n"
+         "      LOG(\"AudioOutputUnitStop (input) failed; retaining Session lease rv=%d\", r);\n"
+         "    }\n"
+         "#else\n"
+         "    assert(r == 0);\n"
+         "#endif"),
+        ("r = AudioOutputUnitStop(stm->output_unit);\n    assert(r == 0);",
+         "r = AudioOutputUnitStop(stm->output_unit);\n"
+         "#if TARGET_OS_IPHONE\n"
+         "    if (r != noErr) {\n"
+         "      stm->ios_session_stop_failed = true;\n"
+         "      LOG(\"AudioOutputUnitStop (output) failed; retaining Session lease rv=%d\", r);\n"
+         "    }\n"
+         "#else\n"
+         "    assert(r == 0);\n"
+         "#endif"),
+    ]
+    for old_call, new_call in stop_calls:
+        body = replace_once(body, old_call, new_call, "check AudioUnit stop result before releasing Session")
     branches = [
         (
             "  if (stm->suspended) {\n    stm->suspended = false;\n    return;\n  }",
             "  if (stm->suspended) {\n    stm->suspended = false;\n    if (!stm->context->reconfiguring &&
-        !stm->ios_session_reconfiguring.load()) {\n      cubeb_ios_release_audio_session(stm);\n    }\n    return;\n  }",
+        !stm->ios_session_reconfiguring.load() &&
+        !stm->ios_session_stop_failed.load()) {\n      cubeb_ios_release_audio_session(stm);\n    }\n    return;\n  }",
             "suspended early return",
         ),
         (
@@ -1072,6 +1104,8 @@ cpp = replace_once(
     """  atomic<bool> destroy_pending{false};
 #if TARGET_OS_IPHONE
   atomic<bool> ios_session_reconfiguring{false};
+  // Retain the process Session lease if an AudioUnit stop fails.
+  atomic<bool> ios_session_stop_failed{false};
 #endif""",
     "add per-stream iOS session-reconfiguration state",
 )
