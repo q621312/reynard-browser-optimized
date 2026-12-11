@@ -454,7 +454,7 @@ else:
 class_start = source.index("public class GeckoSession {")
 init_start = source.index("    public init(", class_start)
 open_start = source.index("    public func open(", init_start)
-addon_registration = "        AddonRuntime.shared.register(sessionListener: addonSessionListener)\\n"
+addon_registration = "        AddonRuntime.shared.register(sessionListener: addonSessionListener)\n"
 init_block = source[init_start:open_start]
 if addon_registration in init_block:
     if init_block.count(addon_registration) != 1:
@@ -471,9 +471,9 @@ if open_block.count("AddonRuntime.shared.register(sessionListener: addonSessionL
 if "AddonRuntime.shared.register(sessionListener: addonSessionListener)" not in open_block:
     anchor = "        let modules: [String: Bool] = Dictionary("
     inserted = (
-        "        AddonRuntime.shared.register(sessionListener: addonSessionListener)\\n"
-        "        registerSessionHandlersIfNeeded()\\n"
-        "\\n"
+        "        AddonRuntime.shared.register(sessionListener: addonSessionListener)\n"
+        "        registerSessionHandlersIfNeeded()\n"
+        "\n"
         + anchor
     )
     if open_block.count(anchor) != 1:
