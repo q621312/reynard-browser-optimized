@@ -718,6 +718,8 @@ def edit_outer_start(body):
       cubeb_ios_release_audio_session(stm);
       return reinit_result;
     }
+    // Commit the observed route only after the AudioUnit matches it.
+    cubeb_ios_commit_audio_route(stm);
   }
 #endif
 
@@ -855,6 +857,7 @@ extern "C" bool cubeb_ios_add_audio_session_listener(
     void (*aRouteCallback)(void*), void (*aResetCallback)(void*));
 extern "C" void cubeb_ios_remove_audio_session_listener(void* aContext);
 extern "C" bool cubeb_ios_update_audio_route(void* aContext);
+extern "C" void cubeb_ios_commit_audio_route(void* aContext);
 extern "C" bool cubeb_ios_resume_audio_session(void);
 #endif
 """,
@@ -890,6 +893,9 @@ static void cubeb_ios_reinit_stream_on_queue(void* aContext) {
   if (reinitResult != CUBEB_OK) {
     stm->state_callback(stm, stm->user_ptr, CUBEB_STATE_ERROR);
     LOG("(%p) Could not reopen the stream after an iOS audio-session change.", stm);
+  } else {
+    // Do not consume a route change until its AudioUnit rebuild succeeds.
+    cubeb_ios_commit_audio_route(stm);
   }
   stm->switching_device = false;
   stm->reinit_pending = false;
