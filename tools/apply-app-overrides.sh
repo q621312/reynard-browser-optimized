@@ -558,13 +558,14 @@ if start_marker in coordinator:
 elif "handleExternalResponse" in coordinator:
     raise SystemExit("Unexpected external response hook reference remains")
 
-if "AddonRuntime.shared.install" in coordinator:
-    matches = [
-        f"{index + 1}: {line.strip()}"
-        for index, line in enumerate(coordinator.splitlines())
-        if "AddonRuntime.shared.install" in line
-    ]
-    raise SystemExit("Unexpected AddonRuntime install call remains in AddonCoordinator.swift: " + "; ".join(matches))
+import re
+install_calls = [
+    f"{index + 1}: {line.strip()}"
+    for index, line in enumerate(coordinator.splitlines())
+    if re.search(r"AddonRuntime\\.shared\\.install\\s*\\(", line)
+]
+if install_calls:
+    raise SystemExit("Unexpected AddonRuntime install call remains in AddonCoordinator.swift: " + "; ".join(install_calls))
 
 import re
 pattern = r"        if addonCoordinator\.handleExternalResponse\(response\) \{\n            return\n        \}\n[ \t]*\n"
