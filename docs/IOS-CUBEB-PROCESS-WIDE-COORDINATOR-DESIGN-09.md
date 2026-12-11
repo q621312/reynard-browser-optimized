@@ -466,9 +466,11 @@ rebuild, allowing another Context's category/route update to race it.
 
 Lease restoration at the end of a rebuild now uses checked `emplace`
 rather than map indexing. If an active entry already exists for that stream,
-the helper refuses to overwrite it and reports the overlapping state. The
-pending lease is retained for terminal cleanup, so a later stream release can
-remove both entries instead of silently losing one ownership record.
+the helper keeps the active lease authoritative, rejects the duplicate
+restoration, retires the redundant pending snapshot, and recomputes the
+aggregate process policy. It reports failure even if that best-effort policy
+reapplication succeeds, so the route callback does not report the rebuild as
+healthy after an ownership invariant violation.
 
 ## Follow-up: transactional Session acquisition rollback
 
