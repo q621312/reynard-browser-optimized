@@ -409,6 +409,9 @@ route_callback = function_body(
     r'cubeb_ios_stream_route_callback\s*\(',
     "cubeb_ios_stream_route_callback",
 )
+require("pending_configuration" in ios and
+        "[candidate isEqualToArray:configuration]" in ios,
+        "Route acknowledgement must reject stale candidates changed by another Context")
 require("cubeb_ios_update_audio_route(aContext)" in route_callback,
         "Route callback does not filter notifications against the route snapshot")
 require("if (cubeb_ios_update_audio_route(aContext))" in route_callback,
