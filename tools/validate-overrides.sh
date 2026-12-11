@@ -101,24 +101,22 @@ if grep -Fq 'updateCoordinator.start()' "$SOURCE_ROOT/browser/Reynard/Client/Int
   exit 1
 fi
 
-# External third-party XPI downloads must not enter the add-on installer.
-require "browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift" 'func handleExternalResponse(_ response: WebResponse) -> Bool'
-python3 - "$SOURCE_ROOT/browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift" <<'PY'
+# Third-party XPI installation and its dead response hook are removed.
+python3 - "$SOURCE_ROOT/browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift" "$SOURCE_ROOT/browser/Reynard/Client/Interface/BrowserViewController+TabManager.swift" <<'PY'
 from pathlib import Path
 import sys
 
-source = Path(sys.argv[1]).read_text()
-start = source.index("func handleExternalResponse(")
-end = source.index("// MARK: - Tab State", start)
-handler = source[start:end]
-if "return false" not in handler or "AddonRuntime.shared.install" in handler:
-    raise SystemExit("External XPI responses can still reach the third-party add-on installer.")
-print("External XPI auto-install is disabled.")
+coordinator = Path(sys.argv[1]).read_text()
+tab = Path(sys.argv[2]).read_text()
+for forbidden in ("handleExternalResponse", "shouldInterceptAMOInstall", "addons.mozilla.org", "AddonRuntime.shared.install"):
+    if forbidden in coordinator:
+        raise SystemExit(f"Third-party XPI install path remains in AddonCoordinator.swift: {forbidden}")
+if "addonCoordinator.handleExternalResponse" in tab:
+    raise SystemExit("Dead external-response add-on hook remains in the tab download path.")
+if "downloadsCoordinator.process(response, for: tab)" not in tab:
+    raise SystemExit("Normal browser download response handling is missing.")
+print("Third-party XPI install path removed; normal downloads remain connected.")
 PY
-if grep -Fq 'shouldInterceptAMOInstall' "$SOURCE_ROOT/browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift"; then
-  echo "Dead AMO XPI URL detector remains after external XPI installation was disabled." >&2
-  exit 1
-fi
 
 
 echo "All optimized app and Gecko source checks passed."
