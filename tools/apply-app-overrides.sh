@@ -732,6 +732,166 @@ PY
     continue
   fi
 
+  # With user-installed add-ons unsupported, remove the now-unreachable app-side
+  # coordinator/router and address-bar add-on menu. Reader View has a separate
+  # built-in extension path in ReaderModeController and is deliberately retained.
+  if [[ "$name" == "0018-remove-dead-addon-coordinator-and-menu.patch" ]]; then
+    python3 - "$SOURCE_ROOT" <<'PY'
+from pathlib import Path
+import re
+import sys
+
+root = Path(sys.argv[1])
+
+def edit(relative, transform):
+    path = root / relative
+    source = path.read_text()
+    updated = transform(source)
+    path.write_text(updated)
+
+def remove_once(source, old, label):
+    count = source.count(old)
+    if count != 1:
+        raise SystemExit(f"{label}: expected one exact match, found {count}")
+    return source.replace(old, "", 1)
+
+browser = "browser/Reynard/Client/Interface/BrowserViewController.swift"
+def trim_browser(source):
+    source = remove_once(
+        source,
+        """    lazy var addonCoordinator = AddonCoordinator(
+        delegate: self,
+        sessionManager: sessionManager,
+        tabManager: tabManager
+    )
+""",
+        "BrowserViewController AddonCoordinator property",
+    )
+    if "addonCoordinator" in source or "AddonCoordinator" in source:
+        raise SystemExit("BrowserViewController still references AddonCoordinator")
+    return source
+edit(browser, trim_browser)
+
+address_controller = "browser/Reynard/Client/Interface/BrowserViewController+AddressBar.swift"
+def trim_address_controller(source):
+    source = source.replace("        addonCoordinator.prepareMenuIcons()\n", "")
+    source, count = re.subn(
+        r"    func addressBarAddonItems\(_ addressBar: AddressBar\) -> \[AddressBarMenu\.AddonItem\] \{.*?(?=    func addressBarDidRequestFindInPage)",
+        "",
+        source,
+        flags=re.S,
+    )
+    if count != 1:
+        raise SystemExit(f"Address bar add-on delegate methods: expected one block, found {count}")
+    if "addonCoordinator" in source or "AddonMenuItem" in source or "AddonItem" in source:
+        raise SystemExit("Address-bar controller still references third-party add-on menu")
+    return source
+edit(address_controller, trim_address_controller)
+
+address_bar = "browser/Reynard/Client/Interface/Chrome/AddressBar/AddressBar.swift"
+def trim_address_bar(source):
+    source = remove_once(source, "    func addressBarAddonItems(_ addressBar: AddressBar) -> [AddressBarMenu.AddonItem]\n", "AddressBar add-on items delegate")
+    source = remove_once(source, "    func addressBar(_ addressBar: AddressBar, didSelectAddon item: AddonMenuItem)\n", "AddressBar add-on selection delegate")
+    source = remove_once(source, "    private var addonsMenu: UIMenu?\n", "AddressBar add-ons menu property")
+    source = source.replace("addonsMenu = AddressBarMenu.makeMenu(", "pageMenu = AddressBarMenu.makeMenu(")
+    source = remove_once(source, "            addonItems: delegate?.addressBarAddonItems(self) ?? [],\n", "AddressBar add-on menu items argument")
+    source = remove_once(
+        source,
+        """            onAddonSelected: { [weak self] item in
+                guard let self else { return }
+                self.delegate?.addressBar(self, didSelectAddon: item)
+            },
+""",
+        "AddressBar add-on selection closure",
+    )
+    source = source.replace("addonsMenu", "pageMenu")
+    if "Addon" in source or "addon" in source:
+        raise SystemExit("AddressBar still contains third-party add-on integration")
+    return source
+edit(address_bar, trim_address_bar)
+
+menu = "browser/Reynard/Client/Interface/Chrome/AddressBar/AddressBarMenu.swift"
+def trim_menu(source):
+    source = remove_once(source, '        static let manageAddonsMenu = UIMenu.Identifier("com.minh-ton.Reynard.AddressBarMenu.ManageAddons")\n', "Add-ons menu identifier")
+    source = remove_once(
+        source,
+        """    struct AddonItem {
+        let menuItem: AddonMenuItem
+        let image: UIImage?
+    }
+    
+""",
+        "AddressBarMenu AddonItem model",
+    )
+    source = remove_once(source, "        addonItems: [AddonItem],\n", "AddressBarMenu add-on items argument")
+    source = remove_once(source, "        onAddonSelected: @escaping (AddonMenuItem) -> Void,\n", "AddressBarMenu add-on selection callback")
+    source = re.sub(
+        r"        let addonsChildren: \[UIMenuElement\].*?(?=        if url\?\.host != nil \{)",
+        "",
+        source,
+        count=1,
+        flags=re.S,
+    )
+    source = remove_once(
+        source,
+        """        var pageActions: [UIMenuElement] = [
+            UIMenu(
+                title: NSLocalizedString("Add-ons", comment: ""),
+                image: UIImage(named: "reynard.puzzlepiece.extension"),
+                identifier: Identifier.manageAddonsMenu,
+                children: addonsChildren
+            )
+        ]
+""",
+        "AddressBarMenu add-ons submenu",
+    )
+    source = source.replace("        var pageActions: [UIMenuElement] = []", "        var pageActions: [UIMenuElement] = []")
+    if "Addon" in source or "addon" in source:
+        raise SystemExit("AddressBarMenu still contains third-party add-on integration")
+    return source
+edit(menu, trim_menu)
+
+# These files have no remaining callers after the address-bar and startup hooks are removed.
+for relative in (
+    "browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift",
+    "browser/Reynard/Client/Interface/Addons/AddonEventRouter.swift",
+    "browser/Reynard/Client/Interface/BrowserViewController+Addons.swift",
+):
+    path = root / relative
+    if path.exists():
+        path.unlink()
+
+for relative in (
+    browser,
+    address_controller,
+    address_bar,
+    menu,
+):
+    source = (root / relative).read_text()
+    if "AddonCoordinator" in source or "AddonEventRouter" in source:
+        raise SystemExit(f"Coordinator/router reference remains in {relative}")
+
+# Built-in Reader View must continue to own its own installation and message bridge.
+reader = (root / "browser/Reynard/Client/SessionManagement/ReaderMode/ReaderModeController.swift").read_text()
+for required in (
+    'private static let extensionID = "readerview@mozac.org"',
+    "AddonRuntime.shared.ensureBuiltIn(",
+    "session.setAddonMessageDelegate(",
+    "AddonPortDelegate",
+):
+    if required not in reader:
+        raise SystemExit(f"Built-in Reader View bridge missing: {required}")
+
+# Normal browser downloads remain independent of the removed XPI interceptor.
+tab = (root / "browser/Reynard/Client/Interface/BrowserViewController+TabManager.swift").read_text()
+if "downloadsCoordinator.process(response, for: tab)" not in tab:
+    raise SystemExit("Normal browser download handling disappeared during coordinator removal")
+
+print("Removed dead third-party AddonCoordinator/router and address-bar add-on menu; Reader View and normal downloads remain.")
+PY
+    continue
+  fi
+
   if git apply --reverse --check "$patch_file" >/dev/null 2>&1; then
     echo "Already applied: $name"
     continue
