@@ -686,8 +686,8 @@ require("sAudioSessionDeactivationPending = false" in acquire and
 require("setActive:NO" in release or
         "cubeb_ios_deactivate_audio_session_if_unowned_locked()" in release,
         "Final-owner release does not deactivate AVAudioSession")
-require("AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation" in release,
-        "Final-owner release does not notify other audio apps")
+require("AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation" in deactivate_if_unowned,
+        "Final-owner deactivation does not notify other audio apps")
 require("sActiveStreams.empty()" in release and
         "sReconfiguringStreams.empty()" in release,
         "Release may deactivate AVAudioSession while a route-rebuild lease remains")
