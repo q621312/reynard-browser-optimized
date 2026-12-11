@@ -310,6 +310,11 @@ for field in ("session.category", "session.mode", "session.categoryOptions",
               "session.preferredInput.UID", "session.preferredOutputNumberOfChannels"):
     require(field in route_configuration,
             f"Audio route snapshot omits process-wide field: {field}")
+for field in ("session.sampleRate", "session.IOBufferDuration",
+              "session.inputNumberOfChannels", "session.outputNumberOfChannels",
+              "session.currentRoute.inputs", "session.currentRoute.outputs"):
+    require(field in route_configuration,
+            f"Audio route snapshot omits hardware format/route field: {field}")
 
 require("return sMediaServicesReset;" in add_listener and
         "sAudioSessionInterrupted ||" not in add_listener,
@@ -362,6 +367,9 @@ require("cubeb_stream* stm = static_cast<cubeb_stream*>(aContext);" in generator
 
 require("cubeb_ios_add_audio_session_listener(" in stream_init,
         "Stream initialization does not register AVAudioSession listeners")
+require(stream_init.find("audiounit_setup_stream") <
+        stream_init.find("cubeb_ios_add_audio_session_listener("),
+        "Per-stream route snapshot must be captured only after initial AudioUnit setup")
 require("needsMediaServicesRecovery" in stream_init and
         "dispatch_async(context->serial_queue" in stream_init and
         "cubeb_ios_resume_audio_session()" in stream_init,
