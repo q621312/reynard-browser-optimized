@@ -689,3 +689,10 @@ the owning stream is destroyed; it makes such failures observable and avoids
 a duplicate dispose. Runtime fault injection and device validation remain
 outstanding. No validator, compiler, CI, TIPA build, or physical-device test
 was run.
+
+
+The same alias case also applies to stop: the upstream internal stop routine
+could call `AudioOutputUnitStop` on both fields even when they reference the
+same AudioUnit. The iOS stop path now skips the output stop when it aliases
+the input handle, preventing duplicate stop operations and avoiding a
+spurious failure state from a second stop on an already-stopped instance.
