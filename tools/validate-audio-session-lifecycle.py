@@ -319,6 +319,23 @@ destroy = function_body(
     r'audiounit_stream_destroy_internal\s*\(cubeb_stream \*\s*stm\s*\)',
     "audiounit_stream_destroy_internal",
 )
+close_stream = function_body(
+    cpp,
+    r'audiounit_close_stream\s*\(cubeb_stream \*\s*stm\s*\)',
+    "audiounit_close_stream",
+)
+require("AudioUnit output_unit = stm->output_unit" in close_stream and
+        "output_unit != input_unit" in close_stream,
+        "Stream close must dispose a shared input/output AudioUnit only once")
+require("AudioUnitUninitialize/input close" in close_stream and
+        "AudioUnitUninitialize/output close" in close_stream and
+        "AudioComponentInstanceDispose/input close" in close_stream and
+        "AudioComponentInstanceDispose/output close" in close_stream,
+        "Stream close must report input/output uninitialize and dispose failures")
+require(close_stream.find("AudioComponentInstanceDispose(input_unit)") <
+        close_stream.find("stm->input_unit = nullptr") and
+        close_stream.find("stm->output_unit = nullptr") > close_stream.find("AudioComponentInstanceDispose(output_unit)"),
+        "AudioUnit handles must be cleared only after the distinct-unit cleanup attempts")
 require("ios_session_stop_failed.load()" in destroy and
         "retrying failed AudioUnit stop before final close" in destroy and
         "audiounit_stream_stop_internal(stm)" in destroy,
