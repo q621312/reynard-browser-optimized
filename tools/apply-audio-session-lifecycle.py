@@ -1144,8 +1144,9 @@ ios = replace_function(
 
     // Commit only if neither the effective configuration nor its observed
     // process-wide epoch changed while this Context rebuilt its AudioUnit.
-    if ([candidate isEqualToArray:configuration] &&
-        listener->second.pending_generation == generation) {
+    bool committed = [candidate isEqualToArray:configuration] &&
+                     listener->second.pending_generation == generation;
+    if (committed) {
       [listener->second.configuration release];
       listener->second.configuration = [candidate copy];
       listener->second.configuration_generation = generation;
@@ -1153,6 +1154,21 @@ ios = replace_function(
     [listener->second.pending_configuration release];
     listener->second.pending_configuration = nil;
     listener->second.pending_generation = 0;
+
+    if (!committed) {
+      // The process-wide session changed while this Context rebuilt. A route
+      // notification is not guaranteed for every session mutation (for
+      // example, category/activation changes initiated by another Context).
+      // Recheck on this listener's own serial queue; never wait for another
+      // Context and never perform AudioUnit work under the session lock.
+      dispatch_queue_t retryQueue = listener->second.queue;
+      void (*retryCallback)(void*) = listener->second.route_callback;
+      if (retryQueue && retryCallback) {
+        dispatch_async(retryQueue, ^{
+          retryCallback(aContext);
+        });
+      }
+    }
   }
 }''',
 )
