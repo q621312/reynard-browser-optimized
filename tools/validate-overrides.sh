@@ -115,6 +115,11 @@ if "return false" not in handler or "AddonRuntime.shared.install" in handler:
     raise SystemExit("External XPI responses can still reach the third-party add-on installer.")
 print("External XPI auto-install is disabled.")
 PY
+if grep -Fq 'shouldInterceptAMOInstall' "$SOURCE_ROOT/browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift"; then
+  echo "Dead AMO XPI URL detector remains after external XPI installation was disabled." >&2
+  exit 1
+fi
+
 
 echo "All optimized app and Gecko source checks passed."
 
