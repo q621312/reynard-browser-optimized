@@ -634,6 +634,33 @@ require(re.search(
         ) is not None,
         "PlayAndRecord category does not preserve MixWithOthers")
 
+# A stale route snapshot must fail the outer start transaction, not merely
+# reject the bookkeeping commit while allowing an AudioUnit configured for an
+# obsolete hardware format to start.
+route_commit = function_body(
+    ios,
+    r'extern "C" bool cubeb_ios_commit_audio_route\\s*\\(',
+    "cubeb_ios_commit_audio_route",
+)
+require("return committed;" in route_commit,
+        "Route commit does not report whether the hardware snapshot is still current")
+require("return false;" in route_commit,
+        "Route commit does not reject missing or stale pending snapshots")
+require("!cubeb_ios_commit_audio_route(stm)" in outer_start,
+        "Outer stream start can proceed after a stale route commit")
+require(re.search(
+    r"if \\(!cubeb_ios_commit_audio_route\\(stm\\)\\) \\{"
+    r"[\\s\\S]*?cubeb_ios_release_audio_session\\(stm\\);"
+    r"[\\s\\S]*?return CUBEB_ERROR;",
+    outer_start,
+) is not None,
+        "Stale route commit does not roll back the start-time session lease")
+require('extern "C" bool cubeb_ios_commit_audio_route(void* aContext);' in
+        generator_source,
+        "C++ declaration does not expose the route commit result")
+require('r\'extern "C" bool cubeb_ios_commit_audio_route' in generator_source,
+        "Generator still emits a void route commit implementation")
+
 if errors:
     print("Audio-session lifecycle validation FAILED:")
     for error in errors:
