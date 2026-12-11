@@ -257,14 +257,9 @@ static bool cubeb_ios_configure_audio_session_locked(
     const cubeb_ios_stream_requirements* aCandidate) {
   bool recording = false;
   bool voiceProcessing = false;
-  uint32_t preferredOutputChannels = 0;
-
   auto include = [&](const cubeb_ios_stream_requirements& requirements) {
     recording = recording || requirements.recording;
     voiceProcessing = voiceProcessing || requirements.voice_processing;
-    preferredOutputChannels =
-        std::max(preferredOutputChannels,
-                 requirements.preferred_output_channels);
   };
 
   for (const auto& entry : sActiveStreams) {
