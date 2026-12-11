@@ -715,6 +715,15 @@ require("ios_session_stop_failed = true" in stop and
         "Internal stop must capture both input and output AudioUnit stop failures")
 require("!stm->ios_session_stop_failed.load()" in stop,
         "A failed AudioUnit stop must preserve its process-wide Session lease")
+require(stop.count("!stm->ios_session_stop_failed.load()") >= 4,
+        "Every early and common stop release path must preserve a failed-stop Session lease")
+require(stop.find("stm->ios_session_stop_failed = false") > stop.find("OSStatus r;") and
+        stop.find("stm->ios_session_stop_failed = false") < stop.find("AudioOutputUnitStop(stm->input_unit)"),
+        "Stop-failure state must reset only when a new stop attempt is about to execute, not before early returns")
+require("ios_session_stop_failed.load()" in outer_stop and
+        outer_stop.find("audiounit_stream_stop_internal(stm)") < outer_stop.find("return CUBEB_ERROR") <
+        outer_stop.find("CUBEB_STATE_STOPPED"),
+        "Public stop must return an error before reporting STOPPED when either AudioUnit remains active")
 require("audiounit_restore_output(stm)" in start,
         "Failed voice-processing start does not restore previously shared outputs")
 require("setActive:NO" in deactivate_if_unowned and
