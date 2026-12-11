@@ -665,6 +665,22 @@ cpp = replace_function(
     "audiounit_stream_start_internal", edit_start
 )
 
+# Internal starts can also be reached from context-wide recovery paths, not
+# only the public outer-start entry point. Re-enter the recursive transaction
+# guard so every AudioUnit start shares the same process-wide serialization.
+cpp = replace_function(
+    cpp, r'audiounit_stream_start_internal\s*\(cubeb_stream \*\s*stm\s*\)',
+    "audiounit_stream_start_internal transaction guard",
+    lambda body: replace_once(
+        body, "{\n",
+        "{\n#if TARGET_OS_IPHONE\n"
+        "  cubeb_ios_audio_transaction_guard ios_transaction_guard;\n"
+        "#endif\n",
+        "serialize internal AudioUnit start",
+    ),
+)
+
+
 def edit_stop(body):
     body = replace_once(
         body,
@@ -804,6 +820,19 @@ cpp = replace_function(
         "    if (audiounit_stream_start_internal(stream) != CUBEB_OK) {\n      stream->shutdown = true;\n      audiounit_stream_stop_internal(stream);\n      failed.push_back(stream);",
         "    if (audiounit_stream_start_internal(stream) != CUBEB_OK) {\n      stream->shutdown = true;\n      audiounit_stream_stop_internal(stream);\n#if TARGET_OS_IPHONE\n      cubeb_ios_release_audio_session(stream);\n#endif\n      failed.push_back(stream);",
         "release ownership after failed route restart",
+    ),
+)
+
+# Destroy is an idempotent last-resort release for playback and capture alike.
+cpp = replace_function(
+    cpp, r'audiounit_stream_destroy_internal\s*\(cubeb_stream \*\s*stm\s*\)',
+    "audiounit_stream_destroy_internal transaction guard",
+    lambda body: replace_once(
+        body, "{\n",
+        "{\n#if TARGET_OS_IPHONE\n"
+        "  cubeb_ios_audio_transaction_guard ios_transaction_guard;\n"
+        "#endif\n",
+        "serialize final stream destruction and lease release",
     ),
 )
 
