@@ -207,6 +207,11 @@ def function_body(source, signature, label):
     errors.append(f"Unbalanced function body: {label}")
     return ""
 
+deactivate_if_unowned = function_body(
+    ios,
+    r'static bool cubeb_ios_deactivate_audio_session_if_unowned_locked\s*\(',
+    "cubeb_ios_deactivate_audio_session_if_unowned_locked",
+)
 release = function_body(
     ios,
     r'extern "C" void cubeb_ios_release_audio_session\s*\(',
@@ -662,7 +667,24 @@ require("AudioUnitUninitialize/input rollback" in start,
         "Failed voice-processing start does not unwind input-unit initialization")
 require("audiounit_restore_output(stm)" in start,
         "Failed voice-processing start does not restore previously shared outputs")
-require("setActive:NO" in release,
+require("setActive:NO" in deactivate_if_unowned and
+        "sActiveStreams.empty()" in deactivate_if_unowned and
+        "sReconfiguringStreams.empty()" in deactivate_if_unowned,
+        "Shared deactivation helper must only deactivate after every stream lease is gone")
+require("sAudioSessionDeactivationPending = !deactivated" in deactivate_if_unowned,
+        "A failed final-owner deactivation is not retained as pending state")
+require("sAudioSessionDeactivationPending" in release and
+        "cubeb_ios_deactivate_audio_session_if_unowned_locked()" in release,
+        "Release does not retry a previously failed unowned-session deactivation")
+require("cubeb_ios_deactivate_audio_session_if_unowned_locked()" in end_reconfiguration,
+        "Route-rebuild completion does not use the checked final-owner deactivation helper")
+require("cubeb_ios_deactivate_audio_session_if_unowned_locked()" in resume,
+        "Idle interruption recovery does not retry a pending final-owner deactivation")
+require("sAudioSessionDeactivationPending = false" in acquire and
+        "sAudioSessionDeactivationPending = false" in resume,
+        "Successful session activation does not clear stale deactivation-pending state")
+require("setActive:NO" in release or
+        "cubeb_ios_deactivate_audio_session_if_unowned_locked()" in release,
         "Final-owner release does not deactivate AVAudioSession")
 require("AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation" in release,
         "Final-owner release does not notify other audio apps")
