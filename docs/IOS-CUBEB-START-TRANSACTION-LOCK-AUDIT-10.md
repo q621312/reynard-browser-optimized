@@ -157,3 +157,26 @@ a global lock across Context queues.
 
 This is source-generator work only; the transformation has not been applied to
 a complete Gecko checkout and has not been validated or compiled.
+
+
+## Cross-Context route epoch and ABA protection
+
+A further race review found that comparing only the current configuration array
+is insufficient: the process-wide route can transition A -> B -> A while one
+Context is rebuilding. At commit time the current array may again equal A,
+even though the AudioUnit rebuild overlapped a different hardware epoch.
+
+The generator now adds a monotonically increasing process-wide audio
+configuration generation, records it on each stream listener, advances it
+inside the route-notification fanout before callbacks are dispatched to
+independent Context queues, and stores the generation alongside each pending
+route candidate. A Context may commit its snapshot only when both the
+configuration array and the generation still match. This is nonblocking:
+each AudioUnit rebuild remains owned by its own Context queue, and no global
+lock is held while waiting for another queue.
+
+This closes the specific ABA acknowledgement hole at source level. It does
+not serialize simultaneous AudioUnit rebuilds, guarantee gapless playback,
+or replace a real iOS route-change stress test. The generator has not been
+applied to a complete Gecko checkout; no validator, build, CI, or device test
+has been run.
