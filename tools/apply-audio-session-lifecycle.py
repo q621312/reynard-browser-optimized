@@ -339,7 +339,9 @@ extern "C" bool cubeb_ios_acquire_audio_session(
       // The candidate may have partially changed category/options before a
       // later channel-policy call failed. Restore the policy for current
       // owners rather than leaving an unowned candidate configuration behind.
-      cubeb_ios_configure_audio_session_locked(nullptr);
+      if (!cubeb_ios_configure_audio_session_locked(nullptr)) {
+        NSLog(@"cubeb: failed to restore audio-session policy after configuration rollback");
+      }
       return false;
     }
 
@@ -365,11 +367,22 @@ extern "C" bool cubeb_ios_begin_audio_session_reconfiguration(void* aStream) {
     return false;
   }
   @synchronized([AVAudioSession class]) {
+    // A stream identity must own exactly one lease state. Reject duplicate
+    // begin calls instead of overwriting a pending snapshot or creating an
+    // active/reconfiguring overlap that could be released out of order.
+    if (sReconfiguringStreams.find(aStream) != sReconfiguringStreams.end()) {
+      NSLog(@"cubeb: duplicate audio-session reconfiguration begin for %p",
+            aStream);
+      return false;
+    }
     auto active = sActiveStreams.find(aStream);
     if (active == sActiveStreams.end()) {
       return false;
     }
-    sReconfiguringStreams[aStream] = active->second;
+    auto inserted = sReconfiguringStreams.emplace(aStream, active->second);
+    if (!inserted.second) {
+      return false;
+    }
     sActiveStreams.erase(active);
     return true;
   }
