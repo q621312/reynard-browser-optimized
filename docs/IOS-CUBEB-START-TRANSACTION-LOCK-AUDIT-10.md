@@ -226,3 +226,23 @@ applied to a complete Gecko checkout, compiled, run through CI, or tested on
 hardware. Continuous configuration churn can cause repeated rebuild attempts;
 the runtime stress test must verify bounded recovery and absence of queue
 starvation.
+
+
+## Bound immediate retries under continuous session churn
+
+The first stale-commit recovery implementation could repeatedly enqueue route
+rebuilds if another Context kept changing the shared AVAudioSession while a
+stream was being rebuilt. This follow-up adds a per-listener retry budget of
+three immediate retries. A successful commit or a fresh route notification
+resets the budget. This prevents an unbounded self-enqueue loop from
+monopolizing the owning Context queue.
+
+When the budget is exhausted, the listener stops immediate retries and relies
+on a subsequent route notification or normal outer-start configuration check
+to trigger another reconciliation. This is a deliberate safety bound, not a
+claim that every continuous-churn scenario recovers without another event.
+The runtime stress test must still verify convergence, retry frequency, and
+queue fairness under concurrent route changes.
+
+The generator, validator assertions, and this audit note are source changes
+only; no validator, compiler, CI, TIPA build, or device test has been run.
