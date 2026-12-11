@@ -308,7 +308,13 @@ if [[ -e "$SOURCE_ROOT/patches/dom/media/platforms/apple/AppleVTDecoder.zz-video
 fi
 
 for identifier in 'com.r2' 'com.r2.Helper' 'com.r2.OpenIn'; do
-  grep -Fq "PRODUCT_BUN# The updater manager and update UI are intentionally deleted by the UI-removal overlay.
+  if ! grep -Fq "PRODUCT_BUNDLE_IDENTIFIER = ${identifier};" "$SOURCE_ROOT/browser/Reynard.xcodeproj/project.pbxproj"; then
+    echo "Validation failed: expected bundle identifier is missing: ${identifier}" >&2
+    exit 1
+  fi
+done
+
+# The updater manager and update UI are intentionally deleted by the UI-removal overlay.
 if [[ -e "$SOURCE_ROOT/browser/Reynard/Client/Startup/BrowserUpdates.swift" ]]; then
   echo "Validation failed: removed updater manager unexpectedly remains." >&2
   exit 1
