@@ -733,6 +733,11 @@ require("return false;" in commit_body,
 require("const bool scheduleRetry =" in commit_body and
         "if (ownsCandidate && (committed || scheduleRetry))" in commit_body,
         "Retry exhaustion must preserve the uncommitted route candidate for later recovery")
+require("stale_commit_retry_generation != generation" in commit_body and
+        "stale_commit_retry_generation = generation" in commit_body,
+        "Stale route retry budget is not isolated by process configuration generation")
+require("entry.second.stale_commit_retry_generation = routeGeneration" in ios,
+        "A route notification does not reset retry accounting for its exact generation")
 require("listener->second.pending_generation = 0;" in commit_body,
         "Successful commits and scheduled retries must retire only their owned candidate")
 require("!cubeb_ios_commit_audio_route(stm)" in outer_start,
