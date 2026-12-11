@@ -210,6 +210,20 @@ require "engine/firefox/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp
 # WebGPU, shared GL surfaces, texture-client producers, the IPDL schema, and
 # texture-host consumers. prepare-upstream-overrides.sh must exclude all of
 # those upstream patches until the complete producer/consumer graph is ported.
+# The migration patch group must be absent after staging; checking only
+# producer callsites would miss a partially installed schema/consumer patch.
+for deferred_patch in \
+  "dom/webgpu/SharedTextureMacIOSurface.cpp.patch" \
+  "gfx/gl/SharedSurfaceIO.cpp.patch" \
+  "gfx/layers/ipc/LayersSurfaces.ipdlh.patch" \
+  "gfx/layers/opengl/MacIOSurfaceTextureClientOGL.cpp.patch" \
+  "gfx/layers/opengl/MacIOSurfaceTextureHostOGL.cpp.patch"; do
+  if [[ -e "$SOURCE_ROOT/patches/$deferred_patch" ]]; then
+    echo "Validation failed: deferred IOSurface descriptor patch remains staged: $deferred_patch" >&2
+    exit 1
+  fi
+done
+
 for source in \
   "engine/firefox/dom/webgpu/SharedTextureMacIOSurface.cpp" \
   "engine/firefox/gfx/gl/SharedSurfaceIO.cpp" \
