@@ -665,3 +665,27 @@ attempt succeeded. If the AudioUnit remains potentially active, it keeps the
 lease and logs the condition; final stream destruction performs the bounded
 stop retry and closes the units before releasing ownership. The validator
 checks this route-specific failure branch as well.
+
+
+## Follow-up: close aliased AudioUnits only once
+
+The upstream close routine independently uninitialized and disposed
+`input_unit` and `output_unit`. Elsewhere in the same backend, start logic
+explicitly checks whether those handles are identical, so the close path must
+not assume they are always distinct. If a duplex configuration shares one
+AudioUnit pointer, the previous close sequence could dispose the same
+AudioComponentInstance twice.
+
+The generated close routine now snapshots both handles, closes the input
+instance, and closes the output instance only when it is non-null and distinct
+from the input handle. Both stored pointers are cleared after the cleanup
+attempts. It also records non-success results from each
+`AudioUnitUninitialize` and `AudioComponentInstanceDispose` call instead of
+silently discarding them. The validator checks the alias guard and all four
+error-reporting paths.
+
+This does not claim that a failed CoreAudio dispose can be recovered after
+the owning stream is destroyed; it makes such failures observable and avoids
+a duplicate dispose. Runtime fault injection and device validation remain
+outstanding. No validator, compiler, CI, TIPA build, or physical-device test
+was run.
