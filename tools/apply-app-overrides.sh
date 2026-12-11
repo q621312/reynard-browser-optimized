@@ -553,7 +553,7 @@ elif "handleExternalResponse" in coordinator:
     raise SystemExit("Unexpected external response hook reference remains")
 
 import re
-pattern = r"        if addonCoordinator\\.handleExternalResponse\\(response\\) \\{\\n            return\\n        \\}\\n[ \\t]*\\n"
+pattern = r"        if addonCoordinator\.handleExternalResponse\(response\) \{\n            return\n        \}\n[ \t]*\n"
 tab, removed = re.subn(pattern, "", tab, count=1)
 if removed == 0 and "addonCoordinator.handleExternalResponse(response)" in tab:
     raise SystemExit("External response call site has an unexpected shape")
