@@ -438,6 +438,11 @@ require("auto_lock context_lock(stm->context->mutex)" in outer_start and
         "Initial start is not serialized under the same process-wide AudioUnit transaction")
 require("cubeb_ios_audio_transaction_guard ios_transaction_guard" in start,
         "Internal AudioUnit start path can bypass process-wide transaction serialization")
+require("auto_lock context_lock(context->mutex)" in stream_init and
+        "cubeb_ios_audio_transaction_guard ios_transaction_guard" in stream_init and
+        stream_init.find("auto_lock context_lock(context->mutex)") <
+        stream_init.find("cubeb_ios_audio_transaction_guard ios_transaction_guard"),
+        "Initial AudioUnit construction is not serialized after acquiring the Context mutex")
 require("cubeb_ios_audio_transaction_guard ios_transaction_guard" in destroy,
         "Final stream destruction and lease release can bypass process-wide transaction serialization")
 require(generator_source.count("std::recursive_mutex sAudioUnitTransactionMutex") == 1 and
