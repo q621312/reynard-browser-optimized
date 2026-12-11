@@ -1034,7 +1034,14 @@ cpp = replace_function(
     lambda body: replace_once(
         body,
         "    if (audiounit_stream_start_internal(stream) != CUBEB_OK) {\n      stream->shutdown = true;\n      audiounit_stream_stop_internal(stream);\n      failed.push_back(stream);",
-        "    if (audiounit_stream_start_internal(stream) != CUBEB_OK) {\n      stream->shutdown = true;\n      audiounit_stream_stop_internal(stream);\n#if TARGET_OS_IPHONE\n      cubeb_ios_release_audio_session(stream);\n#endif\n      failed.push_back(stream);",
+        "    if (audiounit_stream_start_internal(stream) != CUBEB_OK) {\n      stream->shutdown = true;\n      audiounit_stream_stop_internal(stream);\n#if TARGET_OS_IPHONE\n"
+        "      if (!stream->ios_session_stop_failed.load()) {\n"
+        "        cubeb_ios_release_audio_session(stream);\n"
+        "      } else {\n"
+        "        LOG(\"(%p) retaining Session lease after failed route-rebuild stop\", stream);\n"
+        "      }\n"
+        "#endif\n"
+        "      failed.push_back(stream);",
         "release ownership after failed route restart",
     ),
 )
