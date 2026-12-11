@@ -229,7 +229,7 @@ begin_reconfiguration = function_body(
 )
 end_reconfiguration = function_body(
     ios,
-    r'extern "C" void cubeb_ios_end_audio_session_reconfiguration\s*\(',
+    r'extern "C" bool cubeb_ios_end_audio_session_reconfiguration\s*\(',
     "cubeb_ios_end_audio_session_reconfiguration",
 )
 add_listener = function_body(
@@ -717,12 +717,20 @@ require("if (aRebuildSucceeded)" in end_reconfiguration and
         "Successful rebuild does not restore the stream's active session lease")
 require("sReconfiguringStreams.erase(pending)" in end_reconfiguration,
         "Reconfiguration completion does not retire the pending lease")
+require("return cubeb_ios_configure_audio_session_locked(nullptr);" in end_reconfiguration or
+        "if (cubeb_ios_configure_audio_session_locked(nullptr))" in end_reconfiguration,
+        "Reconfiguration completion does not check the aggregate process audio-session policy")
+require("sActiveStreams.erase(aStream);" in end_reconfiguration and
+        "return false;" in end_reconfiguration,
+        "Failed aggregate policy restoration can leave the rebuilt stream recorded as a healthy lease")
 require(re.search(
             r"cubeb_ios_end_audio_session_reconfiguration\s*\(\s*"
             r"stm, reinitResult == CUBEB_OK\s*\)",
             ios_rebuild_callback,
-        ) is not None,
-        "Per-stream callback does not commit or roll back its lease using rebuild status")
+        ) is not None and
+        "sessionReconfigurationSucceeded" in ios_rebuild_callback and
+        "reinitResult = CUBEB_ERROR" in ios_rebuild_callback,
+        "Per-stream callback does not propagate process-wide session-policy restoration failures")
 
 # Resume must not reactivate an idle session.
 require("sActiveStreams.empty()" in resume,
