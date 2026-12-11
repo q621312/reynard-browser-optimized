@@ -92,4 +92,13 @@ if grep -Fq '        fetchUpdates()' "$SOURCE_ROOT/browser/Reynard/Client/Startu
   exit 1
 fi
 
+# Keep GeckoView's built-in Reader View event bridge, but do not run
+# third-party add-on automatic update scans at browser startup.
+require "browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift" 'AddonEventRouter.shared.start()'
+require "browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift" '_ = try? await AddonRuntime.shared.list()'
+if grep -Fq 'updateCoordinator.start()' "$SOURCE_ROOT/browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift"; then
+  echo "Third-party add-on automatic update scan is still started at browser launch." >&2
+  exit 1
+fi
+
 echo "All optimized app and Gecko source checks passed."
