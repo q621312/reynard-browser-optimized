@@ -1075,6 +1075,9 @@ cpp = replace_function(
     AudioUnitUninitialize(stm->input_unit);
     AudioComponentInstanceDispose(stm->input_unit);
     stm->input_unit = nullptr;
+#if TARGET_OS_IPHONE
+    stm->voice_processing_initialized = false;
+#endif
   }
 
   stm->input_linear_buffer.reset();
