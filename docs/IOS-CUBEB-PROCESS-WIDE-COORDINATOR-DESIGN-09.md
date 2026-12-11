@@ -302,3 +302,24 @@ itself: setup can be called with a stream mutex already held during
 reconfiguration, and acquiring the process-wide mutex there could invert the
 global-before-stream order used by start/rebuild paths. The safe boundary is
 the higher-level init transaction, before stream-level setup locks are taken.
+
+
+## Follow-up: publish stream teardown before stopping
+
+The upstream destruction path previously stopped the AudioUnit first and only
+then set `destroy_pending`. Between those operations, a route/interruption
+notification could still enqueue a rebuild for a stream whose destruction had
+already begun.
+
+The generator now publishes `destroy_pending = true` before the optional
+stop operation. Already-running callbacks are still serialized by the owning
+Context mutex and process-wide AudioUnit transaction guard; callbacks that
+have not begun observe the flag and exit. Listener removal then prevents new
+fan-out, and the existing synchronous Context-queue barrier drains work that
+was dispatched before removal before `audiounit_stream_destroy_internal`
+releases the stream.
+
+The validator checks the required order:
+`destroy_pending` -> stop -> listener removal -> serial-queue drain.
+This change narrows the teardown race without holding the process-wide
+transaction mutex while synchronously waiting on another queue.
