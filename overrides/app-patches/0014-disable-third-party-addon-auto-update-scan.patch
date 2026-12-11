@@ -1,0 +1,2 @@
+# Applied by tools/apply-app-overrides.sh using a guarded exact source replacement.
+# Avoid startup network/update work for third-party add-ons; keep built-in Reader View runtime intact.
