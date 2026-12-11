@@ -666,6 +666,14 @@ cpp = replace_function(
 )
 
 def edit_stop(body):
+    body = replace_once(
+        body,
+        "{\n",
+        "{\n#if TARGET_OS_IPHONE\n"
+        "  cubeb_ios_audio_transaction_guard ios_transaction_guard;\n"
+        "#endif\n",
+        "serialize AudioUnit stop and lease release with process-wide transactions",
+    )
     branches = [
         (
             "  if (stm->suspended) {\n    stm->suspended = false;\n    return;\n  }",
