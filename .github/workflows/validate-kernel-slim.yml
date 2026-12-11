@@ -33,11 +33,9 @@ jobs:
           git submodule update --init --recursive support/idevice
           git submodule update --init --depth 1 engine/firefox
 
-      - name: Stage app and Gecko overlays
+      - name: Stage Gecko overlays
         run: |
           bash tools/prepare-upstream-overrides.sh "$GITHUB_WORKSPACE/upstream"
-          bash tools/apply-app-overrides.sh "$GITHUB_WORKSPACE/upstream"
-          bash tools/set-bundle-id.sh "$GITHUB_WORKSPACE/upstream"
 
       - name: Pin Gecko and apply complete patch series
         working-directory: upstream
@@ -45,6 +43,12 @@ jobs:
           zsh ./tools/development/update-gecko.sh
           # Fail closed rather than waiting for an interactive conflict prompt.
           echo q | zsh ./tools/development/apply-patches.sh
+
+      - name: Apply app overrides after upstream patching
+        run: |
+          # Apply these last so upstream patch operations cannot restore removed app paths.
+          bash tools/apply-app-overrides.sh "$GITHUB_WORKSPACE/upstream"
+          bash tools/set-bundle-id.sh "$GITHUB_WORKSPACE/upstream"
 
       - name: Validate optimized sources and iOS trim guards
         run: |
@@ -74,7 +78,7 @@ jobs:
               guard = max((g for g in guards if g < index), default=-1)
               if guard < 0:
                   raise SystemExit(f"{item} is not guarded for non-uikit builds")
-              if any(line and not line.startswith((" ", "\t")) and not line.startswith("#")
+              if any(line and not line.startswith((" ", "\\t")) and not line.startswith("#")
                      for line in lines[guard + 1:index]):
                   raise SystemExit(f"{item} escaped its uikit exclusion block")
           print("Native Messaging module and XPIDLs are excluded only for uikit.")
