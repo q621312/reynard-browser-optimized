@@ -142,3 +142,51 @@ if "addonCoordinator.prepareMenuIcons()" in source:
 print("Third-party add-on settings and address-bar entry points are disabled.")
 PY
 
+
+# Third-party add-on backup routes are removed; Reader View remains built in.
+python3 - "$SOURCE_ROOT" <<'PY'
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+checks = {
+    "browser/Reynard/Client/UserData/UserDataModels.swift": [
+        "case extensions", "AddonImportReport", "unsupportedSafariExtensions"
+    ],
+    "browser/Reynard/Client/UserData/UserDataImporter.swift": [
+        "AddonImporter.importAddons", "case .extensions", "return .extensions",
+        "case safariExtensions"
+    ],
+    "browser/Reynard/Client/UserData/UserDataExporter.swift": [
+        "AddonExporter.exportAddons", "case .extensions", "types == [.extensions]"
+    ],
+    "browser/Reynard/Client/Interface/Library/Settings/Sections/DataManagement/Import+Export/ImportExportViewUtils.swift": [
+        "case .extensions", "Add-ons"
+    ],
+    "browser/Reynard/Client/Interface/Library/Settings/Sections/DataManagement/Import+Export/ExportPreferencesViewController.swift": [
+        "AddonRuntime.shared.list", "case .extensions", "Add-ons"
+    ],
+    "browser/Reynard/Client/Interface/Library/Settings/Sections/DataManagement/Import+Export/ImportDataSummary.swift": [
+        "case .extensions", "hasUnrestoredAddonSettings", ".extensions"
+    ],
+}
+for relative, needles in checks.items():
+    source = (root / relative).read_text()
+    for needle in needles:
+        if needle in source:
+            raise SystemExit(f"Third-party add-on backup route remains in {relative}: {needle}")
+
+importer = (root / "browser/Reynard/Client/UserData/UserDataImporter.swift").read_text()
+if 'case "extensions":' not in importer or "throw UserDataError.unsupportedFile" not in importer:
+    raise SystemExit("Legacy extension JSON is not explicitly rejected by the importer.")
+
+coordinator = (root / "browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift").read_text()
+reader = (root / "browser/Reynard/Client/SessionManagement/ReaderMode/ReaderModeController.swift").read_text()
+if "AddonEventRouter.shared.start()" not in coordinator:
+    raise SystemExit("Built-in Reader View event bridge startup is missing.")
+if 'private static let extensionID = "readerview@mozac.org"' not in reader:
+    raise SystemExit("Built-in Reader View extension registration is missing.")
+if "AddonRuntime.shared" not in reader:
+    raise SystemExit("Built-in Reader View runtime integration is missing.")
+print("Third-party add-on backup routes are disabled; built-in Reader View remains connected.")
+PY
