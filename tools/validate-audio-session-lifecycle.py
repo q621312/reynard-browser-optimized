@@ -746,8 +746,10 @@ require("cubeb_ios_audio_transaction_guard ios_transaction_guard" in stop,
 require("bool aRebuildSucceeded" in end_reconfiguration,
         "Reconfiguration completion does not distinguish success from failure")
 require("if (aRebuildSucceeded)" in end_reconfiguration and
-        "sActiveStreams[aStream] = pending->second" in end_reconfiguration,
-        "Successful rebuild does not restore the stream's active session lease")
+        "sActiveStreams.emplace(aStream, pending->second)" in end_reconfiguration and
+        "refusing to restore a pending audio-session lease over an active lease" in end_reconfiguration and
+        "sReconfiguringStreams.erase(pending)" in end_reconfiguration,
+        "Successful rebuild must restore without overwriting an active lease and retire duplicate pending ownership")
 require("sReconfiguringStreams.erase(pending)" in end_reconfiguration,
         "Reconfiguration completion does not retire the pending lease")
 require("return cubeb_ios_configure_audio_session_locked(nullptr);" in end_reconfiguration or
