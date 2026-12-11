@@ -202,3 +202,27 @@ the success transfer and the callback's success/failure handoff.
 This is a source-level correction. The validator has intentionally not been
 run yet, and the generator has not been applied to a complete Gecko checkout;
 there is no compile, CI, or device-test result for this change.
+
+
+## Retry a stale cross-Context route commit on its owning queue
+
+A route rebuild can become stale even when no fresh route-change notification is
+delivered: another Context may activate the process-wide session or change its
+category while this Context is rebuilding. Rejecting the stale candidate is
+necessary, but merely clearing the pending candidate can leave the stream on
+an old AudioUnit configuration until some unrelated future event.
+
+The commit helper now detects a rejected candidate and schedules the listener's
+existing route callback asynchronously on that listener's own serial queue.
+The callback re-reads the latest process-wide configuration and performs the
+normal guarded rebuild path. The session lock is released before the queued
+callback runs; there is no cross-Context wait and no AudioUnit operation inside
+the AVAudioSession synchronization region. The existing destroy sequence
+removes the listener and drains its serial queue, while the callback's
+destroy-pending guard prevents work on a stream being torn down.
+
+This is a source-generator change and a validator assertion. It has not been
+applied to a complete Gecko checkout, compiled, run through CI, or tested on
+hardware. Continuous configuration churn can cause repeated rebuild attempts;
+the runtime stress test must verify bounded recovery and absence of queue
+starvation.
