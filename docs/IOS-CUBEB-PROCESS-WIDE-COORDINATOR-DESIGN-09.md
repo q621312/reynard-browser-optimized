@@ -366,3 +366,24 @@ A late completion from an older route epoch cannot consume the retry allowance
 for a newer epoch, and a new notification resets the counter against the exact
 generation observed before cross-Context fan-out. The retry loop remains
 bounded; the retained pending candidate behavior after exhaustion is unchanged.
+
+
+## Follow-up: one-shot delayed recovery after retry exhaustion
+
+Three immediate stale-commit retries remain the fast path. If all three are
+exhausted, the listener now schedules at most one delayed recovery callback
+for that exact process generation. The delayed callback runs on the owning
+Context queue after a short settling interval, then rechecks under the
+AVAudioSession registry lock that the listener is still registered and still
+owns the same pending generation before invoking its route callback.
+
+A newer route notification invalidates the delayed token, and a successful
+commit clears it. Listener removal also makes the delayed callback a no-op;
+the block does not dereference the stream pointer unless the registry still
+contains its listener entry. This provides one bounded recovery opportunity
+for a transient cross-Context race without creating a periodic retry loop or
+an unbounded queue backlog.
+
+This is source-level recovery logic only. It does not establish successful
+AudioUnit reconstruction under real route churn; that still requires the
+deferred lifecycle validation and device testing.
