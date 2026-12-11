@@ -622,7 +622,15 @@ def serialize_preferred_input(function):
         raise SystemExit("preferred-input helper has no complete function body")
     inner = function[opening + 1:closing]
     if "@synchronized([AVAudioSession class])" in inner:
-        raise SystemExit("preferred-input helper is already synchronized")
+        old_guard = """    if (!sActiveStreams.empty() && ![currentUID isEqualToString:targetUID]) {"""
+        new_guard = """    if ((!sActiveStreams.empty() || !sReconfiguringStreams.empty()) &&
+        ![currentUID isEqualToString:targetUID]) {"""
+        if inner.count(new_guard) == 1:
+            return function
+        if inner.count(old_guard) != 1:
+            raise SystemExit("preferred-input helper has an unexpected synchronized policy")
+        inner = inner.replace(old_guard, new_guard, 1)
+        return function[:opening + 1] + inner + function[closing:]
     old_policy = """    NSString* targetUID = cubeb_ios_uid_for_token(token);
     AVAudioSessionPortDescription* preferredInput = nil;"""
     new_policy = """    // A null token means system-selected input, not a request to clear
