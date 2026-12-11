@@ -206,12 +206,25 @@ require "engine/firefox/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp
 require "engine/firefox/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp" 'return InvalidToWrExternalImage();'
 require "engine/firefox/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp" 'if (!CreateTextureForPlane(0, mGL, mSurface, &(mTextureHandles[0]))) {'
 require "engine/firefox/gfx/webrender_bindings/RenderMacIOSurfaceTextureHost.cpp" 'DeleteTextureHandle();'
-if grep -Fq "IOSurfacePort::FromSurface" "$SOURCE_ROOT/engine/firefox/dom/webgpu/SharedTextureMacIOSurface.cpp"; then
-  echo "Validation failed: WebGPU callsite still targets the deferred IOSurfacePort descriptor migration." >&2
+# The SurfaceDescriptorMacIOSurface IOSurfacePort migration is atomic across
+# WebGPU, shared GL surfaces, texture-client producers, the IPDL schema, and
+# texture-host consumers. prepare-upstream-overrides.sh must exclude all of
+# those upstream patches until the complete producer/consumer graph is ported.
+for source in \
+  "engine/firefox/dom/webgpu/SharedTextureMacIOSurface.cpp" \
+  "engine/firefox/gfx/gl/SharedSurfaceIO.cpp" \
+  "engine/firefox/gfx/layers/opengl/MacIOSurfaceTextureClientOGL.cpp"; do
+  if grep -Fq "IOSurfacePort::FromSurface" "$SOURCE_ROOT/$source"; then
+    echo "Validation failed: incomplete IOSurfacePort descriptor producer remains in $source." >&2
+    exit 1
+  fi
+done
+if grep -Fq "surfacePort().GetSurface()" "$SOURCE_ROOT/engine/firefox/gfx/layers/opengl/MacIOSurfaceTextureHostOGL.cpp"; then
+  echo "Validation failed: texture-host consumer still requires the deferred IOSurfacePort descriptor field." >&2
   exit 1
 fi
-# IOSurfacePort helpers are hardened, but the descriptor migration is intentionally deferred:
-# all SurfaceDescriptorMacIOSurface producers/consumers and the UIKit importer must move together.
+# IOSurfacePort helper hardening remains independent; do not confuse it with
+# enabling the deferred SurfaceDescriptorMacIOSurface schema migration.
 if grep -Fq "IOSurfacePort surfacePort;" "$SOURCE_ROOT/engine/firefox/gfx/layers/ipc/LayersSurfaces.ipdlh"; then
   echo "Validation failed: incomplete IOSurfacePort descriptor migration must not be applied." >&2
   exit 1
