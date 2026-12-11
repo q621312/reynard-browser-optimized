@@ -80,7 +80,7 @@ session_open_block=$(sed -n '/^    public func open(/,/^    public func isOpen()
 addon_line=$(printf '%s\n' "$session_open_block" | grep -n 'AddonRuntime.shared.register(sessionListener: addonSessionListener)' | head -n 1 | cut -d: -f1)
 register_line=$(printf '%s\n' "$session_open_block" | grep -n 'registerSessionHandlersIfNeeded()' | head -n 1 | cut -d: -f1)
 window_line=$(printf '%s\n' "$session_open_block" | grep -n 'GeckoViewOpenWindow(' | head -n 1 | cut -d: -f1)
-if [[ -z "$addon_line" || -z "$register_line" || -z "$window_line" || "$addon_line" -ge "$window_line" || "$register_line" -ge "$window_line" ]]; then
+if [[ -z "$addon_line" || -z "$register_line" || -z "$window_line" || "$addon_line" -ge "$register_line" || "$register_line" -ge "$window_line" ]]; then
   echo "Validation failed: Reader View and session handlers must be registered before GeckoViewOpenWindow." >&2
   exit 1
 fi
