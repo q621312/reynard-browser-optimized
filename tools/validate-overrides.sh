@@ -228,12 +228,16 @@ if 'case "extensions":' not in importer or "throw UserDataError.unsupportedFile"
 
 coordinator = (root / "browser/Reynard/Client/Interface/Addons/AddonCoordinator.swift").read_text()
 reader = (root / "browser/Reynard/Client/SessionManagement/ReaderMode/ReaderModeController.swift").read_text()
-if "AddonEventRouter.shared.start()" not in coordinator:
-    raise SystemExit("Built-in Reader View event bridge startup is missing.")
-if 'private static let extensionID = "readerview@mozac.org"' not in reader:
-    raise SystemExit("Built-in Reader View extension registration is missing.")
-if "AddonRuntime.shared" not in reader:
-    raise SystemExit("Built-in Reader View runtime integration is missing.")
+if "AddonEventRouter.shared.start()" in coordinator:
+    raise SystemExit("Third-party global add-on router must remain disabled.")
+for required in (
+    'private static let extensionID = "readerview@mozac.org"',
+    "AddonRuntime.shared.ensureBuiltIn(",
+    "session.setAddonMessageDelegate(",
+    "AddonPortDelegate",
+):
+    if required not in reader:
+        raise SystemExit(f"Built-in Reader View integration is missing: {required}")
 print("Third-party add-on backup routes are disabled; built-in Reader View remains connected.")
 PY
 \necho "All optimized app and Gecko source checks passed."\n
