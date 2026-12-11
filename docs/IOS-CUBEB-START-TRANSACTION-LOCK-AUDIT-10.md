@@ -91,3 +91,34 @@ This is a behavior-preserving prerequisite only. No start-time acquire/compare/
 rebuild transaction is wired yet, and no setup-generation snapshot exists yet.
 The transformation has not been executed against the full pinned Gecko tree;
 the validator, build, CI, and device tests have not been run.
+
+
+## Implemented: outer-start acquire/compare/rebuild transaction
+
+The generator now modifies `audiounit_stream_start` (the Context-lock-owning
+outer boundary), rather than trying to reinitialize from
+`audiounit_stream_start_internal`:
+
+1. It acquires the stream's process-wide AVAudioSession lease first.
+2. It compares the current process-wide session/route snapshot with the
+   per-stream snapshot captured when the listener was registered after
+   AudioUnit setup.
+3. If activation changed the effective configuration, it calls
+   `audiounit_reinit_stream_locked` while the Context mutex is already held.
+   The stream remains marked shutdown during this rebuild, so the helper does
+   not stop or restart AudioUnits that have not started yet.
+4. It then clears shutdown and enters the existing inner start helper. The
+   latter's acquire is idempotent for the same stream identity.
+5. If the rebuild fails, the stream lease is released. If AudioUnit start fails,
+   the existing inner rollback releases the lease and the outer function
+   restores the shutdown state.
+
+The validator now checks the outer transaction's operation ordering and
+forbids calling the lock-aware reinit helper from the inner start helper.
+
+This closes the specific first-start race where AVAudioSession activation
+changes the route or hardware format after AudioUnit setup. It does **not**
+yet provide a global serialization protocol for simultaneous AudioUnit
+rebuilds across independent Context queues, nor does it prove zero audio gaps
+on real hardware. The transformation has not been run against the complete
+Gecko source tree; no validator, build, CI, or device test has been run.
