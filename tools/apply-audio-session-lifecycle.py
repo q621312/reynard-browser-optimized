@@ -420,7 +420,14 @@ extern "C" bool cubeb_ios_end_audio_session_reconfiguration(
 
     if (aRebuildSucceeded) {
       // Restore the lease before recomputing the aggregate process policy.
-      sActiveStreams[aStream] = pending->second;
+      // Do not overwrite an active entry: that would hide a duplicate lease
+      // state and make a later release/rebuild order-dependent.
+      auto restored = sActiveStreams.emplace(aStream, pending->second);
+      if (!restored.second) {
+        NSLog(@"cubeb: refusing to restore a pending audio-session lease over an active lease for %p",
+              aStream);
+        return false;
+      }
     }
     sReconfiguringStreams.erase(pending);
 
