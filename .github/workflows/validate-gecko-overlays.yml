@@ -17,6 +17,11 @@ jobs:
       - name: Check out optimization overlay
         uses: actions/checkout@v4
 
+      - name: Install zsh for upstream development scripts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zsh
+
       - name: Clone pinned Reynard source
         run: |
           git clone --depth 1 --branch 0.24.3 https://github.com/minh-ton/reynard-browser.git upstream
