@@ -1,0 +1,20 @@
+diff --git a/browser/Reynard/Client/Interface/BrowserViewController+AddressBar.swift b/browser/Reynard/Client/Interface/BrowserViewController+AddressBar.swift
+--- a/browser/Reynard/Client/Interface/BrowserViewController+AddressBar.swift
++++ b/browser/Reynard/Client/Interface/BrowserViewController+AddressBar.swift
+@@ -30,6 +30,5 @@
+         )
+         
+-        addonCoordinator.prepareMenuIcons()
+         let usesDesktopWebsite = selectedTab.flatMap { tab in
+             tab.url.flatMap { url in
+                 sessionManager.isDesktopMode(for: url, tabID: tab.id)
+@@ -93,7 +92,3 @@
+     func addressBarAddonItems(_ addressBar: AddressBar) -> [AddressBarMenu.AddonItem] {
+-        addonCoordinator.currentSiteMenuItems().map { item in
+-            AddressBarMenu.AddonItem(
+-                menuItem: item,
+-                image: addonCoordinator.menuIcon(for: item.addon)
+-            )
+-        }
++        return []
+     }
