@@ -707,6 +707,12 @@ def edit_stop(body):
 # true during the rebuild so the locked helper does not stop an AudioUnit that
 # has never started.
 def edit_outer_start(body):
+    body = replace_once(
+        body,
+        "  auto_lock context_lock(stm->context->mutex);",
+        "  auto_lock context_lock(stm->context->mutex);\n#if TARGET_OS_IPHONE\n  cubeb_ios_audio_transaction_guard ios_transaction_guard;\n#endif",
+        "serialize the complete initial-start transaction after taking Context mutex",
+    )
     old = """  stm->shutdown = false;
   stm->draining = false;
 
@@ -898,6 +904,21 @@ extern "C" bool cubeb_ios_begin_audio_session_reconfiguration(void* aStream);
 extern "C" void cubeb_ios_end_audio_session_reconfiguration(
     void* aStream, bool aRebuildSucceeded);
 extern "C" bool cubeb_ios_resume_audio_session(void);
+extern "C" void cubeb_ios_begin_audio_unit_transaction(void);
+extern "C" void cubeb_ios_end_audio_unit_transaction(void);
+class cubeb_ios_audio_transaction_guard {
+ public:
+  cubeb_ios_audio_transaction_guard() {
+    cubeb_ios_begin_audio_unit_transaction();
+  }
+  ~cubeb_ios_audio_transaction_guard() {
+    cubeb_ios_end_audio_unit_transaction();
+  }
+  cubeb_ios_audio_transaction_guard(
+      const cubeb_ios_audio_transaction_guard&) = delete;
+  cubeb_ios_audio_transaction_guard& operator=(
+      const cubeb_ios_audio_transaction_guard&) = delete;
+};
 #endif
 """,
     "declare iOS per-stream audio session listeners",
@@ -1033,6 +1054,35 @@ cpp = replace_function(
     ),
 )
 
+
+# Serialize route-dependent AudioUnit rebuild/start control paths across
+# independent cubeb Context queues. The lock is acquired only after the
+# owning Context mutex and is never used by real-time callbacks.
+ios = replace_once(
+    ios,
+    "#include <map>",
+    "#include <map>\n#include <mutex>",
+    "include recursive AudioUnit transaction mutex",
+)
+ios = replace_once(
+    ios,
+    "static std::map<void*, cubeb_ios_audio_session_listener> sAudioSessionListeners;",
+    "static std::map<void*, cubeb_ios_audio_session_listener> sAudioSessionListeners;\n"
+    "static std::recursive_mutex sAudioUnitTransactionMutex;",
+    "add process-wide AudioUnit transaction mutex",
+)
+ios = replace_once(
+    ios,
+    "static bool sAudioSessionInterrupted = false;",
+    "extern \"C\" void cubeb_ios_begin_audio_unit_transaction(void) {\n"
+    "  sAudioUnitTransactionMutex.lock();\n"
+    "}\n"
+    "extern \"C\" void cubeb_ios_end_audio_unit_transaction(void) {\n"
+    "  sAudioUnitTransactionMutex.unlock();\n"
+    "}\n\n"
+    "static bool sAudioSessionInterrupted = false;",
+    "export process-wide AudioUnit transaction lock",
+)
 
 # Track process-wide route/configuration epochs. Array equality alone cannot
 # detect an A -> B -> A transition that occurs while another Context rebuilds
