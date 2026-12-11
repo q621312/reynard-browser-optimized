@@ -433,6 +433,14 @@ require("if (!committed)" in commit_body and
 require("listener->second.queue" in commit_body and
         "listener->second.route_callback" in commit_body,
         "Stale route retry must use the owning listener queue and callback")
+require("stale_commit_retries < 3" in commit_body and
+        "++listener->second.stale_commit_retries" in commit_body,
+        "Stale route retry loop must have a finite per-listener retry budget")
+require("listener->second.stale_commit_retries = 0" in commit_body,
+        "A successful route commit must reset the stale retry budget")
+require("entry.second.stale_commit_retries = 0" in ios,
+        "A new route notification must reset the stale retry budget")
+
 
 require("cubeb_ios_observe_audio_configuration_locked(" in ios and
         "auto routeChanged =" in ios and
