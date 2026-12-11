@@ -926,7 +926,7 @@ def edit_outer_start(body):
     body = replace_once(
         body,
         "  auto_lock context_lock(stm->context->mutex);",
-        "  auto_lock context_lock(stm->context->mutex);\n#if TARGET_OS_IPHONE\n  cubeb_ios_audio_transaction_guard ios_transaction_guard;\n#endif",
+        "  auto_lock context_lock(stm->context->mutex);\n#if TARGET_OS_IPHONE\n  cubeb_ios_audio_transaction_guard ios_transaction_guard;\n  if (stm->ios_session_stop_failed.load()) {\n    LOG(\"(%p) refusing restart until the previous AudioUnit stop succeeds\", stm);\n    return CUBEB_ERROR;\n  }\n#endif",
         "serialize the complete initial-start transaction after taking Context mutex",
     )
     old = """  stm->shutdown = false;
@@ -990,6 +990,20 @@ cpp = replace_function(
 cpp = replace_function(
     cpp, r'audiounit_stream_stop_internal\s*\(cubeb_stream \*\s*stm\s*\)',
     "audiounit_stream_stop_internal", edit_stop
+)
+cpp = replace_function(
+    cpp, r'audiounit_stream_stop\s*\(cubeb_stream \*\s*stm\s*\)',
+    "audiounit_stream_stop result propagation",
+    lambda body: replace_once(
+        body,
+        "  audiounit_stream_stop_internal(stm);",
+        "  audiounit_stream_stop_internal(stm);\n#if TARGET_OS_IPHONE\n"
+        "  if (stm->ios_session_stop_failed.load()) {\n"
+        "    LOG(\"(%p) stop failed; keeping the AudioUnit and Session lease available for retry\", stm);\n"
+        "    return CUBEB_ERROR;\n"
+        "  }\n#endif",
+        "propagate AudioUnit stop failure before STOPPED callback",
+    ),
 )
 
 # A stream whose AudioUnit cannot be rebuilt no longer owns the session.
