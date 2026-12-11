@@ -1314,15 +1314,20 @@ ios = replace_function(
       listener->second.configuration_generation = generation;
       listener->second.stale_commit_retries = 0;
     }
-    // Do not erase a newer pending route candidate when an older rebuild
-    // completes late. Only the transaction that owns the candidate may clear it.
-    if (ownsCandidate) {
+    // A stale completion may clear only the candidate it owns, and only
+    // while another bounded retry will be dispatched. Once the retry budget
+    // is exhausted, retain the exact pending generation as recovery evidence:
+    // a later start or fresh route event can reconcile it instead of silently
+    // forgetting that this listener never committed the current route.
+    const bool scheduleRetry =
+        !committed && listener->second.stale_commit_retries < 3;
+    if (ownsCandidate && (committed || scheduleRetry)) {
       [listener->second.pending_configuration release];
       listener->second.pending_configuration = nil;
       listener->second.pending_generation = 0;
     }
 
-    if (!committed && listener->second.stale_commit_retries < 3) {
+    if (scheduleRetry) {
       // Bound immediate retries so continuous cross-Context session churn
       // cannot monopolize this serial queue. A fresh route notification
       // resets the budget; a later normal start also rechecks the epoch.
