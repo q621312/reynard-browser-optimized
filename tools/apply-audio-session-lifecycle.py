@@ -989,6 +989,14 @@ static void cubeb_ios_reinit_stream_on_queue(void* aContext,
     stm->reinit_pending = false;
     return;
   }
+  // Stopped streams have no live AudioUnit render path to preserve. Leave
+  // their route candidate uncommitted: the next start rechecks the current
+  // process generation and rebuilds against the then-current route. This
+  // avoids rebuilding every inactive stream on each device/session change.
+  if (stm->shutdown.load()) {
+    stm->reinit_pending = false;
+    return;
+  }
   stm->switching_device = true;
   stm->ios_session_reconfiguring = true;
   bool holdsSessionRequirements =
