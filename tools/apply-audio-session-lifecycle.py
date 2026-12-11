@@ -432,8 +432,14 @@ extern "C" bool cubeb_ios_acquire_audio_session(
 
     if (!cubeb_ios_configure_preferred_output_channels_locked(&candidate)) {
       NSLog(@"cubeb: preferred output channel configuration failed during acquire; rolling back candidate policy");
-      if (!cubeb_ios_configure_audio_session_locked(nullptr) ||
-          !cubeb_ios_configure_preferred_output_channels_locked(nullptr)) {
+      if (sActiveStreams.empty() && sReconfiguringStreams.empty()) {
+        // Activation succeeded but the candidate never acquired a lease.
+        // Do not leave an ownerless AVAudioSession active after rollback.
+        if (!cubeb_ios_deactivate_audio_session_if_unowned_locked()) {
+          NSLog(@"cubeb: failed to deactivate the ownerless session after channel rollback");
+        }
+      } else if (!cubeb_ios_configure_audio_session_locked(nullptr) ||
+                 !cubeb_ios_configure_preferred_output_channels_locked(nullptr)) {
         NSLog(@"cubeb: failed to restore existing owners' audio policy after channel rollback");
       }
       return false;
