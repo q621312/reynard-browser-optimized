@@ -546,11 +546,25 @@ if start_marker in coordinator:
     start = coordinator.index(start_marker)
     end = coordinator.index(end_marker, start)
     block = coordinator[start:end]
-    if "return false" not in block or "AddonRuntime.shared.install" in block:
-        raise SystemExit("External response hook is not the expected inert stub")
+    inert_stub = "return false" in block and "AddonRuntime.shared.install" not in block
+    legacy_xpi_handler = (
+        "AddonRuntime.shared.install" in block
+        and "packageFileURL" in block
+        and "shouldInterceptAMOInstall" in block
+    )
+    if not (inert_stub or legacy_xpi_handler):
+        raise SystemExit("External response hook did not match the known disabled or legacy XPI handler shape")
     coordinator = coordinator[:start] + coordinator[end:]
 elif "handleExternalResponse" in coordinator:
     raise SystemExit("Unexpected external response hook reference remains")
+
+if "AddonRuntime.shared.install" in coordinator:
+    matches = [
+        f"{index + 1}: {line.strip()}"
+        for index, line in enumerate(coordinator.splitlines())
+        if "AddonRuntime.shared.install" in line
+    ]
+    raise SystemExit("Unexpected AddonRuntime install call remains in AddonCoordinator.swift: " + "; ".join(matches))
 
 import re
 pattern = r"        if addonCoordinator\.handleExternalResponse\(response\) \{\n            return\n        \}\n[ \t]*\n"
