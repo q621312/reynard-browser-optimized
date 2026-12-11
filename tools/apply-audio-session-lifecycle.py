@@ -229,11 +229,31 @@ ios = replace_once(
 static std::map<void*, cubeb_ios_stream_requirements> sActiveStreams;
 // Streams temporarily stopped for route rebuilding retain their process-wide
 // requirements until their AudioUnits have either restarted or failed.
-static std::map<void*, cubeb_ios_stream_requirements> sReconfiguringStreams;""",
+static std::map<void*, cubeb_ios_stream_requirements> sReconfiguringStreams;
+// A failed final-owner deactivation remains pending until a later lifecycle
+// operation retries it or a new owner successfully activates the session.
+static bool sAudioSessionDeactivationPending = false;""",
     "replace recording-only registry",
 )
 
-session_api = r'''static bool cubeb_ios_configure_audio_session_locked(
+session_api = r'''static bool cubeb_ios_deactivate_audio_session_if_unowned_locked(void) {
+  if (!sActiveStreams.empty() || !sReconfiguringStreams.empty()) {
+    return false;
+  }
+  AVAudioSession* session = [AVAudioSession sharedInstance];
+  NSError* error = nil;
+  BOOL deactivated = [session
+      setActive:NO
+    withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation
+          error:&error];
+  sAudioSessionDeactivationPending = !deactivated;
+  if (!deactivated) {
+    NSLog(@"cubeb: AVAudioSession deactivation remains pending: %@", error);
+  }
+  return deactivated;
+}
+
+static bool cubeb_ios_configure_audio_session_locked(
     const cubeb_ios_stream_requirements* aCandidate) {
   bool recording = false;
   bool voiceProcessing = false;
@@ -349,6 +369,7 @@ extern "C" bool cubeb_ios_acquire_audio_session(
               pendingActivationError);
         return false;
       }
+      sAudioSessionDeactivationPending = false;
       return true;
     }
 
@@ -375,6 +396,7 @@ extern "C" bool cubeb_ios_acquire_audio_session(
       return false;
     }
 
+    sAudioSessionDeactivationPending = false;
     // Commit stream ownership only after activation succeeds.
     sActiveStreams.emplace(aStream, candidate);
     return true;
@@ -439,17 +461,7 @@ extern "C" bool cubeb_ios_end_audio_session_reconfiguration(
     sReconfiguringStreams.erase(pending);
 
     if (sActiveStreams.empty() && sReconfiguringStreams.empty()) {
-      AVAudioSession* session = [AVAudioSession sharedInstance];
-      NSError* error = nil;
-      BOOL deactivated = [session
-          setActive:NO
-        withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation
-              error:&error];
-      if (!deactivated && error) {
-        NSLog(@"cubeb: AVAudioSession deactivation after rebuild failed: %@",
-              error);
-      }
-      return deactivated;
+      return cubeb_ios_deactivate_audio_session_if_unowned_locked();
     }
 
     if (cubeb_ios_configure_audio_session_locked(nullptr)) {
@@ -461,10 +473,7 @@ extern "C" bool cubeb_ios_end_audio_session_reconfiguration(
     if (aRebuildSucceeded) {
       sActiveStreams.erase(aStream);
       if (sActiveStreams.empty() && sReconfiguringStreams.empty()) {
-        [[AVAudioSession sharedInstance]
-            setActive:NO
-          withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation
-                error:nil];
+        cubeb_ios_deactivate_audio_session_if_unowned_locked();
       } else {
         cubeb_ios_configure_audio_session_locked(nullptr);
       }
@@ -488,6 +497,9 @@ resume_function = r'''extern "C" bool cubeb_ios_resume_audio_session(void) {
     if (sActiveStreams.empty() && sReconfiguringStreams.empty()) {
       sAudioSessionInterrupted = false;
       sMediaServicesReset = false;
+      if (sAudioSessionDeactivationPending) {
+        return cubeb_ios_deactivate_audio_session_if_unowned_locked();
+      }
       return true;
     }
 
@@ -497,6 +509,7 @@ resume_function = r'''extern "C" bool cubeb_ios_resume_audio_session(void) {
     if (![[AVAudioSession sharedInstance] setActive:YES error:nil]) {
       return false;
     }
+    sAudioSessionDeactivationPending = false;
 
     sAudioSessionInterrupted = false;
     sMediaServicesReset = false;
@@ -519,21 +532,16 @@ release_function = r'''extern "C" void cubeb_ios_release_audio_session(void* aSt
     const bool removedActive = sActiveStreams.erase(aStream) != 0;
     const bool removedReconfiguring = sReconfiguringStreams.erase(aStream) != 0;
     if (!removedActive && !removedReconfiguring) {
+      if (sAudioSessionDeactivationPending) {
+        cubeb_ios_deactivate_audio_session_if_unowned_locked();
+      }
       return;
     }
 
     // Keep AVAudioSession active until every other in-flight stream has
     // either restarted, failed, or been destroyed.
     if (sActiveStreams.empty() && sReconfiguringStreams.empty()) {
-      AVAudioSession* session = [AVAudioSession sharedInstance];
-      NSError* error = nil;
-      BOOL deactivated = [session
-          setActive:NO
-        withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation
-              error:&error];
-      if (!deactivated && error) {
-        NSLog(@"cubeb: AVAudioSession deactivation failed: %@", error);
-      }
+      cubeb_ios_deactivate_audio_session_if_unowned_locked();
       return;
     }
 
