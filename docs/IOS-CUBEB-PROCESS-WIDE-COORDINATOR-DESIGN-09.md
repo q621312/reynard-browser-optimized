@@ -628,3 +628,26 @@ guard. A stop failure can still require teardown-level recovery; destroy-time
 handling and injected AudioUnit failures remain part of the outstanding
 lifecycle audit. No validator, compiler, CI, TIPA build, or physical-device
 test was run.
+
+
+## Follow-up: retry a failed AudioUnit stop during final destruction
+
+The public stop path can now return an error while leaving the stream's
+`shutdown` flag set. The upstream destroy wrapper skips its ordinary stop
+call when that flag is already set, so without an additional step destruction
+would proceed directly to closing the units.
+
+The generated iOS `audiounit_stream_destroy_internal` now detects the
+per-stream stop-failure state and retries `audiounit_stream_stop_internal`
+under the process-wide transaction guard before closing the stream. If the
+retry still fails, it records that condition, then continues to the existing
+close path. The process-wide Session lease is released only after
+`audiounit_close_stream` has uninitialized/disposed the input and output
+AudioUnits and cleared their pointers.
+
+This is a bounded teardown fallback: a persistent OS stop failure is not
+treated as success, but final destruction still disposes the owned units
+before relinquishing Session policy. The validator now checks retry-before-
+close-before-release ordering. AudioComponent disposal error handling,
+failure injection, and runtime confirmation remain outstanding. No validator,
+compiler, CI, TIPA build, or device test was run.
