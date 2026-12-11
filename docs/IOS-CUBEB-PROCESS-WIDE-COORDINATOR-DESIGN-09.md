@@ -228,3 +228,42 @@ helper; it must not recurse through the existing start path.
 
 No runtime behavior was changed by this source confirmation. No validator,
 compiler, TIPA build, or physical-device test was run.
+
+
+## 2026-12-11 implementation step: serialize control-path AudioUnit transactions
+
+The lifecycle generator now introduces a process-wide
+`std::recursive_mutex` in the iOS Cubeb helper translation unit and exports
+C-linkage begin/end functions for it. The generated C++ adds a non-copyable
+RAII guard and acquires it on the following control paths:
+
+- outer stream start, after acquiring that stream's Context mutex and before
+  session activation/route comparison/AudioUnit start;
+- lock-taking single-stream reinitialization, after acquiring the owning
+  Context mutex;
+- per-stream route/interruption/reset rebuild, after explicitly acquiring the
+  owning Context mutex and before moving its active lease into the
+  reconfiguring registry;
+- AudioUnit stop, after its caller has acquired the owning Context mutex, so
+  stop and session-lease release cannot interleave with another Context's
+  start/rebuild transaction.
+
+The required lock order is now **Context mutex -> process-wide AudioUnit
+transaction mutex -> AVAudioSession helper synchronization**. The coordinator
+mutex is recursive because the outer start transaction can invoke the
+lock-aware reinitialization helper while it already owns the transaction.
+The lock is not used by real-time render callbacks, and no coordinator task
+waits synchronously for another Context queue.
+
+This is deliberately a first serialization layer, not the complete
+process-wide state machine in this design document. It prevents concurrent
+control-path AudioUnit construction/rebuild/stop transactions from different
+Contexts, but it does not yet perform one atomic fan-out/rebuild/commit across
+all affected streams when aggregate category or route policy changes. A
+follow-up must add transaction-wide affected-stream discovery and completion
+aggregation without violating the lock order or queue-drain lifetime rules.
+
+The static validator now asserts the lock implementation, lock order, and
+coverage of start, reinit, route rebuild, and stop. The generator, validator,
+and helper patch were re-read from GitHub after editing. No validator, compiler,
+CI, TIPA packaging, or physical-device test was run.
