@@ -62,6 +62,7 @@ require "browser/GeckoView/Session/GeckoSession.swift" 'private func registerSes
 require "browser/GeckoView/Session/GeckoSession.swift" 'guard !didRegisterSessionHandlers else { return }'
 require "browser/GeckoView/Session/GeckoSession.swift" 'didRegisterSessionHandlers = true'
 require "browser/GeckoView/Session/GeckoSession.swift" 'registerSessionHandlersIfNeeded()'
+require "browser/GeckoView/Session/GeckoSession.swift" 'AddonRuntime.shared.register(sessionListener: addonSessionListener)'
 python3 - "$SOURCE_ROOT/browser/GeckoView/Session/GeckoSession.swift" <<'PY'
 from pathlib import Path
 import sys
@@ -72,12 +73,15 @@ init_start = source.index("    public init(", class_start)
 open_start = source.index("    public func open(", init_start)
 if "dispatcher.addListener" in source[init_start:open_start]:
     raise SystemExit("Validation failed: Gecko session handlers are still eagerly registered in init.")
+if "AddonRuntime.shared.register(sessionListener: addonSessionListener)" in source[init_start:open_start]:
+    raise SystemExit("Validation failed: Reader View bridge is still initialized for unopened sessions.")
 PY
 session_open_block=$(sed -n '/^    public func open(/,/^    public func isOpen()/p' "$SOURCE_ROOT/browser/GeckoView/Session/GeckoSession.swift")
+addon_line=$(printf '%s\n' "$session_open_block" | grep -n 'AddonRuntime.shared.register(sessionListener: addonSessionListener)' | head -n 1 | cut -d: -f1)
 register_line=$(printf '%s\n' "$session_open_block" | grep -n 'registerSessionHandlersIfNeeded()' | head -n 1 | cut -d: -f1)
 window_line=$(printf '%s\n' "$session_open_block" | grep -n 'GeckoViewOpenWindow(' | head -n 1 | cut -d: -f1)
-if [[ -z "$register_line" || -z "$window_line" || "$register_line" -ge "$window_line" ]]; then
-  echo "Validation failed: session handlers must be registered before GeckoViewOpenWindow." >&2
+if [[ -z "$addon_line" || -z "$register_line" || -z "$window_line" || "$addon_line" -ge "$window_line" || "$register_line" -ge "$window_line" ]]; then
+  echo "Validation failed: Reader View and session handlers must be registered before GeckoViewOpenWindow." >&2
   exit 1
 fi
 
