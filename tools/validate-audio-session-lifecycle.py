@@ -543,6 +543,13 @@ require(re.search(
         "Failed route restart leaves a stale AVAudioSession stream owner")
 require(stop.count("cubeb_ios_release_audio_session(stm)") == 4,
         "Stop does not release on all three early returns and the common path")
+require("ios_session_reconfiguring" in cpp,
+        "Single-stream route rebuild has no per-stream session-lease guard")
+require("stm->ios_session_reconfiguring = true" in ios_rebuild_callback and
+        "stm->ios_session_reconfiguring = false" in ios_rebuild_callback,
+        "Per-stream route rebuild does not bracket the stop/restart operation")
+require(stop.count("ios_session_reconfiguring.load()") == 4,
+        "All stop early-return and common paths must preserve the per-stream lease")
 require(stop.count("!stm->context->reconfiguring") == 4,
         "Stop must preserve AVAudioSession ownership while route reconfiguration rebuilds AudioUnits")
 require("if (!stm->context->reconfiguring) {" in stop,
