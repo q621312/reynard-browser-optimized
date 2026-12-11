@@ -1367,7 +1367,7 @@ ios = replace_function(
 )
 ios = replace_function(
     ios,
-    r'extern "C" bool cubeb_ios_commit_audio_route\s*\(',
+    r'extern "C" void cubeb_ios_commit_audio_route\s*\(',
     "cubeb_ios_commit_audio_route generation guard",
     r'''extern "C" bool cubeb_ios_commit_audio_route(
     void* aContext, uint64_t aExpectedGeneration) {
