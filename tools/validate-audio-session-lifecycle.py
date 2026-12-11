@@ -385,6 +385,11 @@ require("cubeb_ios_stream_route_callback" in stream_init and
         "Stream initialization does not register all three system callbacks")
 require("cubeb_ios_remove_audio_session_listener(stm)" in stream_destroy,
         "Stream destruction does not unregister AVAudioSession listeners")
+require("sAudioSessionListeners.find(aContext)" in add_listener and
+        "sAudioSessionListeners.end()" in add_listener and
+        "sAudioSessionListeners.emplace(aContext" in add_listener and
+        "sAudioSessionListeners[aContext]" not in add_listener,
+        "Duplicate listener registration must be rejected rather than overwriting retained listener state")
 require("sAudioSessionListeners.find(aContext)" in remove_listener and
         "sAudioSessionListeners.erase(listener)" in remove_listener,
         "Listener removal does not atomically unregister the stream from process-wide fanout")
