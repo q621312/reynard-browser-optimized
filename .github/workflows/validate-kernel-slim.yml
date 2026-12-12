@@ -41,6 +41,8 @@ jobs:
         working-directory: upstream
         run: |
           zsh ./tools/development/update-gecko.sh
+          # Preflight the iOS-only debugger trim against the pinned Gecko tree.
+          git -C engine/firefox apply --check "$GITHUB_WORKSPACE/upstream/patches/mobile/shared/modules/geckoview/0002-disable-android-usb-remote-debugger-on-ios.patch"
           # Fail closed rather than waiting for an interactive conflict prompt.
           echo q | zsh ./tools/development/apply-patches.sh
 
