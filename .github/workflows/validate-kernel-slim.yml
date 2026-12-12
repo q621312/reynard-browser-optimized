@@ -3,6 +3,8 @@ name: Validate Kernel Slim Gecko Patches
 on:
   push:
     branches: [kernel-slim/reader-only-webextensions]
+  pull_request:
+    branches: [kernel-slim/reader-only-webextensions]
   workflow_dispatch:
 
 permissions:
@@ -94,6 +96,45 @@ jobs:
           PY
           git -C upstream/engine/firefox diff --check
           git -C upstream diff --check
+
+      - name: Validate Gecko cross-runner object-cache safety
+        run: |
+          bash -n tools/prepare-gecko-obj-cache.sh
+          python3 - <<'PY'
+          from pathlib import Path
+
+          workflow = Path(".github/workflows/build-trollstore.yml").read_text()
+          fingerprint = Path("tools/prepare-gecko-obj-cache.sh").read_text()
+          required_fingerprint = (
+              "git -C \"$FIREFOX_DIR\" rev-parse HEAD",
+              "git -C \"$FIREFOX_DIR\" diff --binary HEAD",
+              "mozconfig_sha256=",
+              "xcodebuild -version",
+              "xcrun --sdk iphoneos --show-sdk-version",
+              "clang --version",
+              "ld64.lld --version",
+              "rustc -Vv",
+          )
+          for token in required_fingerprint:
+              if token not in fingerprint:
+                  raise SystemExit(f"Cache fingerprint omits compatibility input: {token}")
+
+          restore = workflow.find("- name: Restore Gecko object directory")
+          build = workflow.find("- name: Build Gecko")
+          verify = workflow.find("- name: Verify Gecko object directory and source revision")
+          save = workflow.find("- name: Save Gecko object directory for future runners")
+          if min(restore, build, verify, save) < 0 or not restore < build < verify < save:
+              raise SystemExit("Gecko object cache restore/build/verify/save order is invalid")
+          if "path: upstream/engine/firefox/obj-*" not in workflow:
+              raise SystemExit("Gecko object cache does not target obj-*")
+          if "hashFiles('gecko-build-fingerprint.txt')" not in workflow:
+              raise SystemExit("Gecko object cache key is not bound to the fingerprint")
+          if "restore-keys:" in workflow[restore:build]:
+              raise SystemExit("Broad restore keys are forbidden for Gecko object directories")
+          if "gecko-build-fingerprint.txt" not in workflow[workflow.find("- name: Upload source revision audit"):]:
+              raise SystemExit("Cache fingerprint is missing from the source audit artifact")
+          print("Gecko obj cache fingerprint coverage and workflow ordering validated.")
+          PY
 
       - name: Verify official TIPA build uses the validated Gecko trims
         run: |
