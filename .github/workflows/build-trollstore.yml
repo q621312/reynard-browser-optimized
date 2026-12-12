@@ -67,10 +67,23 @@ jobs:
 
       - name: Apply Gecko patches
         working-directory: upstream
-        run: ./tools/development/apply-patches.sh
+        run: |
+          # The remote-debugger overlay is applied by the platform-aware trim
+          # script below. Remove its patch copy to avoid applying the same edit twice.
+          rm -f patches/mobile/shared/modules/geckoview/0002-disable-android-usb-remote-debugger-on-ios.patch
+          ./tools/development/apply-patches.sh
+
+      - name: Apply iOS Gecko source trims
+        run: |
+          python3 tools/trim-geckoview-remote-debugger.py "$GITHUB_WORKSPACE/upstream/engine/firefox"
+          python3 tools/trim-gecko-devtools-server.py "$GITHUB_WORKSPACE/upstream/engine/firefox"
+          python3 tools/trim-geckoview-android-only-modules.py "$GITHUB_WORKSPACE/upstream/engine/firefox"
+          python3 tools/inventory-geckoview-modules.py "$GITHUB_WORKSPACE/upstream/engine/firefox"
 
       - name: Validate all optimized source overrides
-        run: bash tools/validate-overrides.sh "$GITHUB_WORKSPACE/upstream"
+        run: |
+          bash tools/validate-overrides.sh "$GITHUB_WORKSPACE/upstream"
+          python3 tools/audit-gecko-dependencies.py "$GITHUB_WORKSPACE/upstream"
 
       - name: Verify source patch cleanliness
         working-directory: upstream
