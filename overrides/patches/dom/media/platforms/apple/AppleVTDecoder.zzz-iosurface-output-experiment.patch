@@ -1,7 +1,7 @@
 diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/apple/AppleVTDecoder.cpp
 --- a/dom/media/platforms/apple/AppleVTDecoder.cpp
 +++ b/dom/media/platforms/apple/AppleVTDecoder.cpp
-@@ -56,7 +56,12 @@ AppleVTDecoder::AppleVTDecoder(const VideoInfo& aConfig,
+@@ -56,7 +56,11 @@ AppleVTDecoder::AppleVTDecoder(const VideoInfo& aConfig,
        mKnowsCompositor(aKnowsCompositor)
  #ifdef MOZ_WIDGET_UIKIT
        ,
