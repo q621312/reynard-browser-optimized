@@ -41,15 +41,70 @@ jobs:
         working-directory: upstream
         run: |
           zsh ./tools/development/update-gecko.sh
-          # This patch has no Git blob index metadata, while the upstream patch
-          # runner always uses --3way. Keep it out of that runner and apply it
-          # with ordinary git apply after the rest of the patch series.
-          DEBUGGER_PATCH="$GITHUB_WORKSPACE/overrides/patches/mobile/shared/modules/geckoview/0002-disable-android-usb-remote-debugger-on-ios.patch"
-          git -C engine/firefox apply --check "$DEBUGGER_PATCH"
+          # Upstream patches also touch these GeckoView files. Exclude our
+          # trim patch from the upstream queue and apply deterministic edits after it.
           rm -f patches/mobile/shared/modules/geckoview/0002-disable-android-usb-remote-debugger-on-ios.patch
-          # Fail closed rather than waiting for an interactive conflict prompt.
           echo q | zsh ./tools/development/apply-patches.sh
-          git -C engine/firefox apply --whitespace=nowarn "$DEBUGGER_PATCH"
+          python3 - <<'PY'
+          from pathlib import Path
+
+          root = Path("engine/firefox")
+          build = root / "mobile/shared/modules/geckoview/moz.build"
+          startup = root / "mobile/shared/components/geckoview/GeckoViewStartup.sys.mjs"
+
+          text = build.read_text()
+          entry = '    "GeckoViewRemoteDebugger.sys.mjs",\\n'
+          if text.count(entry) != 1:
+              raise SystemExit("Expected exactly one GeckoViewRemoteDebugger module entry")
+          text = text.replace(entry, "", 1)
+          anchor = '    "Messaging.sys.mjs",\\n]\\n'
+          if text.count(anchor) != 1:
+              raise SystemExit("Could not uniquely locate GeckoView module list terminator")
+          guard = (
+              anchor
+              + '\\n# USB remote debugging is Android-only; exclude its bridge from iOS.\\n'
+              + 'if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":\\n'
+              + '    EXTRA_JS_MODULES += ["GeckoViewRemoteDebugger.sys.mjs"]\\n'
+          )
+          build.write_text(text.replace(anchor, guard, 1))
+
+          text = startup.read_text()
+          old = '''        GeckoViewUtils.addLazyGetter(this, "GeckoViewRemoteDebugger", {
+          module: "resource://gre/modules/GeckoViewRemoteDebugger.sys.mjs",
+          init: gvrd => gvrd.onInit(),
+        });
+
+        GeckoViewUtils.addLazyPrefObserver(
+          {
+            name: "devtools.debugger.remote-enabled",
+            default: false,
+          },
+          {
+            handler: _ => this.GeckoViewRemoteDebugger,
+          }
+        );'''
+          new = '''        // USB remote debugging is an Android-only GeckoView feature.
+        if (Services.appinfo.widgetToolkit !== "uikit") {
+          GeckoViewUtils.addLazyGetter(this, "GeckoViewRemoteDebugger", {
+            module: "resource://gre/modules/GeckoViewRemoteDebugger.sys.mjs",
+            init: gvrd => gvrd.onInit(),
+          });
+
+          GeckoViewUtils.addLazyPrefObserver(
+            {
+              name: "devtools.debugger.remote-enabled",
+              default: false,
+            },
+            {
+              handler: _ => this.GeckoViewRemoteDebugger,
+            }
+          );
+        }'''
+          if text.count(old) != 1:
+              raise SystemExit("Could not uniquely locate remote debugger startup block")
+          startup.write_text(text.replace(old, new, 1))
+          print("Applied iOS-only GeckoView USB remote-debugger exclusion.")
+          PY
 
       - name: Apply app overrides after upstream patching
         run: |
