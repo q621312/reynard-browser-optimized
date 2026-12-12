@@ -161,6 +161,10 @@ for root_name in ("browser", "dom", "mobile", "toolkit", "remote"):
             continue
         if source.is_relative_to(gecko / "browser/components/remotecontrol"):
             continue
+        # BrowserGlue's sole reference was verified above to be compile-time
+        # guarded by ENABLE_WEBDRIVER, which is false in the UIKit profile.
+        if source == browser_glue:
+            continue
         if any(part in test_parts for part in source.parts):
             continue
         try:
