@@ -108,6 +108,7 @@ jobs:
           workflow = Path(".github/workflows/build-trollstore.yml").read_text()
           fingerprint = Path("tools/prepare-gecko-obj-cache.sh").read_text()
           normalize = Path("tools/normalize-gecko-source-mtimes.py").read_text()
+          build_script = Path("upstream/tools/development/build-gecko.sh").read_text()
           required_fingerprint = (
               "git -C \"$FIREFOX_DIR\" rev-parse HEAD",
               "build_gecko_script_sha256=",
@@ -121,6 +122,23 @@ jobs:
           for token in required_fingerprint:
               if token not in fingerprint:
                   raise SystemExit(f"Cache fingerprint omits compatibility input: {token}")
+          mozconfig_options = (
+              "--enable-application=mobile/ios",
+              "--target=$TARGET",
+              "--enable-ios-target=13.0",
+              "--enable-optimize",
+              "--enable-release",
+              "--enable-rust-simd",
+              "--enable-lto",
+              "--disable-debug",
+              "--disable-tests",
+              "--enable-bootstrap",
+              "--with-ccache=$SCCACHE_BIN",
+              "AUTOCLOBBER=1",
+          )
+          for option in mozconfig_options:
+              if option not in fingerprint or option not in build_script:
+                  raise SystemExit(f"Fingerprint mozconfig differs from build-gecko.sh: {option}")
           for token in ('"diff", "--name-only"', "946684800", "os.utime"):
               if token not in normalize:
                   raise SystemExit(f"Source timestamp normalization is missing: {token}")
@@ -146,6 +164,35 @@ jobs:
           if "gecko-build-compatibility.txt" not in audit or "gecko-source-state.txt" not in audit:
               raise SystemExit("Cache fingerprints are missing from the source audit artifact")
           print("Gecko obj cache fingerprint coverage and workflow ordering validated.")
+          PY
+          python3 - <<'PY'
+          import os
+          import subprocess
+          import tempfile
+          import time
+          from pathlib import Path
+
+          with tempfile.TemporaryDirectory() as temp:
+              root = Path(temp)
+              subprocess.run(["git", "init", "-q", str(root)], check=True)
+              subprocess.run(["git", "-C", str(root), "config", "user.email", "cache-test@example.invalid"], check=True)
+              subprocess.run(["git", "-C", str(root), "config", "user.name", "Cache Test"], check=True)
+              (root / "unchanged.cpp").write_text("unchanged\\n")
+              (root / "modified.cpp").write_text("before\\n")
+              subprocess.run(["git", "-C", str(root), "add", "."], check=True)
+              subprocess.run(["git", "-C", str(root), "commit", "-qm", "baseline"], check=True)
+              (root / "modified.cpp").write_text("after\\n")
+              now = time.time()
+              os.utime(root / "modified.cpp", (now, now))
+              subprocess.run(
+                  ["python3", "tools/normalize-gecko-source-mtimes.py", str(root)],
+                  check=True,
+              )
+              unchanged_mtime = (root / "unchanged.cpp").stat().st_mtime
+              modified_mtime = (root / "modified.cpp").stat().st_mtime
+              if unchanged_mtime != 946684800 or modified_mtime <= 946684800:
+                  raise SystemExit("Gecko source mtime normalization test failed")
+          print("Gecko source mtime normalization test passed.")
           PY
 
       - name: Verify official TIPA build uses the validated Gecko trims
