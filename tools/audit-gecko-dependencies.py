@@ -158,32 +158,20 @@ for source in browser_source.rglob("*.swift"):
         if event in swift:
             raise SystemExit(f"iOS Swift source unexpectedly uses Android-only bridge {event}: {source}")
 
-# GeckoViewTestUtils is test-only and must not be packaged in release builds.
+# GeckoViewTestUtils has a GeckoView runtime consumer in Remote Protocol's
+# MobileTabBrowser shim. Keep it available; its name alone is not proof that it
+# is test-only. This guard prevents repeating the unsafe packaging trim.
 test_helper = require(
     "engine/firefox/mobile/shared/modules/geckoview/moz.build",
-    'if CONFIG["ENABLE_TESTS"]',
     '"GeckoViewTestUtils.sys.mjs"',
 )
-test_guard = 'if CONFIG["ENABLE_TESTS"]:\n    EXTRA_JS_MODULES += ["GeckoViewTestUtils.sys.mjs"]'
-if test_helper.count(test_guard) != 1 or test_helper.count('"GeckoViewTestUtils.sys.mjs"') != 1:
-    raise SystemExit("GeckoViewTestUtils is not isolated behind ENABLE_TESTS exactly once")
-if (gecko / "mobile/shared/modules/geckoview/GeckoViewTestUtils.sys.mjs").is_file() is False:
-    raise SystemExit("GeckoView test helper source was deleted")
-test_imports = subprocess.run(
-    [
-        "git", "-C", str(gecko), "grep", "-n", "-E",
-        "resource://gre/modules/GeckoViewTestUtils\\.sys\\.mjs",
-        "--", ".",
-        ":!mobile/shared/modules/geckoview/GeckoViewTestUtils.sys.mjs",
-        ":!**/test/**", ":!**/tests/**", ":!**/*test*",
-        ":!**/docs/**",
-    ],
-    text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+mobile_tab_browser = require(
+    "engine/firefox/remote/shared/MobileTabBrowser.sys.mjs",
+    'GeckoViewTabUtil: "resource://gre/modules/GeckoViewTestUtils.sys.mjs"',
+    "lazy.GeckoViewTabUtil.createNewTab(uriString)",
 )
-if test_imports.returncode not in (0, 1):
-    raise SystemExit(test_imports.stderr or "GeckoView test-helper import audit failed")
-if test_imports.stdout.strip():
-    raise SystemExit("Unexpected production import of GeckoViewTestUtils:\n" + test_imports.stdout)
+if test_helper.count('"GeckoViewTestUtils.sys.mjs"') != 1:
+    raise SystemExit("Required GeckoViewTestUtils build entry is missing or duplicated")
 
 # Inventory candidates only; do not treat these directory entries as removal approval.
 require("engine/firefox/toolkit/components/moz.build",
