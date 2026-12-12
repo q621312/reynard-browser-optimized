@@ -48,6 +48,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/tools/trim-geckoview-remote-debugger.py" "$PWD/engine/firefox"
           python3 "$GITHUB_WORKSPACE/tools/trim-gecko-devtools-server.py" "$PWD/engine/firefox"
           python3 "$GITHUB_WORKSPACE/tools/trim-geckoview-android-only-modules.py" "$PWD/engine/firefox"
+          python3 "$GITHUB_WORKSPACE/tools/optimize-geckoview-layer-retention.py" "$PWD/engine/firefox"
           python3 "$GITHUB_WORKSPACE/tools/inventory-geckoview-modules.py" "$PWD/engine/firefox"
 
       - name: Apply app overrides after upstream patching
@@ -110,6 +111,7 @@ jobs:
               "tools/trim-geckoview-remote-debugger.py",
               "tools/trim-gecko-devtools-server.py",
               "tools/trim-geckoview-android-only-modules.py",
+              "tools/optimize-geckoview-layer-retention.py",
               "tools/inventory-geckoview-modules.py",
               "tools/audit-gecko-dependencies.py",
           )

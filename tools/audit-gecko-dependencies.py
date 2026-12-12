@@ -230,6 +230,22 @@ mobile_tab_browser = require(
 if test_helper.count('"GeckoViewTestUtils.sys.mjs"') != 1:
     raise SystemExit("Required GeckoViewTestUtils build entry is missing or duplicated")
 
+# On UIKit, do not pin inactive tab compositor layers in memory. Keep the
+# browser active-state semantics and Android anti-flicker behavior unchanged.
+geckoview_layers = read("engine/firefox/mobile/shared/chrome/geckoview/geckoview.js")
+preserve_call = "browser.preserveLayers(true);"
+if geckoview_layers.count(preserve_call) != 1:
+    raise SystemExit("Expected exactly one GeckoView preserveLayers call")
+layer_guard = """if (Services.appinfo.widgetToolkit !== "uikit") {
+      browser.preserveLayers(true);
+    }"""
+if geckoview_layers.count(layer_guard) != 1:
+    raise SystemExit("preserveLayers is not guarded for non-UIKit builds")
+if "browser.docShellIsActive = true;" not in geckoview_layers:
+    raise SystemExit("GeckoView browser active-state initialization was unexpectedly changed")
+if geckoview_layers.index(layer_guard) > geckoview_layers.index("browser.docShellIsActive = true;"): 
+    raise SystemExit("Layer-retention guard moved after browser active-state initialization")
+
 # Inventory candidates only; do not treat these directory entries as removal approval.
 require("engine/firefox/toolkit/components/moz.build",
     '"aboutmemory"', '"aboutprocesses"', '"downloads"', '"extensions"', '"reader"', '"remote"')
