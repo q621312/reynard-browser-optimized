@@ -9,7 +9,7 @@ diff --git a/mobile/shared/modules/geckoview/moz.build b/mobile/shared/modules/g
      "GeckoViewSelectionAction.sys.mjs",
      "GeckoViewSessionStore.sys.mjs",
      "GeckoViewSettings.sys.mjs",
-@@ -40,5 +39,10 @@
+@@ -40,6 +39,11 @@
      "GeckoViewUtils.sys.mjs",
      "GeckoViewWebExtension.sys.mjs",
      "LoadURIDelegate.sys.mjs",
