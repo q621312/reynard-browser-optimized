@@ -29,9 +29,21 @@ build = require("tools/development/build-gecko.sh",
     "--enable-application=mobile/ios", "--target=$TARGET", "--enable-ios-target=13.0",
     "--enable-optimize", "--enable-release", "--enable-rust-simd", "--enable-lto",
     "--disable-debug", "--disable-tests", "--enable-bootstrap")
-for forbidden in ("--disable-dom", "--disable-js", "--disable-network", "--disable-jemalloc"):
+for forbidden in ("--disable-dom", "--disable-js", "--disable-network"):
     if forbidden in build:
         raise SystemExit(f"Unexpected unsafe build switch: {forbidden}")
+
+# --disable-jemalloc is an optional upstream build-script argument, not part
+# of the default iOS profile. Verify it remains opt-in and disabled by default.
+jemalloc_default = 'DISABLE_JEMALLOC=false'
+jemalloc_gate = 'if [ "$DISABLE_JEMALLOC" = true ]; then'
+jemalloc_option = 'echo "ac_add_options --disable-jemalloc"'
+if build.count(jemalloc_default) != 1:
+    raise SystemExit("jemalloc must remain enabled by default in the upstream build script")
+if build.count(jemalloc_gate) != 1 or build.count(jemalloc_option) != 1:
+    raise SystemExit("The optional --disable-jemalloc argument is not safely gated")
+if build.index(jemalloc_gate) > build.index(jemalloc_option):
+    raise SystemExit("The optional jemalloc switch is emitted outside its opt-in gate")
 
 # iOS entry graph.
 require("engine/firefox/mobile/ios/moz.build", '"../shared"', '"app"')
