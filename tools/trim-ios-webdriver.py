@@ -99,7 +99,7 @@ for root_name in scan_roots:
     for source in root.rglob("*"):
         if not source.is_file() or source.suffix not in {".js", ".mjs", ".jsm", ".swift", ".java", ".kt"}:
             continue
-        if source == mobile_tab_browser:
+        if source == mobile_tab_browser or source == upstream / "engine/firefox/mobile/shared/modules/geckoview/GeckoViewTestUtils.sys.mjs":
             continue
         if any(part in test_parts for part in source.parts):
             continue
