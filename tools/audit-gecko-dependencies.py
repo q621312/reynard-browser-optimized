@@ -236,7 +236,7 @@ geckoview_layers = read("engine/firefox/mobile/shared/chrome/geckoview/geckoview
 preserve_call = "browser.preserveLayers(true);"
 if geckoview_layers.count(preserve_call) != 1:
     raise SystemExit("Expected exactly one GeckoView preserveLayers call")
-layer_guard = """if (Services.appinfo.widgetToolkit !== "uikit") {
+layer_guard = """    if (Services.appinfo.widgetToolkit !== "uikit") {
       browser.preserveLayers(true);
     }"""
 if geckoview_layers.count(layer_guard) != 1:
