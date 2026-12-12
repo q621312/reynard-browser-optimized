@@ -3,7 +3,9 @@ set -euo pipefail
 
 UPSTREAM_DIR="${1:?usage: prepare-gecko-obj-cache.sh <upstream-dir>}"
 FIREFOX_DIR="$UPSTREAM_DIR/engine/firefox"
-FINGERPRINT_FILE="${GITHUB_WORKSPACE:-$PWD}/gecko-build-fingerprint.txt"
+WORKSPACE="${GITHUB_WORKSPACE:-$PWD}"
+COMPATIBILITY_FILE="$WORKSPACE/gecko-build-compatibility.txt"
+SOURCE_STATE_FILE="$WORKSPACE/gecko-source-state.txt"
 TARGET="aarch64-apple-ios"
 
 [[ -d "$FIREFOX_DIR/.git" || -f "$FIREFOX_DIR/.git" ]] || {
@@ -35,11 +37,31 @@ ac_add_options --with-ccache=$SCCACHE_BIN
 mk_add_options AUTOCLOBBER=1
 EOF
 
+SOURCE_DIFF_SHA="$(git -C "$FIREFOX_DIR" diff --binary HEAD | shasum -a 256 | awk '{print $1}')"
+UNTRACKED_SHA="$(python3 - "$FIREFOX_DIR" <<'PY'
+import hashlib
+import subprocess
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+paths = subprocess.check_output(
+    ["git", "-C", str(root), "ls-files", "--others", "--exclude-standard", "-z"]
+).split(b"\0")
+digest = hashlib.sha256()
+for raw in sorted(p for p in paths if p):
+    path = root / raw.decode("utf-8", "surrogateescape")
+    if path.is_file() and not path.is_symlink():
+        digest.update(raw)
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+print(digest.hexdigest())
+PY
+)"
+
 {
-  echo "schema=gecko-obj-cache-v1"
+  echo "schema=gecko-obj-compat-v2"
   echo "target=$TARGET"
   echo "gecko_revision=$(git -C "$FIREFOX_DIR" rev-parse HEAD)"
-  echo "gecko_source_diff_sha256=$(git -C "$FIREFOX_DIR" diff --binary HEAD | shasum -a 256 | awk '{print $1}')"
   echo "build_gecko_script_sha256=$(shasum -a 256 "$UPSTREAM_DIR/tools/development/build-gecko.sh" | awk '{print $1}')"
   echo "mozconfig_sha256=$(shasum -a 256 "$TMP_MOZCONFIG" | awk '{print $1}')"
   echo "mozconfig_begin"
@@ -47,7 +69,7 @@ EOF
   echo "mozconfig_end"
   echo "runner_os=$(sw_vers -productVersion)"
   echo "runner_arch=$(uname -m)"
-  echo "workspace=${GITHUB_WORKSPACE:-$PWD}"
+  echo "workspace=$WORKSPACE"
   echo "xcode_select=$(xcode-select -p)"
   echo "xcode=$(xcodebuild -version | tr '\n' ';')"
   echo "iphoneos_sdk=$(xcrun --sdk iphoneos --show-sdk-version)"
@@ -69,8 +91,15 @@ EOF
   echo "moz_nospam=${MOZ_NOSPAM:-}"
   echo "developer_dir=${DEVELOPER_DIR:-}"
   echo "sdkroot=${SDKROOT:-}"
-} > "$FINGERPRINT_FILE"
+} > "$COMPATIBILITY_FILE"
 
-echo "Gecko object cache fingerprint:"
-cat "$FINGERPRINT_FILE"
+{
+  echo "gecko_source_diff_sha256=$SOURCE_DIFF_SHA"
+  echo "gecko_untracked_source_sha256=$UNTRACKED_SHA"
+} > "$SOURCE_STATE_FILE"
+
+echo "Gecko object-cache compatibility fingerprint:"
+cat "$COMPATIBILITY_FILE"
+echo "Gecko source-state fingerprint:"
+cat "$SOURCE_STATE_FILE"
 echo "Object directory pattern: $FIREFOX_DIR/obj-*"
