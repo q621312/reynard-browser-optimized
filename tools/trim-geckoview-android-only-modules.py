@@ -14,12 +14,23 @@ modules = {
     "GeckoViewIPProtection.sys.mjs": "GeckoViewIPProtection",
     "GeckoViewPageExtractor.sys.mjs": "GeckoViewPageExtractor",
     "GeckoViewTrackingDB.sys.mjs": "GeckoViewTrackingDB",
+    "GeckoViewStorageController.sys.mjs": "GeckoViewStorageController",
+    "GeckoViewConsole.sys.mjs": "GeckoViewConsole",
 }
 events = (
     "GeckoView:AIFeature:",
     "GeckoView:IPProtection:",
     "GeckoView:PageExtractor:",
     "GeckoView:TrackingDB:",
+    "GeckoView:ClearData",
+    "GeckoView:ClearSessionContextData",
+    "GeckoView:ClearHostData",
+    "GeckoView:ClearBaseDomainData",
+    "GeckoView:GetAllPermissions",
+    "GeckoView:GetPermissionsByURI",
+    "GeckoView:SetPermission",
+    "GeckoView:SetPermissionByURI",
+    "geckoview.console.enabled",
 )
 
 build = build_file.read_text()
@@ -64,6 +75,31 @@ for filename, getter in modules.items():
         + f'{indent}}}\n'
     )
     startup = startup[:match.start()] + replacement + startup[match.end():]
+
+# The console preference observer is part of the Android-only native console
+# bridge. Keep it paired with the guarded lazy getter above.
+console_pref = re.compile(
+    r'^(?P<indent> +)GeckoViewUtils\.addLazyPrefObserver\(\n'
+    r'(?:(?!^\s*GeckoViewUtils\.addLazyPrefObserver).)*?'
+    r'name: "geckoview\.console\.enabled".*?'
+    r'^(?P=indent)\);\n',
+    re.MULTILINE | re.DOTALL,
+)
+matches = list(console_pref.finditer(startup))
+if len(matches) != 1:
+    raise SystemExit(f"Expected one console preference observer, found {len(matches)}")
+match = matches[0]
+indent = match.group("indent")
+nested = "".join(
+    (indent + "  " + line if line.strip() else line)
+    for line in match.group(0).splitlines(keepends=True)
+)
+startup = startup[:match.start()] + (
+    f'{indent}if (Services.appinfo.widgetToolkit !== "uikit") {{\n'
+    + nested
+    + f'{indent}}}\n'
+) + startup[match.end():]
+
 startup_file.write_text(startup)
 
 # The iOS application must not call these Android-only EventDispatcher APIs.
@@ -78,7 +114,7 @@ for source in browser.rglob("*.swift"):
 
 # Confirm each module is built and registered only for non-UIKit targets.
 build = build_file.read_text()
-guard = re.compile(r'if CONFIG\["MOZ_WIDGET_TOOLKIT"\] != "uikit":\s+EXTRA_JS_MODULES\s*\+=\s*\[[^\]]*GeckoViewAIFeatures\.sys\.mjs[^\]]*GeckoViewIPProtection\.sys\.mjs[^\]]*GeckoViewPageExtractor\.sys\.mjs[^\]]*GeckoViewTrackingDB\.sys\.mjs[^\]]*\]', re.DOTALL)
+guard = re.compile(r'if CONFIG\["MOZ_WIDGET_TOOLKIT"\] != "uikit":\s+EXTRA_JS_MODULES\s*\+=\s*\[[^\]]*GeckoViewAIFeatures\.sys\.mjs[^\]]*GeckoViewIPProtection\.sys\.mjs[^\]]*GeckoViewPageExtractor\.sys\.mjs[^\]]*GeckoViewTrackingDB\.sys\.mjs[^\]]*GeckoViewStorageController\.sys\.mjs[^\]]*GeckoViewConsole\.sys\.mjs[^\]]*\]', re.DOTALL)
 if len(guard.findall(build)) != 1:
     raise SystemExit("Android-only GeckoView module build guard is missing or duplicated")
 for filename in modules:
@@ -98,6 +134,6 @@ for getter in modules.values():
     if guard_position < 0 or close_position < position:
         raise SystemExit(f"{getter} is not enclosed by the UIKit exclusion guard")
 
-print("Excluded four unused Android-only GeckoView bridge modules from UIKit builds.")
-print("Android builds retain all four module sources, build entries, and startup registrations.")
+print("Excluded six unused Android-only GeckoView bridge modules from UIKit builds.")
+print("Android builds retain all six module sources, build entries, and startup registrations.")
 print("Verified no iOS Swift caller uses the removed EventDispatcher APIs.")

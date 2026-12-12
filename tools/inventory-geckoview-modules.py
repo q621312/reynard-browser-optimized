@@ -19,15 +19,14 @@ for index, line in enumerate(build_lines):
     if not match:
         continue
     filename = match.group(1)
-    indent = len(line) - len(line.lstrip())
-    guarded = False
-    for prior in range(index - 1, -1, -1):
+    active_non_uikit = False
+    for prior in range(index + 1):
         candidate = build_lines[prior]
-        if candidate.strip() and len(candidate) - len(candidate.lstrip()) <= indent:
-            if candidate.strip() == 'if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":':
-                guarded = True
-            break
-    entries.setdefault(filename, []).append("non-uikit-only" if guarded else "unconditional")
+        if candidate.startswith('if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":'):
+            active_non_uikit = True
+        elif candidate and not candidate[0].isspace() and not candidate.lstrip().startswith("#"):
+            active_non_uikit = False
+    entries.setdefault(filename, []).append("non-uikit-only" if active_non_uikit else "unconditional")
 
 if not entries:
     raise SystemExit("No GeckoView JS modules found in moz.build")
