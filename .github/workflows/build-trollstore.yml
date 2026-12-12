@@ -126,13 +126,75 @@ jobs:
       - name: Set up sccache
         uses: mozilla-actions/sccache-action@v0.0.11
 
+      - name: Prepare Gecko object-cache fingerprint
+        env:
+          CC: clang
+          CXX: clang++
+          LD: ld64.lld
+        run: bash tools/prepare-gecko-obj-cache.sh "$GITHUB_WORKSPACE/upstream"
+
+      - name: Restore Gecko object directory
+        id: gecko-obj-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            upstream/engine/firefox/obj-*
+            gecko-obj-cache-state.json
+          # Restore only from a cache with the same Gecko revision, mozconfig,
+          # Xcode/SDK, runner, and compiler toolchain. Source changes are rebuilt
+          # incrementally after source mtimes are normalized below.
+          key: gecko-obj-v2-${{ hashFiles('gecko-build-compatibility.txt') }}-${{ hashFiles('gecko-source-state.txt') }}-${{ github.run_id }}
+          restore-keys: |
+            gecko-obj-v2-${{ hashFiles('gecko-build-compatibility.txt') }}-
+
+      - name: Report Gecko object-cache restore result
+        run: echo "Gecko object cache exact hit: ${{ steps.gecko-obj-cache.outputs.cache-hit }}"
+
+      - name: Normalize unchanged Gecko source timestamps
+        run: python3 tools/normalize-gecko-source-mtimes.py "$GITHUB_WORKSPACE/upstream/engine/firefox"
+
       - name: Build Gecko
+        id: build-gecko
         working-directory: upstream
         env:
           CC: clang
           CXX: clang++
           LD: ld64.lld
         run: ./tools/development/build-gecko.sh --use-sccache --auto-clobber
+
+      - name: Verify Gecko object directory and source revision
+        working-directory: upstream
+        run: |
+          test -n "$(find engine/firefox -maxdepth 1 -type d -name 'obj-*' -print -quit)"
+          test "$(git -C engine/firefox rev-parse HEAD)" = "$(cat "$GITHUB_WORKSPACE/gecko-revision.txt")"
+          grep -Fx "gecko_revision=$(cat "$GITHUB_WORKSPACE/gecko-revision.txt")" "$GITHUB_WORKSPACE/gecko-build-compatibility.txt"
+          echo "Gecko object directory:"
+          find engine/firefox -maxdepth 1 -type d -name 'obj-*' -print
+          du -sh engine/firefox/obj-* 2>/dev/null || true
+
+      - name: Record Gecko source state represented by object directory
+        run: python3 tools/record-gecko-obj-cache-state.py "$GITHUB_WORKSPACE/upstream/engine/firefox" "$GITHUB_WORKSPACE/gecko-obj-cache-state.json"
+
+      - name: Measure Gecko object directory for cache quota
+        id: gecko-obj-size
+        working-directory: upstream
+        run: |
+          size_mb="$(du -sm engine/firefox/obj-* | awk '{ total += $1 } END { print total + 0 }')"
+          echo "size_mb=$size_mb" >> "$GITHUB_OUTPUT"
+          if [ "$size_mb" -le 8000 ]; then
+            echo "cacheable=true" >> "$GITHUB_OUTPUT"
+            echo "Gecko object directory is ${size_mb} MiB; eligible for Actions cache."
+          else
+            echo "cacheable=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Gecko object directory is ${size_mb} MiB; above the conservative 8000 MiB cache limit, so it will not be saved."
+          fi
+
+      - name: Save Gecko object directory for future runners
+        if: steps.build-gecko.outcome == 'success' && steps.gecko-obj-size.outputs.cacheable == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: upstream/engine/firefox/obj-*
+          key: gecko-obj-v2-${{ hashFiles('gecko-build-compatibility.txt') }}-${{ hashFiles('gecko-source-state.txt') }}-${{ github.run_id }}
 
       - name: Report Gecko compiler cache statistics
         if: always()
@@ -171,5 +233,8 @@ jobs:
             upstream-revision.txt
             gecko-revision.txt
             gecko-config-files.txt
+            gecko-build-compatibility.txt
+            gecko-source-state.txt
+            gecko-obj-cache-state.json
           if-no-files-found: error
           retention-days: 14

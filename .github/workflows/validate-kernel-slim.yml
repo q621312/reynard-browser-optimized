@@ -2,6 +2,10 @@ name: Validate Kernel Slim Gecko Patches
 
 on:
   push:
+    branches:
+      - kernel-slim/reader-only-webextensions
+      - build-cache/**
+  pull_request:
     branches: [kernel-slim/reader-only-webextensions]
   workflow_dispatch:
 
@@ -94,6 +98,123 @@ jobs:
           PY
           git -C upstream/engine/firefox diff --check
           git -C upstream diff --check
+
+      - name: Validate Gecko cross-runner object-cache safety
+        run: |
+          bash -n tools/prepare-gecko-obj-cache.sh
+          python3 - <<'PY'
+          from pathlib import Path
+
+          workflow = Path(".github/workflows/build-trollstore.yml").read_text()
+          fingerprint = Path("tools/prepare-gecko-obj-cache.sh").read_text()
+          normalize = Path("tools/normalize-gecko-source-mtimes.py").read_text()
+          record_state = Path("tools/record-gecko-obj-cache-state.py").read_text()
+          build_script = Path("upstream/tools/development/build-gecko.sh").read_text()
+          required_fingerprint = (
+              "git -C \"$FIREFOX_DIR\" rev-parse HEAD",
+              "build_gecko_script_sha256=",
+              "mozconfig_sha256=",
+              "xcodebuild -version",
+              "xcrun --sdk iphoneos --show-sdk-version",
+              "clang --version",
+              "ld64.lld --version",
+              "rustc -Vv",
+          )
+          for token in required_fingerprint:
+              if token not in fingerprint:
+                  raise SystemExit(f"Cache fingerprint omits compatibility input: {token}")
+          mozconfig_options = (
+              "--enable-application=mobile/ios",
+              "--target=$TARGET",
+              "--enable-ios-target=13.0",
+              "--enable-optimize",
+              "--enable-release",
+              "--enable-rust-simd",
+              "--enable-lto",
+              "--disable-debug",
+              "--disable-tests",
+              "--enable-bootstrap",
+              "--with-ccache=$SCCACHE_BIN",
+              "AUTOCLOBBER=1",
+          )
+          for option in mozconfig_options:
+              if option not in fingerprint or option not in build_script:
+                  raise SystemExit(f"Fingerprint mozconfig differs from build-gecko.sh: {option}")
+          for token in ('"diff", "--name-only"', "previous_paths", "946684800", "os.utime"):
+              if token not in normalize:
+                  raise SystemExit(f"Source timestamp normalization is missing: {token}")
+          if "gecko-obj-cache-state.json" not in normalize or "gecko_revision" not in record_state:
+              raise SystemExit("Previous Gecko object source state is not tracked safely")
+
+          restore = workflow.find("- name: Restore Gecko object directory")
+          build = workflow.find("- name: Build Gecko")
+          verify = workflow.find("- name: Verify Gecko object directory and source revision")
+          record = workflow.find("- name: Record Gecko source state represented by object directory")
+          measure = workflow.find("- name: Measure Gecko object directory for cache quota")
+          save = workflow.find("- name: Save Gecko object directory for future runners")
+          if min(restore, build, verify, record, measure, save) < 0 or not restore < build < verify < record < measure < save:
+              raise SystemExit("Gecko object cache restore/build/verify/record/measure/save order is invalid")
+          if "size_mb" not in workflow[measure:save] or "8000" not in workflow[measure:save]:
+              raise SystemExit("Gecko object cache quota guard is missing")
+          if "upstream/engine/firefox/obj-*" not in workflow or "gecko-obj-cache-state.json" not in workflow:
+              raise SystemExit("Gecko object cache omits the obj-* directory or source-state metadata")
+          if "hashFiles('gecko-build-compatibility.txt')" not in workflow:
+              raise SystemExit("Gecko object cache key is not bound to the compatibility fingerprint")
+          if "restore-keys:" not in workflow[restore:build]:
+              raise SystemExit("Compatible incremental cache prefix is missing")
+          if "normalize-gecko-source-mtimes.py" not in workflow[restore:build]:
+              raise SystemExit("Cached Gecko source mtimes are not normalized before compilation")
+          audit = workflow[workflow.find("- name: Upload source revision audit"):]
+          if "gecko-build-compatibility.txt" not in audit or "gecko-source-state.txt" not in audit:
+              raise SystemExit("Cache fingerprints are missing from the source audit artifact")
+          print("Gecko obj cache fingerprint coverage and workflow ordering validated.")
+          PY
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          import tempfile
+          import time
+          from pathlib import Path
+
+          with tempfile.TemporaryDirectory() as temp:
+              workspace = Path(temp)
+              root = workspace / "upstream" / "engine" / "firefox"
+              root.mkdir(parents=True)
+              subprocess.run(["git", "init", "-q", str(root)], check=True)
+              subprocess.run(["git", "-C", str(root), "config", "user.email", "cache-test@example.invalid"], check=True)
+              subprocess.run(["git", "-C", str(root), "config", "user.name", "Cache Test"], check=True)
+              (root / "unchanged.cpp").write_text("unchanged\\n")
+              (root / "reverted.cpp").write_text("baseline\\n")
+              subprocess.run(["git", "-C", str(root), "add", "."], check=True)
+              subprocess.run(["git", "-C", str(root), "commit", "-qm", "baseline"], check=True)
+              revision = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
+              (root / "reverted.cpp").write_text("cached patched version\\n")
+              state = workspace / "gecko-obj-cache-state.json"
+              state.write_text(json.dumps({"gecko_revision": revision, "paths": ["reverted.cpp"]}))
+              subprocess.run(["git", "-C", str(root), "checkout", "--", "reverted.cpp"], check=True)
+              now = time.time()
+              os.utime(root / "reverted.cpp", (now, now))
+              env = os.environ.copy()
+              env["GITHUB_WORKSPACE"] = str(workspace)
+              subprocess.run(
+                  ["python3", "tools/normalize-gecko-source-mtimes.py", str(root)],
+                  check=True,
+                  env=env,
+              )
+              unchanged_mtime = (root / "unchanged.cpp").stat().st_mtime
+              reverted_mtime = (root / "reverted.cpp").stat().st_mtime
+              if unchanged_mtime != 946684800 or reverted_mtime <= 946684800:
+                  raise SystemExit("Cached patch-reversion mtime safety test failed")
+              subprocess.run(
+                  ["python3", "tools/record-gecko-obj-cache-state.py", str(root), str(state)],
+                  check=True,
+              )
+              recorded = json.loads(state.read_text())
+              if recorded["gecko_revision"] != revision or recorded["paths"]:
+                  raise SystemExit("Gecko cache source-state record test failed")
+          print("Gecko incremental mtime and patch-reversion tests passed.")
+          PY
 
       - name: Verify official TIPA build uses the validated Gecko trims
         run: |
