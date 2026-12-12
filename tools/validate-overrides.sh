@@ -309,3 +309,78 @@ for required in ("case .jit:", "case .general:", "case .privacy:", "case .dataMa
         raise SystemExit(f"Non-update settings section was damaged: {required}")
 print("In-app update settings and IPA download UI removed; remaining settings sections retained.")
 PY
+
+
+# In-app updater surfaces and their notification/badge consumers are removed.
+python3 - "$SOURCE_ROOT" <<'PY'
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+removed = (
+    "browser/Reynard/Client/Interface/Homepage/Sections/UpdateAvailable/UpdateAvailableViewController.swift",
+    "browser/Reynard/Client/Startup/BrowserUpdates.swift",
+)
+for relative in removed:
+    if (root / relative).exists():
+        raise SystemExit(f"Obsolete updater source remains: {relative}")
+
+homepage_section = (root / "browser/Reynard/Client/Interface/Homepage/Sections/HomepageSection.swift").read_text()
+for required in ("case performance", "case donation"):
+    if required not in homepage_section:
+        raise SystemExit(f"Non-update homepage recommendation was removed: {required}")
+if "updateAvailable" in homepage_section:
+    raise SystemExit("Obsolete update recommendation enum case remains")
+
+homepage_root = (root / "browser/Reynard/Client/Interface/Homepage/HomepageRootViewController.swift").read_text()
+for required in (".recommendation(.performance)", ".recommendation(.donation)"):
+    if required not in homepage_root:
+        raise SystemExit(f"Homepage recommendation routing was damaged: {required}")
+if "UpdateAvailableViewController" in homepage_root:
+    raise SystemExit("Homepage still routes to the removed update card")
+
+homepage_preferences = (root / "browser/Reynard/Client/Interface/Library/Settings/Sections/General/Homepage/HomepagePreferencesViewController.swift").read_text()
+if "newUpdates" in homepage_preferences or "showsNewUpdates" in homepage_preferences:
+    raise SystemExit("Obsolete homepage New Updates preference remains")
+for required in ("recommendationsSwitch", "showWallpaperSwitch"):
+    if required not in homepage_preferences:
+        raise SystemExit(f"Non-update homepage preference was damaged: {required}")
+
+preferences = (root / "browser/Reynard/Client/Preferences/BrowserPreferences.swift").read_text()
+if "showsNewUpdates" in preferences:
+    raise SystemExit("Obsolete showsNewUpdates preference storage/accessor remains")
+
+donation = (root / "browser/Reynard/Client/Interface/Homepage/Sections/Recommendations/DonationRecommendationViewController.swift").read_text()
+if "UpdateAvailableViewController" in donation or "appUpdateAvailable" in donation:
+    raise SystemExit("Donation recommendation still depends on the removed updater")
+if "PerformanceRecommendationViewController.isRecommendationShown" not in donation:
+    raise SystemExit("Donation recommendation no longer respects performance recommendation priority")
+
+for relative in (
+    "browser/Reynard/Client/Extensions/Notifications.swift",
+    "browser/Reynard/Client/Interface/Library/LibraryViewController.swift",
+    "browser/Reynard/Client/Interface/BrowserViewController.swift",
+    "browser/Reynard/Client/Interface/Chrome/BrowserChrome.swift",
+    "browser/Reynard/Client/Interface/Chrome/Toolbar/TopToolbar.swift",
+    "browser/Reynard/Client/Interface/Chrome/Toolbar/BottomToolbar.swift",
+):
+    source = (root / relative).read_text()
+    for forbidden in (
+        "appUpdateAvailable", "observeAppUpdateBadge", "markSettingsUpdateAvailable",
+        "applyUpdateMenuButtonBadge", "setMenuButtonIndicatesUpdate",
+    ):
+        if forbidden in source:
+            raise SystemExit(f"Update notification/badge reference remains in {relative}: {forbidden}")
+
+for path in root.rglob("*.swift"):
+    source = path.read_text()
+    for forbidden in (
+        "BrowserUpdates", "UpdateAvailableViewController", "showsNewUpdates",
+        "newUpdatesSwitch", "appUpdateAvailable", "applyUpdateMenuButtonBadge",
+        "markSettingsUpdateAvailable", "setMenuButtonIndicatesUpdate",
+    ):
+        if forbidden in source:
+            raise SystemExit(f"Residual updater dependency in {path.relative_to(root)}: {forbidden}")
+
+print("Obsolete updater/card/preferences/notification/badge implementation removed; performance and donation recommendations retained.")
+PY
