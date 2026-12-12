@@ -134,14 +134,19 @@ jobs:
         run: bash tools/prepare-gecko-obj-cache.sh "$GITHUB_WORKSPACE/upstream"
 
       - name: Restore Gecko object directory
-        uses: actions/cache@v4
+        id: gecko-obj-cache
+        uses: actions/cache/restore@v4
         with:
           path: upstream/engine/firefox/obj-*
           # Exact-match only: do not restore object files built with a different
           # Gecko tree, generated mozconfig, Xcode/SDK, or compiler toolchain.
           key: gecko-obj-v1-${{ hashFiles('gecko-build-fingerprint.txt') }}
 
+      - name: Report Gecko object-cache restore result
+        run: echo "Gecko object cache hit: ${{ steps.gecko-obj-cache.outputs.cache-hit }}"
+
       - name: Build Gecko
+        id: build-gecko
         working-directory: upstream
         env:
           CC: clang
@@ -157,6 +162,13 @@ jobs:
           echo "Gecko object directory:"
           find engine/firefox -maxdepth 1 -type d -name 'obj-*' -print
           du -sh engine/firefox/obj-* 2>/dev/null || true
+
+      - name: Save Gecko object directory for future runners
+        if: steps.build-gecko.outcome == 'success' && steps.gecko-obj-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: upstream/engine/firefox/obj-*
+          key: gecko-obj-v1-${{ hashFiles('gecko-build-fingerprint.txt') }}
 
       - name: Report Gecko compiler cache statistics
         if: always()
@@ -195,5 +207,6 @@ jobs:
             upstream-revision.txt
             gecko-revision.txt
             gecko-config-files.txt
+            gecko-build-fingerprint.txt
           if-no-files-found: error
           retention-days: 14
