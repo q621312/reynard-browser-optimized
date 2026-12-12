@@ -45,11 +45,13 @@ The script does not pass additional `--disable-*` feature switches. Therefore fe
 2. **Optional DOM APIs** — `dom/moz.build` lists WebGPU, MIDI, Gamepad, WebSerial, WebShare, WebTransport, VR, ONNX/ML, payments and other APIs. Each needs its configure flag, generated binding, component registration and runtime reference traced. Do not remove the whole DOM directory or bindings layer.
 3. **Media formats/codecs** — `dom/media/moz.build` lists multiple format and codec directories. WebCodecs, MP4, platform decoders, WebRTC, WebAudio, MSE and stream handling are protected. Any codec candidate must be shown absent from the user's required sites and disabled through supported build flags, not removed by deleting source directories.
 4. **Graphics backends** — `gfx/moz.build` lists multiple backends, while platform-specific files are selected in nested moz.build files. Retain uikit NativeLayerCA, IOSurface, WebRender, GPU video texture and IPC paths.
-5. **Remote/debugging features** — remote tooling may be guarded by `MOZ_HAS_REMOTE` and other flags. The app's no-remote-debugging requirement does not prove that Gecko's process IPC, remote tabs, or content/GPU process infrastructure can be removed.
+5. **Remote/debugging features** — the pinned `toolkit/moz.configure` sets `MOZ_HAS_REMOTE` only for gtk/windows/cocoa, so the uikit target does not build the toolkit remote component. However, `toolkit/toolkit.mozbuild` still includes `/devtools`; `MOZ_DEVTOOLS` defaults to `server`, and `devtools/moz.build` includes `server` on all targets (only the client is limited to `all`). The server tree contains socket, connector, actor and startup code. This is a concrete iOS package-trim candidate because the user does not need remote debugging, but exclude it only after a full pinned-source reference scan confirms no iOS app/runtime imports. Keep Gecko IPC/content/GPU process infrastructure; it is unrelated and required.
 
 ## Current disposition
 
 - Confirmed iOS-only trim already present: Native Messaging module and its two XPIDLs are guarded out for `MOZ_WIDGET_TOOLKIT == "uikit"`; other platforms retain them.
+- Confirmed platform guard: `MOZ_HAS_REMOTE` is false for `uikit`; the toolkit remote component is already excluded.
+- Newly identified candidate: `devtools/server` is still included in the iOS source graph despite `MOZ_DEVTOOLS=server` default; pending full source-reference scan before any iOS-only exclusion.
 - No additional Gecko module deletion is authorized by this inventory.
 - Next audit unit: resolve effective configure values for the exact iOS target, then trace toolkit component registrations and optional DOM API flags against the generated build graph.
 - A source-only validation pass cannot establish binary size, memory, CPU, thermal or startup improvements. Those require a later full build and device measurements.
