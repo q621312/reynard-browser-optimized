@@ -1050,8 +1050,7 @@ edit("browser/Reynard/Client/Interface/Homepage/HomepageRootViewController.swift
 edit("browser/Reynard/Client/Interface/Library/Settings/Sections/General/Homepage/HomepagePreferencesViewController.swift", [
     (r"^        case newUpdates\n", "", "new updates preference row", re.M),
     (r"^    private let newUpdatesSwitch = UISwitch\(\)\n", "", "new updates switch property", re.M),
-    (r"^            case \.newUpdates:\n                cell\.textLabel\?\.text = NSLocalizedString\(\"New Updates\", comment: \"\"\)\)\n                cell\.accessoryView = newUpdatesSwitch\n", "", "new updates preference cell", re.M),
-    (r"^        newUpdatesSwitch\.addTarget\(self, action: #selector\(newUpdatesSwitchDidChange\(_: \)\), for: \.valueChanged\)\n", "", "new updates switch target", re.M),
+    (r"^            case \.newUpdates:\n                cell\.textLabel\?\.text = NSLocalizedString\(\"New Updates\", comment: \"\"\)\n                cell\.accessoryView = newUpdatesSwitch\n", "", "new updates preference cell", re.M),
     (r"^        newUpdatesSwitch\.addTarget\(self, action: #selector\(newUpdatesSwitchDidChange\(_:\)\), for: \.valueChanged\)\n", "", "new updates switch target", re.M),
     (r"^        newUpdatesSwitch\.isOn = Prefs\.HomepageSettings\.showsNewUpdates\n", "", "new updates switch refresh", re.M),
     (r"^    @objc private func newUpdatesSwitchDidChange\(_ sender: UISwitch\) \{\n        Prefs\.HomepageSettings\.showsNewUpdates = sender\.isOn\n    \}[ \t]*\n", "", "new updates switch action", re.M),
