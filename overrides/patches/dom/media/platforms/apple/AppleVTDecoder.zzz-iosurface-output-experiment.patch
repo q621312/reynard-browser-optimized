@@ -1,20 +1,7 @@
 diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/apple/AppleVTDecoder.cpp
 --- a/dom/media/platforms/apple/AppleVTDecoder.cpp
 +++ b/dom/media/platforms/apple/AppleVTDecoder.cpp
-@@ -56,7 +56,11 @@ AppleVTDecoder::AppleVTDecoder(const VideoInfo& aConfig,
-       mKnowsCompositor(aKnowsCompositor)
- #ifdef MOZ_WIDGET_UIKIT
-       ,
--      mUseSoftwareImages(true)
-+      // Keep the existing planar-copy path by default on iOS. This opt-in
-+      // path lets VideoToolbox's IOSurface reach the compositor without
-+      // copying every decoded frame into a second image allocation.
-+      mUseSoftwareImages(!Preferences::GetBool(
-+          "media.apple.video-decoder.use-iosurface-output", false))
- #else
-       ,
-       mUseSoftwareImages(aKnowsCompositor &&
-@@ -88,5 +93,7 @@ AppleVTDecoder::AppleVTDecoder(const VideoInfo& aConfig,
+@@ -86,6 +86,8 @@ AppleVTDecoder::AppleVTDecoder(const VideoInfo& aConfig,
    MOZ_ASSERT(mStreamType != StreamType::Unknown);
    LOG("Creating AppleVTDecoder for {}x{} {} video, mMaxRefFrames={}",
        mDisplayWidth, mDisplayHeight, EnumValueToString(mStreamType),
@@ -22,15 +9,15 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/
 +  LOG("AppleVTDecoder: {} image output path",
 +      mUseSoftwareImages ? "planar-copy" : "IOSurface");
  }
-@@ -626,8 +633,17 @@ void AppleVTDecoder::OutputFrame(CVPixelBufferRef aImage,
+@@ -645,8 +647,17 @@ void AppleVTDecoder::OutputFrame(CVPixelBufferRef aImage,
  
      CFTypeRefPtr<IOSurfaceRef> surface =
          CFTypeRefPtr<IOSurfaceRef>::WrapUnderGetRule(
              CVPixelBufferGetIOSurface(aImage));
 -    MOZ_ASSERT(surface, "Decoder didn't return an IOSurface backed buffer");
 +    if (!surface) {
-+      LOG("AppleVTDecoder: IOSurface output requested but VideoToolbox "
-+          "returned a non-IOSurface frame");
++      LOG("AppleVTDecoder: compositor IOSurface path received a frame "
++          "without IOSurface backing");
 +      MonitorAutoLock mon(mMonitor);
 +      mPromise.RejectIfExists(
 +          MediaResult(NS_ERROR_DOM_MEDIA_DECODE_ERR,
