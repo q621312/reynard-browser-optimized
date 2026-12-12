@@ -980,6 +980,46 @@ PY
     continue
   fi
 
+  if [[ "$name" == "0021-remove-in-app-update-settings.patch" ]]; then
+    python3 - "$SOURCE_ROOT/browser/Reynard/Client/Interface/Library/Settings/SettingsViewController.swift" "$SOURCE_ROOT/browser/Reynard/Client/Interface/Library/Settings/Sections/Updates/UpdatesSettingsSection.swift" "$SOURCE_ROOT/browser/Reynard/Client/Interface/Library/Settings/Sections/Updates/UpdateReleaseNotesCell.swift" <<'PY'
+from pathlib import Path
+import re, sys
+
+settings = Path(sys.argv[1])
+source = settings.read_text()
+
+def sub_once(pattern, replacement, label, flags=0):
+    global source
+    updated, count = re.subn(pattern, replacement, source, count=1, flags=flags)
+    if count != 1:
+        raise SystemExit(f"Expected exactly one {label} in SettingsViewController.swift; found {count}")
+    source = updated
+
+sub_once(r"        case updates\\n", "", "updates section enum case")
+sub_once(r"            case \\.updates:\\n                return SettingsSectionText\\(headerTitle: NSLocalizedString\\(\\"Update Available\\", comment: \\"\\"\\)\\)\\n", "", "updates section title")
+sub_once(r"    private let updatesSection = UpdatesSettingsSection\\(\\)\\n", "", "updates section property")
+sub_once(r"    private var allowUpdate: Bool \\{.*?\\n    \\}\\n\\n", "", "allowUpdate computation", re.S)
+sub_once(r"        if !BrowserUpdates\\.shared\\.hasUpdate \\{\\n            hiddenSections\\.insert\\(\\.updates\\)\\n        \\}\\n\\n", "", "update visibility filter")
+sub_once(r"        case \\.updates:\\n            return updatesSection\\.rowCount\\(allowUpdate: allowUpdate\\)\\n", "", "updates row count")
+sub_once(r"        case \\.updates:\\n            return updatesSection\\.cell\\(\\n                at: indexPath\\.row,\\n                allowUpdate: allowUpdate,\\n                tintColor: view\\.tintColor\\n            \\)\\n", "", "updates cell")
+sub_once(r"        case \\.updates:\\n            updatesSection\\.selectRow\\(at: indexPath\\.row, allowUpdate: allowUpdate, from: self\\)\\n", "", "updates selection")
+sub_once(r"        case \\.updates where !allowUpdate:\\n            return updatesSection\\.unsupportedUpdatesFooterView\\(\\)\\n        case \\.updates where updatesSection\\.installedThroughTrollStore:\\n            return updatesSection\\.trollStoreFooterView\\(\\)\\n", "", "updates footer cases")
+sub_once(r"    override func tableView\\(_ tableView: UITableView, heightForRowAt indexPath: IndexPath\\) -> CGFloat \\{.*?\\n    \\}\\n\\n", "", "updates row height override", re.S)
+
+for forbidden in ("UpdatesSettingsSection", "UpdateReleaseNotesCell", "updatesSection", "allowUpdate", "BrowserUpdates.shared", ".updates"):
+    if forbidden in source:
+        raise SystemExit(f"Updater settings reference remains: {forbidden}")
+settings.write_text(source)
+
+for raw in sys.argv[2:]:
+    path = Path(raw)
+    if path.exists():
+        path.unlink()
+print("Removed in-app update settings/download UI and its two source files.")
+PY
+    continue
+  fi
+
   if git apply --reverse --check "$patch_file" >/dev/null 2>&1; then
     echo "Already applied: $name"
     continue
