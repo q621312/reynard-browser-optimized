@@ -78,7 +78,7 @@ for source in browser.rglob("*.swift"):
 
 # Confirm each module is built and registered only for non-UIKit targets.
 build = build_file.read_text()
-guard = re.compile(r'if CONFIG\\["MOZ_WIDGET_TOOLKIT"\\] != "uikit":\\s+EXTRA_JS_MODULES\\s*\\+=\\s*\\[')
+guard = re.compile(r'if CONFIG\["MOZ_WIDGET_TOOLKIT"\] != "uikit":\s+EXTRA_JS_MODULES\s*\+=\s*\[')
 if len(guard.findall(build)) != 1:
     raise SystemExit("Android-only GeckoView module build guard is missing or duplicated")
 for filename in modules:
