@@ -1083,14 +1083,7 @@ edit("browser/Reynard/Client/Interface/BrowserViewController.swift", [
     (r"^    @objc func applyUpdateMenuButtonBadge\(\) \{\n        browserChrome\.setMenuButtonIndicatesUpdate\(BrowserUpdates\.shared\.hasUpdate\)\n    \}\n[ \t]*\n", "", "browser update badge callback", re.M),
 ])
 
-# Donation visibility no longer needs to wait for an update card that no longer exists.
-donation = "browser/Reynard/Client/Interface/Homepage/Sections/Recommendations/DonationRecommendationViewController.swift"
-edit(donation, [
-    (r"^        observeUpdates\(\)\n", "", "donation update observer setup call", re.M),
-    (r"^    private func observeUpdates\(\) \{\n.*?^    \}\n[ \t]*\n", "", "donation update observer", re.M | re.S),
-    (r"^    @objc private func appUpdateAvailable\(\) \{\n        updateRecommendationState\(\)\n    \}\n[ \t]*\n", "", "donation update notification callback", re.M),
-    (r"        if UpdateAvailableViewController\.isRecommendationShown\(\n            isPrivateBrowsing: isPrivateBrowsing,\n            contentMode: contentMode\n        \) \{\n            return false\n        \}\n[ \t]*\n", "", "donation recommendation update-card suppression", 0),
-])
+# Donation UI was already removed by 0005; 0022 only removes its orphaned source file.
 
 # The toolbar badge API was only called by the removed update notification path.
 for relative, pattern, label in (
