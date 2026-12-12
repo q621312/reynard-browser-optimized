@@ -47,6 +47,7 @@ jobs:
           echo q | zsh ./tools/development/apply-patches.sh
           python3 "$GITHUB_WORKSPACE/tools/trim-geckoview-remote-debugger.py" "$PWD/engine/firefox"
           python3 "$GITHUB_WORKSPACE/tools/trim-gecko-devtools-server.py" "$PWD/engine/firefox"
+          python3 "$GITHUB_WORKSPACE/tools/trim-geckoview-android-only-modules.py" "$PWD/engine/firefox"
 
       - name: Apply app overrides after upstream patching
         run: |
