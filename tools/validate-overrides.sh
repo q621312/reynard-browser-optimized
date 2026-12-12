@@ -86,7 +86,7 @@ for identifier in 'com.r2' 'com.r2.Helper' 'com.r2.OpenIn'; do
   }
 done
 
- Remove third-party add-on management entry points while preserving Gecko's
+# Remove third-party add-on management entry points while preserving Gecko's
 # built-in Reader View event bridge and runtime.
 require "browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift" 'case .browsing'
 if grep -Fq 'case .addons' "$SOURCE_ROOT/browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift"; then
