@@ -116,6 +116,65 @@ if references:
         + ", ".join(references[:20])
     )
 
-print("UIKit Gecko build now passes --disable-webdriver; Remote Agent and Marionette are not built.")
+# Firefox browser/components/remotecontrol is also dedicated to the
+# WebDriver/Remote Agent feature. Keep it for desktop/Android targets, but do
+# not build or package its banner/server modules in the UIKit browser.
+browser_components_build = upstream / "engine/firefox/browser/components/moz.build"
+if not browser_components_build.is_file():
+    raise SystemExit("Missing browser/components/moz.build")
+components_source = browser_components_build.read_text()
+remotecontrol_entry = '    "remotecontrol",\\n'
+remotecontrol_guard = (
+    'if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":\\n'
+    '    DIRS += ["remotecontrol"]\\n'
+)
+if components_source.count(remotecontrol_entry) == 1 and remotecontrol_guard not in components_source:
+    components_source = components_source.replace(remotecontrol_entry, "", 1)
+    components_source += "\\n" + remotecontrol_guard
+    browser_components_build.write_text(components_source)
+elif components_source.count(remotecontrol_entry) == 0 and components_source.count(remotecontrol_guard) == 1:
+    pass
+else:
+    raise SystemExit("remotecontrol directory entry is neither pristine nor safely UIKit-guarded")
+
+if components_source.count(remotecontrol_guard) != 1:
+    raise SystemExit("remotecontrol directory is not excluded exactly once from UIKit")
+
+browser_glue = upstream / "engine/firefox/browser/components/BrowserGlue.sys.mjs"
+if not browser_glue.is_file():
+    raise SystemExit("Missing BrowserGlue.sys.mjs")
+glue = browser_glue.read_text()
+webdriver_block = glue.find("if (AppConstants.ENABLE_WEBDRIVER) {")
+remote_banner_ref = glue.find('RemoteControlBanner:\\n      "moz-src:///browser/components/remotecontrol/RemoteControlBanner.sys.mjs"')
+webdriver_block_end = glue.find("} else {", webdriver_block)
+if webdriver_block < 0 or remote_banner_ref < webdriver_block or webdriver_block_end < remote_banner_ref:
+    raise SystemExit("RemoteControlBanner import is no longer confined to ENABLE_WEBDRIVER")
+
+# No other production Gecko source may load the removed remotecontrol modules.
+external_refs = []
+for root_name in ("browser", "dom", "mobile", "toolkit", "remote"):
+    root = gecko / root_name
+    if not root.is_dir():
+        continue
+    for source in root.rglob("*"):
+        if not source.is_file() or source.suffix not in {".js", ".mjs", ".jsm", ".swift", ".java", ".kt"}:
+            continue
+        if source.is_relative_to(gecko / "browser/components/remotecontrol"):
+            continue
+        if any(part in test_parts for part in source.parts):
+            continue
+        try:
+            text = source.read_text(errors="replace")
+        except OSError:
+            continue
+        if "browser/components/remotecontrol/" in text or "RemoteControlBanner" in text or "RemoteControlServers" in text:
+            external_refs.append(source.relative_to(gecko).as_posix())
+if external_refs:
+    raise SystemExit("Unexpected remotecontrol runtime consumers outside its directory: " + ", ".join(external_refs[:20]))
+
+print("UIKit Gecko build passes --disable-webdriver; Remote Agent and Marionette are not built.")
+print("The browser/components/remotecontrol subtree is also excluded from UIKit; non-UIKit targets retain it.")
+print("GeckoViewTestUtils is retained for non-UIKit targets and excluded from the UIKit package.")
+print("Verified the Remote Agent shim is the only non-test GeckoViewTestUtils runtime consumer.")
 print("GeckoViewTestUtils is retained for non-UIKit targets and excluded from the UIKit package.")
 print("Verified the Remote Agent shim is the only non-test GeckoViewTestUtils runtime consumer.")
