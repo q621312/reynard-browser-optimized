@@ -8,6 +8,7 @@ gecko = Path(sys.argv[1]).resolve()
 upstream = gecko.parent.parent
 build_file = gecko / "mobile/shared/modules/geckoview/moz.build"
 startup_file = gecko / "mobile/shared/components/geckoview/GeckoViewStartup.sys.mjs"
+actor_build_file = gecko / "mobile/shared/actors/moz.build"
 
 modules = {
     "GeckoViewAIFeatures.sys.mjs": "GeckoViewAIFeatures",
@@ -15,6 +16,7 @@ modules = {
     "GeckoViewPageExtractor.sys.mjs": "GeckoViewPageExtractor",
     "GeckoViewTrackingDB.sys.mjs": "GeckoViewTrackingDB",
     "GeckoViewConsole.sys.mjs": "GeckoViewConsole",
+    "GeckoViewPushController.sys.mjs": "GeckoViewPushController",
 }
 events = (
     "GeckoView:AIFeature:",
@@ -22,6 +24,8 @@ events = (
     "GeckoView:PageExtractor:",
     "GeckoView:TrackingDB:",
     "geckoview.console.enabled",
+    "GeckoView:PushEvent",
+    "GeckoView:PushSubscriptionChanged",
 )
 
 build = build_file.read_text()
@@ -43,7 +47,23 @@ if build.count(marker) != 1:
 build = build.replace(marker, conditional)
 build_file.write_text(build)
 
+actor_build = actor_build_file.read_text()
+if actor_build.count('    "GeckoViewPushParent.sys.mjs",\\n') != 1:
+    raise SystemExit("Expected one GeckoViewPushParent actor build entry")
+actor_build = actor_build.replace('    "GeckoViewPushParent.sys.mjs",\\n', "")
+actor_marker = "]\\n\\nMOCHITEST_MANIFESTS"
+if actor_build.count(actor_marker) != 1:
+    raise SystemExit("Could not locate the unique shared actor build-list terminator")
+actor_build = actor_build.replace(actor_marker, "]\n\nif CONFIG[\"MOZ_WIDGET_TOOLKIT\"] != \"uikit\":\n    FINAL_TARGET_FILES.actors += [\n        \"GeckoViewPushParent.sys.mjs\",\n    ]\n\nMOCHITEST_MANIFESTS")
+actor_build_file.write_text(actor_build)
+
 startup = startup_file.read_text()
+push_actor_marker = '};\\n\\nconst JSWINDOWACTORS = {'
+if startup.count(push_actor_marker) != 1:
+    raise SystemExit("Could not uniquely locate GeckoView process actor registration")
+push_actor_replacement = '};\\n\\nif (Services.appinfo.widgetToolkit === "uikit") {\\n  delete JSPROCESSACTORS.GeckoViewPush;\\n}\\n\\nconst JSWINDOWACTORS = {'
+startup = startup.replace(push_actor_marker, push_actor_replacement)
+
 for filename, getter in modules.items():
     pattern = re.compile(
         r'^(?P<indent> +)GeckoViewUtils\.addLazyGetter\(this, "'
@@ -105,7 +125,7 @@ for source in browser.rglob("*.swift"):
 
 # Confirm each module is built and registered only for non-UIKit targets.
 build = build_file.read_text()
-guard = re.compile(r'if CONFIG\["MOZ_WIDGET_TOOLKIT"\] != "uikit":\s+EXTRA_JS_MODULES\s*\+=\s*\[[^\]]*GeckoViewAIFeatures\.sys\.mjs[^\]]*GeckoViewIPProtection\.sys\.mjs[^\]]*GeckoViewPageExtractor\.sys\.mjs[^\]]*GeckoViewTrackingDB\.sys\.mjs[^\]]*GeckoViewConsole\.sys\.mjs[^\]]*\]', re.DOTALL)
+guard = re.compile(r'if CONFIG\["MOZ_WIDGET_TOOLKIT"\] != "uikit":\s+EXTRA_JS_MODULES\s*\+=\s*\[[^\]]*GeckoViewAIFeatures\.sys\.mjs[^\]]*GeckoViewIPProtection\.sys\.mjs[^\]]*GeckoViewPageExtractor\.sys\.mjs[^\]]*GeckoViewTrackingDB\.sys\.mjs[^\]]*GeckoViewConsole\.sys\.mjs[^\]]*GeckoViewPushController\.sys\.mjs[^\]]*\]', re.DOTALL)
 if len(guard.findall(build)) != 1:
     raise SystemExit("Android-only GeckoView module build guard is missing or duplicated")
 for filename in modules:
@@ -125,6 +145,6 @@ for getter in modules.values():
     if guard_position < 0 or close_position < position:
         raise SystemExit(f"{getter} is not enclosed by the UIKit exclusion guard")
 
-print("Excluded five unused Android-only GeckoView bridge modules from UIKit builds.")
-print("Android builds retain all five module sources, build entries, and startup registrations.")
+print("Excluded six unused Android-only GeckoView bridge modules from UIKit builds.")
+print("Android builds retain all six module sources, build entries, and startup registrations.")
 print("Verified no iOS Swift caller uses the removed EventDispatcher APIs.")

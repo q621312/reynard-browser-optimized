@@ -123,6 +123,7 @@ android_only_modules = (
     "GeckoViewPageExtractor.sys.mjs",
     "GeckoViewTrackingDB.sys.mjs",
     "GeckoViewConsole.sys.mjs",
+    "GeckoViewPushController.sys.mjs",
 )
 gv_modules = require(
     "engine/firefox/mobile/shared/modules/geckoview/moz.build",
@@ -132,7 +133,7 @@ gv_modules = require(
     '"GeckoViewWebExtension.sys.mjs"',
 )
 import re
-android_guard = re.compile(r'if CONFIG\["MOZ_WIDGET_TOOLKIT"\] != "uikit":\s+EXTRA_JS_MODULES\s*\+=\s*\[[^\]]*GeckoViewAIFeatures\.sys\.mjs[^\]]*GeckoViewIPProtection\.sys\.mjs[^\]]*GeckoViewPageExtractor\.sys\.mjs[^\]]*GeckoViewTrackingDB\.sys\.mjs[^\]]*GeckoViewConsole\.sys\.mjs[^\]]*\]', re.DOTALL)
+android_guard = re.compile(r'if CONFIG\["MOZ_WIDGET_TOOLKIT"\] != "uikit":\s+EXTRA_JS_MODULES\s*\+=\s*\[[^\]]*GeckoViewAIFeatures\.sys\.mjs[^\]]*GeckoViewIPProtection\.sys\.mjs[^\]]*GeckoViewPageExtractor\.sys\.mjs[^\]]*GeckoViewTrackingDB\.sys\.mjs[^\]]*GeckoViewConsole\.sys\.mjs[^\]]*GeckoViewPushController\.sys\.mjs[^\]]*\]', re.DOTALL)
 if len(android_guard.findall(gv_modules)) != 1:
     raise SystemExit("Android-only GeckoView modules are not isolated in one UIKit guard")
 for name in android_only_modules:
@@ -147,6 +148,7 @@ for getter, filename in (
     ("GeckoViewPageExtractor", "GeckoViewPageExtractor.sys.mjs"),
     ("GeckoViewTrackingDB", "GeckoViewTrackingDB.sys.mjs"),
     ("GeckoViewConsole", "GeckoViewConsole.sys.mjs"),
+    ("GeckoViewPushController", "GeckoViewPushController.sys.mjs"),
 ):
     position = startup_source.find(f'GeckoViewUtils.addLazyGetter(this, "{getter}"')
     if position < 0 or startup_source.rfind('if (Services.appinfo.widgetToolkit !== "uikit") {', 0, position) < 0:
@@ -191,6 +193,27 @@ for source in browser_source.rglob("*.swift"):
     for event in ("GeckoView:AIFeature:", "GeckoView:IPProtection:", "GeckoView:PageExtractor:", "GeckoView:TrackingDB:", "geckoview.console.enabled"):
         if event in swift:
             raise SystemExit(f"iOS Swift source unexpectedly uses Android-only bridge {event}: {source}")
+
+# Android WebPush bridge is native-Android-only; do not package or register it on UIKit.
+actor_build = require("engine/firefox/mobile/shared/actors/moz.build",
+    'if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":',
+    '"GeckoViewPushParent.sys.mjs"')
+actor_guard = '''if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":
+    FINAL_TARGET_FILES.actors += [
+        "GeckoViewPushParent.sys.mjs",
+    ]'''
+if actor_build.count(actor_guard) != 1:
+    raise SystemExit("GeckoViewPushParent actor is not excluded exactly once from UIKit builds")
+startup_actor = read("engine/firefox/mobile/shared/components/geckoview/GeckoViewStartup.sys.mjs")
+if 'if (Services.appinfo.widgetToolkit === "uikit") {\\n  delete JSPROCESSACTORS.GeckoViewPush;\\n}' not in startup_actor:
+    raise SystemExit("GeckoViewPush process actor remains registered on UIKit")
+require("engine/firefox/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/WebPushController.java",
+    'dispatch("GeckoView:PushEvent"',
+    '"GeckoView:PushSubscriptionChanged"')
+for event in ("GeckoView:PushEvent", "GeckoView:PushSubscriptionChanged"):
+    for source in (upstream / "browser").rglob("*.swift"):
+        if event in source.read_text(errors="replace"):
+            raise SystemExit(f"iOS Swift source unexpectedly handles Android WebPush bridge {event}: {source}")
 
 # GeckoViewTestUtils has a GeckoView runtime consumer in Remote Protocol's
 # MobileTabBrowser shim. Keep it available; its name alone is not proof that it
