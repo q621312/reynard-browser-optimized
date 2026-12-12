@@ -280,3 +280,32 @@ for required in (
 print("Third-party add-on backup routes are disabled; built-in Reader View remains connected.")
 PY
 echo "All optimized app and Gecko source checks passed."
+
+# In-app updates are handled outside this TrollStore build. The settings UI and
+# its IPA download/install implementation must be absent, not merely hidden.
+python3 - "$SOURCE_ROOT" <<'PY'
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+settings_path = root / "browser/Reynard/Client/Interface/Library/Settings/SettingsViewController.swift"
+settings = settings_path.read_text()
+for forbidden in (
+    "UpdatesSettingsSection", "UpdateReleaseNotesCell", "updatesSection",
+    "allowUpdate", "BrowserUpdates.shared", ".updates",
+):
+    if forbidden in settings:
+        raise SystemExit(f"In-app update settings reference remains: {forbidden}")
+
+for relative in (
+    "browser/Reynard/Client/Interface/Library/Settings/Sections/Updates/UpdatesSettingsSection.swift",
+    "browser/Reynard/Client/Interface/Library/Settings/Sections/Updates/UpdateReleaseNotesCell.swift",
+):
+    if (root / relative).exists():
+        raise SystemExit(f"In-app update UI source was not removed: {relative}")
+
+for required in ("case .jit:", "case .general:", "case .privacy:", "case .dataManagement:", "case .advanced:", "case .about:"):
+    if required not in settings:
+        raise SystemExit(f"Non-update settings section was damaged: {required}")
+print("In-app update settings and IPA download UI removed; remaining settings sections retained.")
+PY
