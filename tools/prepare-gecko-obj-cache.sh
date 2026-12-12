@@ -40,6 +40,7 @@ EOF
   echo "target=$TARGET"
   echo "gecko_revision=$(git -C "$FIREFOX_DIR" rev-parse HEAD)"
   echo "gecko_source_diff_sha256=$(git -C "$FIREFOX_DIR" diff --binary HEAD | shasum -a 256 | awk '{print $1}')"
+  echo "build_gecko_script_sha256=$(shasum -a 256 "$UPSTREAM_DIR/tools/development/build-gecko.sh" | awk '{print $1}')"
   echo "mozconfig_sha256=$(shasum -a 256 "$TMP_MOZCONFIG" | awk '{print $1}')"
   echo "mozconfig_begin"
   cat "$TMP_MOZCONFIG"
