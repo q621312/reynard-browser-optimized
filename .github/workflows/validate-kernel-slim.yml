@@ -61,6 +61,7 @@ jobs:
         run: |
           bash tools/validate-overrides.sh "$GITHUB_WORKSPACE/upstream"
           python3 tools/audit-gecko-dependencies.py "$GITHUB_WORKSPACE/upstream"
+          python3 tools/validate-iosurface-video-path.py "$GITHUB_WORKSPACE/upstream/engine/firefox"
           python3 - "$GITHUB_WORKSPACE/upstream/engine/firefox/toolkit/components/extensions/moz.build" <<'PY'
           from pathlib import Path
           import sys
@@ -114,6 +115,7 @@ jobs:
               "tools/optimize-geckoview-layer-retention.py",
               "tools/inventory-geckoview-modules.py",
               "tools/audit-gecko-dependencies.py",
+              "tools/validate-iosurface-video-path.py",
           )
           for token in required:
               if token not in workflow:

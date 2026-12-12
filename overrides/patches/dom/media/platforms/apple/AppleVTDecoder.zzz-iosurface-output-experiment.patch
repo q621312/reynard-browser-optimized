@@ -1,0 +1,46 @@
+diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/apple/AppleVTDecoder.cpp
+--- a/dom/media/platforms/apple/AppleVTDecoder.cpp
++++ b/dom/media/platforms/apple/AppleVTDecoder.cpp
+@@ -56,8 +56,11 @@ AppleVTDecoder::AppleVTDecoder(const VideoInfo& aConfig,
+       mKnowsCompositor(aKnowsCompositor)
+ #ifdef MOZ_WIDGET_UIKIT
+       ,
+-      mUseSoftwareImages(true)
++      // Keep the existing planar-copy path by default on iOS. This opt-in
++      // path lets VideoToolbox's IOSurface reach the compositor without
++      // copying every decoded frame into a second image allocation.
++      mUseSoftwareImages(!Preferences::GetBool(
++          "media.apple.video-decoder.use-iosurface-output", false))
+ #else
+       ,
+       mUseSoftwareImages(aKnowsCompositor &&
+@@ -88,6 +91,8 @@ AppleVTDecoder::AppleVTDecoder(const VideoInfo& aConfig,
+   MOZ_ASSERT(mStreamType != StreamType::Unknown);
+   LOG("Creating AppleVTDecoder for {}x{} {} video, mMaxRefFrames={}",
+       mDisplayWidth, mDisplayHeight, EnumValueToString(mStreamType),
+       mMaxRefFrames);
++  LOG("AppleVTDecoder: {} image output path",
++      mUseSoftwareImages ? "planar-copy" : "IOSurface");
+ }
+@@ -626,10 +631,19 @@ void AppleVTDecoder::OutputFrame(CVPixelBufferRef aImage,
+     MaybeAttachCGColorSpace(aImage, mTransferFunction, mColorPrimaries);
+
+     CFTypeRefPtr<IOSurfaceRef> surface =
+         CFTypeRefPtr<IOSurfaceRef>::WrapUnderGetRule(
+-            CVPixelBufferGetIOSurface(aImage));
+-    MOZ_ASSERT(surface, "Decoder didn't return an IOSurface backed buffer");
++            CVPixelBufferGetIOSurface(aImage));
++    if (!surface) {
++      LOG("AppleVTDecoder: IOSurface output requested but VideoToolbox "
++          "returned a non-IOSurface frame");
++      MonitorAutoLock mon(mMonitor);
++      mPromise.RejectIfExists(
++          MediaResult(NS_ERROR_DOM_MEDIA_DECODE_ERR,
++                      RESULT_DETAIL("VideoToolbox frame has no IOSurface")),
++          __func__);
++      return;
++    }
+
+     RefPtr<MacIOSurface> macSurface =
+         new MacIOSurface(std::move(surface), mColorSpace, mTransferFunction,
+                          MacIOSurface::AllowAlpha::Yes);

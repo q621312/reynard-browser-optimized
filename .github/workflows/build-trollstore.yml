@@ -85,6 +85,7 @@ jobs:
         run: |
           bash tools/validate-overrides.sh "$GITHUB_WORKSPACE/upstream"
           python3 tools/audit-gecko-dependencies.py "$GITHUB_WORKSPACE/upstream"
+          python3 tools/validate-iosurface-video-path.py "$GITHUB_WORKSPACE/upstream/engine/firefox"
 
       - name: Verify source patch cleanliness
         working-directory: upstream
