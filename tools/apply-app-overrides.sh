@@ -998,13 +998,13 @@ def sub_once(pattern, replacement, label, flags=0):
 sub_once(r"        case updates\n", "", "updates section enum case")
 sub_once(r"            case \.updates:\n                return SettingsSectionText\(headerTitle: NSLocalizedString\(\"Update Available\", comment: \"\"\)\)\n", "", "updates section title")
 sub_once(r"    private let updatesSection = UpdatesSettingsSection\(\)\n", "", "updates section property")
-sub_once(r"    private var allowUpdate: Bool \{.*?\n    \}\n\n", "", "allowUpdate computation", re.S)
+sub_once(r"^    private var allowUpdate: Bool \{.*?^    \}[ \t]*\n", "", "allowUpdate computation", re.S | re.M)
 sub_once(r"        if !BrowserUpdates\.shared\.hasUpdate \{\n            hiddenSections\.insert\(\.updates\)\n        \}\n\n", "", "update visibility filter")
 sub_once(r"        case \.updates:\n            return updatesSection\.rowCount\(allowUpdate: allowUpdate\)\n", "", "updates row count")
 sub_once(r"        case \.updates:\n            return updatesSection\.cell\(\n                at: indexPath\.row,\n                allowUpdate: allowUpdate,\n                tintColor: view\.tintColor\n            \)\n", "", "updates cell")
 sub_once(r"        case \.updates:\n            updatesSection\.selectRow\(at: indexPath\.row, allowUpdate: allowUpdate, from: self\)\n", "", "updates selection")
 sub_once(r"        case \.updates where !allowUpdate:\n            return updatesSection\.unsupportedUpdatesFooterView\(\)\n        case \.updates where updatesSection\.installedThroughTrollStore:\n            return updatesSection\.trollStoreFooterView\(\)\n", "", "updates footer cases")
-sub_once(r"    override func tableView\(_ tableView: UITableView, heightForRowAt indexPath: IndexPath\) -> CGFloat \{.*?\n    \}\n\n", "", "updates row height override", re.S)
+sub_once(r"^    override func tableView\(_ tableView: UITableView, heightForRowAt indexPath: IndexPath\) -> CGFloat \{.*?^    \}[ \t]*\n", "", "updates row height override", re.S | re.M)
 
 for forbidden in ("UpdatesSettingsSection", "UpdateReleaseNotesCell", "updatesSection", "allowUpdate", "BrowserUpdates.shared", ".updates"):
     if forbidden in source:
