@@ -938,6 +938,48 @@ PY
     continue
   fi
 
+  # The browser is sideloaded through TrollStore; remove the built-in updater's
+  # network fetch, version parsing, and IPA deletion side effect. Keep inert UI
+  # properties so any remaining hidden update views compile without networking.
+  if [[ "$name" == "0020-remove-browser-update-network-check.patch" ]]; then
+    python3 - "$SOURCE_ROOT/browser/Reynard/Client/Startup/BrowserUpdates.swift" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text()
+required_old = (
+    "private static let sourceURL = \"https://github.com/minh-ton/reynard-browser/releases/download/0.0.1-a1/source.json\"",
+    "private func fetchUpdates() {",
+    "private static func isVersion(",
+    "try? FileManager.default.removeItem(at: sideloadIPA)",
+)
+stub = """// Updates are managed externally for this TrollStore build. Keep the
+// properties consumed by legacy UI code, but perform no network or file I/O.
+import Foundation
+
+final class BrowserUpdates {
+    static let shared = BrowserUpdates()
+
+    private(set) var hasUpdate = false
+    private(set) var latestVersion = \"\"
+    private(set) var sourceData: Data?
+    var cachedReleaseNotes: NSAttributedString?
+
+    private init() {}
+}
+"""
+if all(token not in source for token in required_old) and "final class BrowserUpdates" in source and "private init() {}" in source:
+    print("Already applied: 0020-remove-browser-update-network-check.patch")
+    raise SystemExit(0)
+if not all(token in source for token in required_old):
+    raise SystemExit("BrowserUpdates source did not match the audited upstream network updater; refusing replacement")
+path.write_text(stub)
+print("Applied: 0020-remove-browser-update-network-check.patch (network updater replaced with inert compatibility stub)")
+PY
+    continue
+  fi
+
   if git apply --reverse --check "$patch_file" >/dev/null 2>&1; then
     echo "Already applied: $name"
     continue
