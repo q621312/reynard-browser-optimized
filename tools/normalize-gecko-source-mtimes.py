@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Make unchanged Gecko checkout files older than cached build outputs.
+"""Keep restored Gecko objects incremental without reusing stale patched objects.
 
-GitHub-hosted runners create fresh checkout mtimes. Without normalizing them,
-make-based Gecko builds can treat every source file as newer than restored
-object files and rebuild far more than the actual source changes require.
-Modified tracked files and untracked files retain their fresh mtimes.
+Fresh checkout mtimes are normalized only for paths unchanged both now and in
+the source state that produced the restored object directory. Paths modified
+in either state retain fresh mtimes so changed or reverted patches rebuild.
 """
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -20,27 +20,45 @@ root = Path(sys.argv[1]).resolve()
 if not (root / ".git").exists():
     raise SystemExit(f"Not a Git checkout: {root}")
 
+workspace = Path(os.environ.get("GITHUB_WORKSPACE", Path.cwd()))
+state_file = workspace / "gecko-obj-cache-state.json"
+previous_paths: set[str] = set()
+if state_file.is_file():
+    previous = json.loads(state_file.read_text())
+    previous_paths = set(previous.get("paths", []))
+    if previous.get("gecko_revision") != subprocess.check_output(
+        ["git", "-C", str(root), "rev-parse", "HEAD"], text=True
+    ).strip():
+        raise SystemExit("Restored Gecko object state has a different Gecko revision")
+
 tracked = subprocess.check_output(
     ["git", "-C", str(root), "ls-files", "-z"]
 ).split(b"\0")
-changed = set(
-    subprocess.check_output(
+modified = {
+    os.fsdecode(p) for p in subprocess.check_output(
         ["git", "-C", str(root), "diff", "--name-only", "-z", "HEAD"]
-    ).split(b"\0")
-)
+    ).split(b"\0") if p
+}
+untracked = {
+    os.fsdecode(p) for p in subprocess.check_output(
+        ["git", "-C", str(root), "ls-files", "--others", "--exclude-standard", "-z"]
+    ).split(b"\0") if p
+}
+protected = previous_paths | modified | untracked
 
-# A fixed old timestamp makes unchanged checkout files older than cached
-# object files while preserving fresh mtimes on patched/modified files.
 baseline = 946684800  # 2000-01-01T00:00:00Z
 normalized = 0
 for raw in tracked:
-    if not raw or raw in changed:
+    if not raw:
         continue
-    path = root / os.fsdecode(raw)
+    rel = os.fsdecode(raw)
+    if rel in protected:
+        continue
+    path = root / rel
     if not path.is_file() or path.is_symlink():
         continue
     os.utime(path, (baseline, baseline), follow_symlinks=False)
     normalized += 1
 
-print(f"Normalized {normalized} unchanged tracked Gecko source files.")
-print(f"Preserved mtimes for {len(changed) - (1 if b'' in changed else 0)} modified/deleted tracked paths.")
+print(f"Normalized {normalized} unchanged Gecko source files.")
+print(f"Preserved fresh mtimes for {len(protected)} current/previous changed paths.")
