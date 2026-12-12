@@ -143,6 +143,68 @@ for path in root.rglob("*.swift"):
 print("Dead third-party coordinator/router and address-bar add-on menu removed; normal page menu and downloads remain.")
 PY
 
+# Orphaned third-party add-on management, permission, popup, update, and backup
+# implementation is deleted after all entry points have been removed.
+python3 - "$SOURCE_ROOT" <<'PY'
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+removed = (
+    "browser/Reynard/Client/Interface/Addons/AddonErrorPresentation.swift",
+    "browser/Reynard/Client/Interface/Addons/AddonIconLoader.swift",
+    "browser/Reynard/Client/Interface/Addons/AddonPermissionPromptViewController.swift",
+    "browser/Reynard/Client/Interface/Addons/AddonPermissionSupport.swift",
+    "browser/Reynard/Client/Interface/Addons/AddonPopupViewController.swift",
+    "browser/Reynard/Client/Interface/Addons/AddonUpdateCoordinator.swift",
+    "browser/Reynard/Client/Interface/Library/Settings/Sections/General/Addons/AddonsPreferencesViewController.swift",
+    "browser/Reynard/Client/Interface/Library/Settings/Sections/General/Addons/AddonDetails/AddonDetailsPreferencesViewController.swift",
+    "browser/Reynard/Client/Interface/Library/Settings/Sections/General/Addons/AddonInformation/AddonInformationPreferencesViewController.swift",
+    "browser/Reynard/Client/Interface/Library/Settings/Sections/General/Addons/AddonPermissions/AddonPermissionsPreferencesViewController.swift",
+    "browser/Reynard/Client/UserData/Addons/AddonCatalog.swift",
+    "browser/Reynard/Client/UserData/Addons/AddonDataFile.swift",
+    "browser/Reynard/Client/UserData/Addons/AddonDataModels.swift",
+    "browser/Reynard/Client/UserData/Addons/AddonExporter.swift",
+    "browser/Reynard/Client/UserData/Addons/AddonImporter.swift",
+    "browser/Reynard/Client/UserData/Addons/AddonVersionOrder.swift",
+    "browser/Reynard/Client/Utilities/SVGIconRenderer.swift",
+)
+for relative in removed:
+    if (root / relative).exists():
+        raise SystemExit(f"Orphaned third-party add-on source was not removed: {relative}")
+
+utils = (root / "browser/Reynard/Client/Interface/Library/Settings/Sections/DataManagement/Import+Export/ImportExportViewUtils.swift").read_text()
+if "AddonDataError" in utils:
+    raise SystemExit("Dead add-on data error presentation remains in ImportExportViewUtils.swift")
+if "Archive.ArchiveError" not in utils:
+    raise SystemExit("Normal ZIP archive error presentation was accidentally removed")
+
+for path in root.rglob("*.swift"):
+    source = path.read_text()
+    for forbidden in (
+        "AddonErrorPresenter", "AddonIconLoader", "AddonPermissionSupport",
+        "AddonPermissionPromptViewController", "AddonPopupViewController",
+        "AddonUpdateCoordinator", "AddonDetailsPreferencesViewController",
+        "AddonInformationPreferencesViewController", "AddonPermissionsPreferencesViewController",
+        "AddonCatalog", "AddonDataFile", "AddonDataError", "AddonDataRecord",
+        "AddonDataMetadata", "AddonExporter", "AddonImporter", "AddonVersionOrder",
+        "SVGIconRenderer",
+    ):
+        if forbidden in source:
+            raise SystemExit(f"Residual dead add-on dependency in {path.relative_to(root)}: {forbidden}")
+
+reader = (root / "browser/Reynard/Client/SessionManagement/ReaderMode/ReaderModeController.swift").read_text()
+for required in (
+    'private static let extensionID = "readerview@mozac.org"',
+    "AddonRuntime.shared.ensureBuiltIn(",
+    "session.setAddonMessageDelegate(",
+    "AddonPortDelegate",
+):
+    if required not in reader:
+        raise SystemExit(f"Built-in Reader View runtime was damaged by add-on UI removal: {required}")
+print("Orphaned add-on UI/data implementation removed; ZIP export handling and built-in Reader View remain.")
+PY
+
 # Third-party add-on backup routes are removed; Reader View remains built in.
 python3 - "$SOURCE_ROOT" <<'PY'
 from pathlib import Path
