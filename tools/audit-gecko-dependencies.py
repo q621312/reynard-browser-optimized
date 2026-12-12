@@ -64,7 +64,8 @@ require("engine/firefox/xpcom/moz.build",
 require("engine/firefox/dom/media/moz.build",
     '"platforms"', '"webcodecs"', '"webrtc"', '"webaudio"', '"mediasource"')
 require("engine/firefox/dom/media/platforms/moz.build",
-    'if CONFIG["MOZ_APPLEMEDIA"]', '"AppleVTDecoder.cpp"', '"VideoToolbox"', '"CoreMedia"')
+    'if CONFIG["MOZ_APPLEMEDIA"]', '"apple/AppleVTDecoder.cpp"',
+    '"-framework VideoToolbox"', '"-framework CoreMedia"')
 require("engine/firefox/gfx/moz.build",
     '"layers"', '"webrender_bindings"', '"skia"', '"gl"')
 require("engine/firefox/gfx/layers/moz.build",
