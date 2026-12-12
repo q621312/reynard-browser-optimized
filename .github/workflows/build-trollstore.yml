@@ -159,6 +159,7 @@ jobs:
         run: |
           test -n "$(find engine/firefox -maxdepth 1 -type d -name 'obj-*' -print -quit)"
           test "$(git -C engine/firefox rev-parse HEAD)" = "$(cat "$GITHUB_WORKSPACE/gecko-revision.txt")"
+          grep -Fx "gecko_revision=$(cat "$GITHUB_WORKSPACE/gecko-revision.txt")" "$GITHUB_WORKSPACE/gecko-build-fingerprint.txt"
           echo "Gecko object directory:"
           find engine/firefox -maxdepth 1 -type d -name 'obj-*' -print
           du -sh engine/firefox/obj-* 2>/dev/null || true
