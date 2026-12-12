@@ -78,6 +78,7 @@ jobs:
           python3 tools/trim-geckoview-remote-debugger.py "$GITHUB_WORKSPACE/upstream/engine/firefox"
           python3 tools/trim-gecko-devtools-server.py "$GITHUB_WORKSPACE/upstream/engine/firefox"
           python3 tools/trim-geckoview-android-only-modules.py "$GITHUB_WORKSPACE/upstream/engine/firefox"
+          python3 tools/trim-ios-webdriver.py "$GITHUB_WORKSPACE/upstream"
           python3 tools/optimize-geckoview-layer-retention.py "$GITHUB_WORKSPACE/upstream/engine/firefox"
           python3 tools/inventory-geckoview-modules.py "$GITHUB_WORKSPACE/upstream/engine/firefox"
 

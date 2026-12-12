@@ -28,7 +28,7 @@ def require(path, *tokens):
 build = require("tools/development/build-gecko.sh",
     "--enable-application=mobile/ios", "--target=$TARGET", "--enable-ios-target=13.0",
     "--enable-optimize", "--enable-release", "--enable-rust-simd", "--enable-lto",
-    "--disable-debug", "--disable-tests", "--enable-bootstrap")
+    "--disable-debug", "--disable-tests", "--disable-webdriver", "--enable-bootstrap")
 for forbidden in ("--disable-dom", "--disable-js", "--disable-network"):
     if forbidden in build:
         raise SystemExit(f"Unexpected unsafe build switch: {forbidden}")
@@ -97,7 +97,43 @@ if "NativeMessaging.sys.mjs" not in extensions:
 # Distinguish the platform remote component from DevTools' optional remote server.
 toolkit_config = require("engine/firefox/toolkit/moz.configure",
     'if toolkit in ("gtk", "windows", "cocoa")', 'set_config("MOZ_HAS_REMOTE", has_remote)')
-require("engine/firefox/toolkit/toolkit.mozbuild", '"/devtools"', 'if CONFIG["ENABLE_WEBDRIVER"]')
+toolkit_build = require("engine/firefox/toolkit/toolkit.mozbuild", '"/devtools"', 'if CONFIG["ENABLE_WEBDRIVER"]', '"/remote"', '"/testing/marionette"')
+webdriver_guard = '''if CONFIG["ENABLE_WEBDRIVER"]:
+    DIRS += [
+        "/remote",
+        "/testing/firefox-ui",
+        "/testing/marionette",'''
+if toolkit_build.count(webdriver_guard) != 1:
+    raise SystemExit("Remote Agent and Marionette are not isolated behind one WebDriver build guard")
+if build.count('--disable-webdriver') != 1:
+    raise SystemExit("iOS Gecko build must emit --disable-webdriver exactly once")
+if '--disable-webdriver' not in toolkit_config or 'set_config("ENABLE_WEBDRIVER", webdriver)' not in toolkit_config:
+    raise SystemExit("Pinned Gecko WebDriver configure option or output changed")
+# Browser Remote Control UI/server modules are only imported by BrowserGlue
+# inside ENABLE_WEBDRIVER. The UIKit profile disables WebDriver, so omit this
+# entire browser/components subtree as well.
+browser_components = require(
+    "engine/firefox/browser/components/moz.build",
+    'if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":',
+    'DIRS += ["remotecontrol"]',
+)
+if browser_components.count('    "remotecontrol",') != 0:
+    raise SystemExit("remotecontrol remains in the unconditional browser/components directory list")
+browser_glue = require(
+    "engine/firefox/browser/components/BrowserGlue.sys.mjs",
+    "if (AppConstants.ENABLE_WEBDRIVER) {",
+    'RemoteControlBanner:\n      "moz-src:///browser/components/remotecontrol/RemoteControlBanner.sys.mjs"',
+)
+glue_guard = browser_glue.find("if (AppConstants.ENABLE_WEBDRIVER) {")
+glue_ref = browser_glue.find("RemoteControlBanner:")
+glue_end = browser_glue.find("} else {", glue_guard)
+if glue_guard < 0 or glue_ref < glue_guard or glue_end < glue_ref:
+    raise SystemExit("RemoteControlBanner import is not guarded by ENABLE_WEBDRIVER")
+remotecontrol_build = require(
+    "engine/firefox/browser/components/remotecontrol/moz.build",
+    '"RemoteControlBanner.sys.mjs"',
+    '"RemoteControlServers.sys.mjs"',
+)
 devtools = require("engine/firefox/devtools/moz.build",
     '"platform"', '"shared"', '"startup"', 'if CONFIG["MOZ_DEVTOOLS"] == "all"')
 require("engine/firefox/toolkit/moz.configure", 'default="server"', 'choices=("all", "server")')
@@ -220,15 +256,20 @@ for event in ("GeckoView:PushEvent", "GeckoView:PushSubscriptionChanged"):
 # is test-only. This guard prevents repeating the unsafe packaging trim.
 test_helper = require(
     "engine/firefox/mobile/shared/modules/geckoview/moz.build",
+    'if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":',
     '"GeckoViewTestUtils.sys.mjs"',
 )
+test_helper_guard = '''if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":
+    EXTRA_JS_MODULES += [
+        "GeckoViewTestUtils.sys.mjs",
+    ]'''
+if test_helper.count(test_helper_guard) != 1:
+    raise SystemExit("GeckoViewTestUtils is not excluded exactly once from UIKit builds")
 mobile_tab_browser = require(
     "engine/firefox/remote/shared/MobileTabBrowser.sys.mjs",
     'GeckoViewTabUtil: "resource://gre/modules/GeckoViewTestUtils.sys.mjs"',
     "lazy.GeckoViewTabUtil.createNewTab(uriString)",
 )
-if test_helper.count('"GeckoViewTestUtils.sys.mjs"') != 1:
-    raise SystemExit("Required GeckoViewTestUtils build entry is missing or duplicated")
 
 # On UIKit, do not pin inactive tab compositor layers in memory. Keep the
 # browser active-state semantics and Android anti-flicker behavior unchanged.
@@ -253,5 +294,6 @@ require("engine/firefox/toolkit/components/moz.build",
 print("Pinned Gecko revision:", actual)
 print("iOS arm64 profile: mobile/ios, release+LTO+Rust SIMD, tests/debug disabled.")
 print("Protected: DOM/JS/JIT, network/TLS, XPCOM, media/WebCodecs/WebRTC, Apple VideoToolbox, WebRender/NativeLayerCA/IOSurface, Reader View runtime.")
-print("Platform remote component and unused DevTools server are excluded on uikit; other targets retain DevTools server.")
+print("WebDriver/Marionette/Remote Agent and GeckoViewTestUtils are excluded from UIKit; other targets retain them.")
+print("DevTools server is excluded on uikit; core DOM/JS/JIT, media, storage, and built-in Reader View remain.")
 print("Toolkit diagnostics and optional DOM/media APIs remain trace candidates only; no modules were removed.")
