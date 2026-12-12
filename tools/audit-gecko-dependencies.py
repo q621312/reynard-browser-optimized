@@ -107,7 +107,10 @@ if devtools.count(server_guard) != 1:
 require("engine/firefox/devtools/server/moz.build", '"connectors"', '"socket"', '"actors"')
 mobile_modules = require("engine/firefox/mobile/shared/modules/moz.build",
     'if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":', '"dbg-browser-actors.js"')
-actor_guard = 'if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":\\n    MOZ_SRC_FILES += [\\n        "dbg-browser-actors.js",\\n    ]'
+actor_guard = """if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":
+    MOZ_SRC_FILES += [
+        "dbg-browser-actors.js",
+    ]"""
 if mobile_modules.count(actor_guard) != 1:
     raise SystemExit("Android-only browser actor module is not excluded exactly once from UIKit builds")
 
