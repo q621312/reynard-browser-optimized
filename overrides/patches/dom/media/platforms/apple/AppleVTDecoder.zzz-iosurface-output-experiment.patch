@@ -9,7 +9,7 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/
 +  LOG("AppleVTDecoder: {} image output path",
 +      mUseSoftwareImages ? "planar-copy" : "IOSurface");
  }
-@@ -645,8 +647,17 @@ void AppleVTDecoder::OutputFrame(CVPixelBufferRef aImage,
+@@ -645,10 +647,18 @@ void AppleVTDecoder::OutputFrame(CVPixelBufferRef aImage,
  
      CFTypeRefPtr<IOSurfaceRef> surface =
          CFTypeRefPtr<IOSurfaceRef>::WrapUnderGetRule(
