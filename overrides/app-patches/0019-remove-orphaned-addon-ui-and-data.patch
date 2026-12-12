@@ -1,0 +1,4 @@
+# Marker patch: guarded transformation in tools/apply-app-overrides.sh removes
+# orphaned third-party add-on settings, permission/popup/update UI, and backup
+# import/export implementation after their entry points have been removed.
+# Built-in Gecko runtime and Reader View are intentionally preserved.
