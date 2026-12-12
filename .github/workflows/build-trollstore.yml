@@ -137,7 +137,9 @@ jobs:
         id: gecko-obj-cache
         uses: actions/cache/restore@v4
         with:
-          path: upstream/engine/firefox/obj-*
+          path: |
+            upstream/engine/firefox/obj-*
+            gecko-obj-cache-state.json
           # Restore only from a cache with the same Gecko revision, mozconfig,
           # Xcode/SDK, runner, and compiler toolchain. Source changes are rebuilt
           # incrementally after source mtimes are normalized below.
@@ -169,6 +171,9 @@ jobs:
           echo "Gecko object directory:"
           find engine/firefox -maxdepth 1 -type d -name 'obj-*' -print
           du -sh engine/firefox/obj-* 2>/dev/null || true
+
+      - name: Record Gecko source state represented by object directory
+        run: python3 tools/record-gecko-obj-cache-state.py "$GITHUB_WORKSPACE/upstream/engine/firefox" "$GITHUB_WORKSPACE/gecko-obj-cache-state.json"
 
       - name: Measure Gecko object directory for cache quota
         id: gecko-obj-size
@@ -230,5 +235,6 @@ jobs:
             gecko-config-files.txt
             gecko-build-compatibility.txt
             gecko-source-state.txt
+            gecko-obj-cache-state.json
           if-no-files-found: error
           retention-days: 14
