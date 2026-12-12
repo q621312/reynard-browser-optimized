@@ -13,7 +13,7 @@ if not build_file.is_file() or not startup_file.is_file():
 
 build = build_file.read_text()
 startup = startup_file.read_text()
-modules = sorted(set(re.findall(r'"([A-Za-z0-9_.-]+\\.sys\\.mjs)"', build)))
+modules = sorted(set(re.findall(r'"([A-Za-z0-9_.-]+\.sys\.mjs)"', build)))
 if not modules:
     raise SystemExit("No GeckoView JS modules found in moz.build")
 
