@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the opt-in UIKit VideoToolbox IOSurface output experiment."""
+"""Validate the existing UIKit VideoToolbox IOSurface output path."""
 from pathlib import Path
 import sys
 
@@ -12,21 +12,27 @@ def read(relative):
     return path.read_text()
 
 decoder = read("dom/media/platforms/apple/AppleVTDecoder.cpp")
-if decoder.count('mUseSoftwareImages(!Preferences::GetBool(\n          "media.apple.video-decoder.use-iosurface-output", false))') != 1:
-    raise SystemExit("UIKit IOSurface output must remain opt-in and default OFF.")
-if '#include "mozilla/Preferences.h"' not in decoder:
-    raise SystemExit("AppleVTDecoder preference access include is missing.")
-if "mUseSoftwareImages(true)" in decoder:
-    raise SystemExit("Unconditional UIKit software-image output remains.")
+# The upstream Reynard Gecko patch already enables IOSurface images on
+# physical UIKit devices when a non-software WebRender compositor is present.
+# Preserve that selection policy; do not add a second preference that can
+# accidentally force software copies on every iOS device.
+uikit = decoder.split("#ifdef MOZ_WIDGET_UIKIT", 1)[1].split("#else", 1)[0]
+if "mUseSoftwareImages(!aKnowsCompositor ||" not in uikit:
+    raise SystemExit("UIKit compositor-aware IOSurface selection was lost.")
+if "WebRenderCompositor::SOFTWARE" not in uikit:
+    raise SystemExit("UIKit software-compositor fallback was lost.")
 if 'LOG("AppleVTDecoder: {} image output path"' not in decoder:
     raise SystemExit("Decoder initialization must report the selected image output path.")
 if "VideoData::CreateAndCopyData(" not in decoder:
-    raise SystemExit("The original planar-copy fallback path was removed.")
+    raise SystemExit("The software planar-copy fallback path was removed.")
 if "CVPixelBufferGetIOSurface(aImage)" not in decoder:
     raise SystemExit("IOSurface output extraction is missing.")
 if "VideoToolbox frame has no IOSurface" not in decoder:
     raise SystemExit("Missing IOSurface must be rejected safely.")
-if decoder.index("if (!surface)") < decoder.index("WrapUnderGetRule("):
+surface_read = decoder.index("CVPixelBufferGetIOSurface(aImage)")
+null_check = decoder.index("if (!surface)", surface_read)
+surface_use = decoder.index("new MacIOSurface(std::move(surface)", null_check)
+if not surface_read < null_check < surface_use:
     raise SystemExit("IOSurface null check must follow acquisition and precede surface use.")
 
 output = decoder.split("CFDictionaryRef AppleVTDecoder::CreateOutputConfiguration()", 1)[1]
@@ -46,4 +52,4 @@ webrender = read("gfx/webrender_bindings/moz.build")
 if 'if CONFIG["MOZ_WIDGET_TOOLKIT"] in ("cocoa", "uikit"):' not in webrender or "RenderMacIOSurfaceTextureHost.cpp" not in webrender:
     raise SystemExit("WebRender IOSurface texture host is not guarded into the UIKit build.")
 
-print("UIKit IOSurface output is opt-in/default-OFF; planar fallback, null-surface guard, IOSurface texture path, and UIKit build entries are present.")
+print("UIKit compositor-selected IOSurface output, software-compositor fallback, planar-copy path, null-surface guard, and IOSurface build entries are present.")
