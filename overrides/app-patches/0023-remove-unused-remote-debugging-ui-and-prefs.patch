@@ -1,0 +1,1 @@
+# Marker patch: remove unused remote-debugging UI and runtime preferences; Gecko remote debugger is already excluded on UIKit.

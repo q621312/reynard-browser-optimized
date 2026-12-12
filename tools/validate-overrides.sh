@@ -247,6 +247,30 @@ for required in (
         raise SystemExit(f"Built-in Reader View integration is missing: {required}")
 print("Third-party add-on backup routes are disabled; built-in Reader View remains connected.")
 PY
+
+# Remote debugging is not a supported feature in this TrollStore build.
+advanced="$SOURCE_ROOT/browser/Reynard/Client/Interface/Library/Settings/Sections/Advanced/AdvancedSettingsSection.swift"
+runtime="$SOURCE_ROOT/browser/Reynard/Client/Preferences/RuntimePreferences.swift"
+prefs="$SOURCE_ROOT/browser/Reynard/Client/Preferences/BrowserPreferences.swift"
+if grep -Eq 'case \.developer|DeveloperPreferencesViewController' "$advanced"; then
+  echo "Remote debugging settings entry remains exposed." >&2
+  exit 1
+fi
+grep -Fq 'case .compatibility:' "$advanced" || { echo "Compatibility settings entry was removed." >&2; exit 1; }
+if grep -Eq 'RemoteDebuggingSettingController|devtools\.debugger\.remote-enabled' "$runtime" "$prefs"; then
+  echo "Remote debugging runtime preference remains active." >&2
+  exit 1
+fi
+for file in \
+  "$SOURCE_ROOT/browser/Reynard/Client/Interface/Library/Settings/Sections/Advanced/Developer/DeveloperPreferencesViewController.swift" \
+  "$SOURCE_ROOT/browser/Reynard/Client/Interface/Library/Settings/Sections/Advanced/Developer/RemoteDebuggingSettingController.swift"; do
+  if grep -Eq 'remoteDebugging|RemoteDebugging|devtools\.debugger' "$file"; then
+    echo "Dead remote-debugging implementation remains in $file." >&2
+    exit 1
+  fi
+done
+echo "Remote debugging UI and runtime preferences removed; Compatibility settings retained."
+
 echo "All optimized app and Gecko source checks passed."
 
 # In-app updates are handled outside this TrollStore build. The settings UI and

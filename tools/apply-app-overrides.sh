@@ -1108,6 +1108,46 @@ PY
     continue
   fi
 
+  if [[ "$name" == "0023-remove-unused-remote-debugging-ui-and-prefs.patch" ]]; then
+    python3 - "$SOURCE_ROOT" <<'PY'
+from pathlib import Path
+import re, sys
+
+root = Path(sys.argv[1])
+
+def edit(relative, operations):
+    path = root / relative
+    source = path.read_text()
+    for pattern, replacement, label, flags in operations:
+        updated, count = re.subn(pattern, replacement, source, count=1, flags=flags)
+        if count != 1:
+            raise SystemExit(f"Expected exactly one {label} in {relative}; found {count}")
+        source = updated
+    path.write_text(source)
+
+edit("browser/Reynard/Client/Interface/Library/Settings/Sections/Advanced/AdvancedSettingsSection.swift", [
+    (r"(?m)^\s*case developer\s*\n", "", "developer settings row", 0),
+    (r"(?s)\s*case \.developer:\s*return SettingsViewUtils\.disclosureCell\(title: NSLocalizedString\(\"Developer\", comment: \"\"\)\)\s*", "\n", "developer settings cell", 0),
+    (r"(?s)\s*case \.developer:\s*let destination = DeveloperPreferencesViewController\(\)\s*viewController\.navigationController\?\.pushViewController\(destination, animated: true\)\s*", "\n", "developer settings navigation", 0),
+])
+
+edit("browser/Reynard/Client/Preferences/RuntimePreferences.swift", [
+    (r"\n\s*// Remote Debugging\s*\n\s*RemoteDebuggingSettingController\.applyRemoteDebugging\(\)\s*", "\n", "runtime remote-debugging preference application", 0),
+])
+
+edit("browser/Reynard/Client/Preferences/BrowserPreferences.swift", [
+    (r"(?m)^\s*key\(\"DeveloperSettings\", \"remoteDebuggingEnabled\"\): false,\s*\n", "", "remote-debugging enabled default", 0),
+    (r"(?m)^\s*key\(\"DeveloperSettings\", \"remoteDebuggingPort\"\): 6000,\s*\n", "", "remote-debugging port default", 0),
+    (r"(?s)    // MARK: - Developer\s*\n    struct DeveloperSettings \{.*?^    \}\s*\n", "", "DeveloperSettings accessors", re.M),
+])
+
+(root / "browser/Reynard/Client/Interface/Library/Settings/Sections/Advanced/Developer/DeveloperPreferencesViewController.swift").write_text("// Remote debugging UI removed from the optimized iOS build.\n")
+(root / "browser/Reynard/Client/Interface/Library/Settings/Sections/Advanced/Developer/RemoteDebuggingSettingController.swift").write_text("// Remote debugging runtime integration removed from the optimized iOS build.\n")
+print("Removed remote-debugging settings entry, UI implementation, persisted preferences, and runtime preference application.")
+PY
+    continue
+  fi
+
   if git apply --reverse --check "$patch_file" >/dev/null 2>&1; then
     echo "Already applied: $name"
     continue
