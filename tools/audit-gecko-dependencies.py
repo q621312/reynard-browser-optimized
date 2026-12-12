@@ -109,6 +109,31 @@ if build.count('--disable-webdriver') != 1:
     raise SystemExit("iOS Gecko build must emit --disable-webdriver exactly once")
 if '--disable-webdriver' not in toolkit_config or 'set_config("ENABLE_WEBDRIVER", webdriver)' not in toolkit_config:
     raise SystemExit("Pinned Gecko WebDriver configure option or output changed")
+# Browser Remote Control UI/server modules are only imported by BrowserGlue
+# inside ENABLE_WEBDRIVER. The UIKit profile disables WebDriver, so omit this
+# entire browser/components subtree as well.
+browser_components = require(
+    "engine/firefox/browser/components/moz.build",
+    'if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":',
+    'DIRS += ["remotecontrol"]',
+)
+if browser_components.count('    "remotecontrol",') != 0:
+    raise SystemExit("remotecontrol remains in the unconditional browser/components directory list")
+browser_glue = require(
+    "engine/firefox/browser/components/BrowserGlue.sys.mjs",
+    "if (AppConstants.ENABLE_WEBDRIVER) {",
+    'RemoteControlBanner:\\n      "moz-src:///browser/components/remotecontrol/RemoteControlBanner.sys.mjs"',
+)
+glue_guard = browser_glue.find("if (AppConstants.ENABLE_WEBDRIVER) {")
+glue_ref = browser_glue.find("RemoteControlBanner:")
+glue_end = browser_glue.find("} else {", glue_guard)
+if glue_guard < 0 or glue_ref < glue_guard or glue_end < glue_ref:
+    raise SystemExit("RemoteControlBanner import is not guarded by ENABLE_WEBDRIVER")
+remotecontrol_build = require(
+    "engine/firefox/browser/components/remotecontrol/moz.build",
+    '"RemoteControlBanner.sys.mjs"',
+    '"RemoteControlServers.sys.mjs"',
+)
 devtools = require("engine/firefox/devtools/moz.build",
     '"platform"', '"shared"', '"startup"', 'if CONFIG["MOZ_DEVTOOLS"] == "all"')
 require("engine/firefox/toolkit/moz.configure", 'default="server"', 'choices=("all", "server")')
