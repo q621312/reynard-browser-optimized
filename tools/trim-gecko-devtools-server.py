@@ -81,7 +81,10 @@ if result.returncode not in (0, 1):
 if result.stdout.strip():
     raise SystemExit("Unexpected runtime references to DevTools server outside excluded paths:\n" + result.stdout)
 
-build_script = (gecko / "tools/development/build-gecko.sh").read_text()
+build_script_path = gecko.parent.parent / "tools/development/build-gecko.sh"
+if not build_script_path.is_file():
+    raise SystemExit(f"Missing Reynard iOS build script: {build_script_path}")
+build_script = build_script_path.read_text()
 if "--enable-backgroundtasks" in build_script:
     raise SystemExit("Background tasks are enabled; their DevTools server actor reference must be audited separately")
 
