@@ -173,9 +173,13 @@ mobile_tab_browser = require(
 if test_helper.count('"GeckoViewTestUtils.sys.mjs"') != 1:
     raise SystemExit("Required GeckoViewTestUtils build entry is missing or duplicated")
 
-# Inventory candidates only; do not treat these directory entries as removal approval.
-require("engine/firefox/toolkit/components/moz.build",
-    '"aboutmemory"', '"aboutprocesses"', '"downloads"', '"extensions"', '"reader"', '"remote"')
+# Keep memory diagnostics and browser runtime foundations; the standalone
+# about:processes page is excluded only from UIKit after its consumers are audited.
+toolkit_components = require("engine/firefox/toolkit/components/moz.build",
+    '"aboutmemory"', '"downloads"', '"extensions"', '"reader"', '"remote"',
+    'if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":\n    DIRS += ["aboutprocesses"]')
+if toolkit_components.count('"aboutprocesses"') != 1:
+    raise SystemExit("about:processes is not isolated behind exactly one non-UIKit build guard")
 
 print("Pinned Gecko revision:", actual)
 print("iOS arm64 profile: mobile/ios, release+LTO+Rust SIMD, tests/debug disabled.")
