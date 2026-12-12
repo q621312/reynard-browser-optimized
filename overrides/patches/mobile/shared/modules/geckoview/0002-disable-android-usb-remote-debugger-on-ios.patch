@@ -1,7 +1,7 @@
 diff --git a/mobile/shared/modules/geckoview/moz.build b/mobile/shared/modules/geckoview/moz.build
 --- a/mobile/shared/modules/geckoview/moz.build
 +++ b/mobile/shared/modules/geckoview/moz.build
-@@ -26,7 +26,6 @@
+@@ -26,19 +26,23 @@
      "GeckoViewProcessHangMonitor.sys.mjs",
      "GeckoViewProgress.sys.mjs",
      "GeckoViewPushController.sys.mjs",
@@ -9,7 +9,12 @@ diff --git a/mobile/shared/modules/geckoview/moz.build b/mobile/shared/modules/g
      "GeckoViewSelectionAction.sys.mjs",
      "GeckoViewSessionStore.sys.mjs",
      "GeckoViewSettings.sys.mjs",
-@@ -39,6 +38,11 @@
+     "GeckoViewStorageController.sys.mjs",
+     "GeckoViewTab.sys.mjs",
+     "GeckoViewTelemetry.sys.mjs",
+     "GeckoViewTestUtils.sys.mjs",
+     "GeckoViewTrackingDB.sys.mjs",
+     "GeckoViewTranslations.sys.mjs",
      "GeckoViewUtils.sys.mjs",
      "GeckoViewWebExtension.sys.mjs",
      "LoadURIDelegate.sys.mjs",
