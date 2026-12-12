@@ -105,6 +105,11 @@ server_guard = 'if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":\n    DIRS += ["serve
 if devtools.count(server_guard) != 1:
     raise SystemExit("DevTools server is not excluded exactly once from UIKit builds")
 require("engine/firefox/devtools/server/moz.build", '"connectors"', '"socket"', '"actors"')
+mobile_modules = require("engine/firefox/mobile/shared/modules/moz.build",
+    'if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":', '"dbg-browser-actors.js"')
+actor_guard = 'if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":\\n    MOZ_SRC_FILES += [\\n        "dbg-browser-actors.js",\\n    ]'
+if mobile_modules.count(actor_guard) != 1:
+    raise SystemExit("Android-only browser actor module is not excluded exactly once from UIKit builds")
 
 # Inventory candidates only; do not treat these directory entries as removal approval.
 require("engine/firefox/toolkit/components/moz.build",
