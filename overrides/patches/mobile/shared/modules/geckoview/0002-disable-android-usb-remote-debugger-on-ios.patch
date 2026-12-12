@@ -9,7 +9,7 @@ diff --git a/mobile/shared/modules/geckoview/moz.build b/mobile/shared/modules/g
      "GeckoViewSelectionAction.sys.mjs",
      "GeckoViewSessionStore.sys.mjs",
      "GeckoViewSettings.sys.mjs",
-@@ -40,5 +39,9 @@
+@@ -40,5 +39,10 @@
      "GeckoViewUtils.sys.mjs",
      "GeckoViewWebExtension.sys.mjs",
      "LoadURIDelegate.sys.mjs",
@@ -24,7 +24,7 @@ diff --git a/mobile/shared/modules/geckoview/moz.build b/mobile/shared/modules/g
 diff --git a/mobile/shared/components/geckoview/GeckoViewStartup.sys.mjs b/mobile/shared/components/geckoview/GeckoViewStartup.sys.mjs
 --- a/mobile/shared/components/geckoview/GeckoViewStartup.sys.mjs
 +++ b/mobile/shared/components/geckoview/GeckoViewStartup.sys.mjs
-@@ -343,16 +343,19 @@
+@@ -343,17 +343,20 @@
        case "profile-after-change": {
 -        GeckoViewUtils.addLazyGetter(this, "GeckoViewRemoteDebugger", {
 -          module: "resource://gre/modules/GeckoViewRemoteDebugger.sys.mjs",
