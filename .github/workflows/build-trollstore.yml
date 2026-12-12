@@ -138,12 +138,18 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: upstream/engine/firefox/obj-*
-          # Exact-match only: do not restore object files built with a different
-          # Gecko tree, generated mozconfig, Xcode/SDK, or compiler toolchain.
-          key: gecko-obj-v1-${{ hashFiles('gecko-build-fingerprint.txt') }}
+          # Restore only from a cache with the same Gecko revision, mozconfig,
+          # Xcode/SDK, runner, and compiler toolchain. Source changes are rebuilt
+          # incrementally after source mtimes are normalized below.
+          key: gecko-obj-v2-${{ hashFiles('gecko-build-compatibility.txt') }}-${{ hashFiles('gecko-source-state.txt') }}-${{ github.run_id }}
+          restore-keys: |
+            gecko-obj-v2-${{ hashFiles('gecko-build-compatibility.txt') }}-
 
       - name: Report Gecko object-cache restore result
-        run: echo "Gecko object cache hit: ${{ steps.gecko-obj-cache.outputs.cache-hit }}"
+        run: echo "Gecko object cache exact hit: ${{ steps.gecko-obj-cache.outputs.cache-hit }}"
+
+      - name: Normalize unchanged Gecko source timestamps
+        run: python3 tools/normalize-gecko-source-mtimes.py "$GITHUB_WORKSPACE/upstream/engine/firefox"
 
       - name: Build Gecko
         id: build-gecko
@@ -169,7 +175,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: upstream/engine/firefox/obj-*
-          key: gecko-obj-v1-${{ hashFiles('gecko-build-fingerprint.txt') }}
+          key: gecko-obj-v2-${{ hashFiles('gecko-build-compatibility.txt') }}-${{ hashFiles('gecko-source-state.txt') }}-${{ github.run_id }}
 
       - name: Report Gecko compiler cache statistics
         if: always()
@@ -208,6 +214,7 @@ jobs:
             upstream-revision.txt
             gecko-revision.txt
             gecko-config-files.txt
-            gecko-build-fingerprint.txt
+            gecko-build-compatibility.txt
+            gecko-source-state.txt
           if-no-files-found: error
           retention-days: 14
