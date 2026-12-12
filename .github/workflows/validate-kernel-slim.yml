@@ -116,7 +116,8 @@ jobs:
           for token in required:
               if token not in workflow:
                   raise SystemExit(f"Official TIPA build is missing validated Gecko step: {token}")
-          if "on:\\n  workflow_dispatch:" not in workflow:
+          trigger_block = workflow.split("jobs:", 1)[0]
+          if "workflow_dispatch:" not in trigger_block or "push:" in trigger_block:
               raise SystemExit("TIPA build must remain manual-only until source optimization is complete")
           print("Official manual TIPA build applies and audits the same Gecko trims as source validation.")
           PY
