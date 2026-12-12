@@ -126,6 +126,21 @@ jobs:
       - name: Set up sccache
         uses: mozilla-actions/sccache-action@v0.0.11
 
+      - name: Prepare Gecko object-cache fingerprint
+        env:
+          CC: clang
+          CXX: clang++
+          LD: ld64.lld
+        run: bash tools/prepare-gecko-obj-cache.sh "$GITHUB_WORKSPACE/upstream"
+
+      - name: Restore Gecko object directory
+        uses: actions/cache@v4
+        with:
+          path: upstream/engine/firefox/obj-*
+          # Exact-match only: do not restore object files built with a different
+          # Gecko tree, generated mozconfig, Xcode/SDK, or compiler toolchain.
+          key: gecko-obj-v1-${{ hashFiles('gecko-build-fingerprint.txt') }}
+
       - name: Build Gecko
         working-directory: upstream
         env:
@@ -133,6 +148,15 @@ jobs:
           CXX: clang++
           LD: ld64.lld
         run: ./tools/development/build-gecko.sh --use-sccache --auto-clobber
+
+      - name: Verify Gecko object directory and source revision
+        working-directory: upstream
+        run: |
+          test -n "$(find engine/firefox -maxdepth 1 -type d -name 'obj-*' -print -quit)"
+          test "$(git -C engine/firefox rev-parse HEAD)" = "$(cat "$GITHUB_WORKSPACE/gecko-revision.txt")"
+          echo "Gecko object directory:"
+          find engine/firefox -maxdepth 1 -type d -name 'obj-*' -print
+          du -sh engine/firefox/obj-* 2>/dev/null || true
 
       - name: Report Gecko compiler cache statistics
         if: always()
