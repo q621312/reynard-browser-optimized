@@ -122,7 +122,6 @@ android_only_modules = (
     "GeckoViewIPProtection.sys.mjs",
     "GeckoViewPageExtractor.sys.mjs",
     "GeckoViewTrackingDB.sys.mjs",
-    "GeckoViewStorageController.sys.mjs",
     "GeckoViewConsole.sys.mjs",
 )
 gv_modules = require(
@@ -133,7 +132,7 @@ gv_modules = require(
     '"GeckoViewWebExtension.sys.mjs"',
 )
 import re
-android_guard = re.compile(r'if CONFIG\["MOZ_WIDGET_TOOLKIT"\] != "uikit":\s+EXTRA_JS_MODULES\s*\+=\s*\[[^\]]*GeckoViewAIFeatures\.sys\.mjs[^\]]*GeckoViewIPProtection\.sys\.mjs[^\]]*GeckoViewPageExtractor\.sys\.mjs[^\]]*GeckoViewTrackingDB\.sys\.mjs[^\]]*GeckoViewStorageController\.sys\.mjs[^\]]*GeckoViewConsole\.sys\.mjs[^\]]*\]', re.DOTALL)
+android_guard = re.compile(r'if CONFIG\["MOZ_WIDGET_TOOLKIT"\] != "uikit":\s+EXTRA_JS_MODULES\s*\+=\s*\[[^\]]*GeckoViewAIFeatures\.sys\.mjs[^\]]*GeckoViewIPProtection\.sys\.mjs[^\]]*GeckoViewPageExtractor\.sys\.mjs[^\]]*GeckoViewTrackingDB\.sys\.mjs[^\]]*GeckoViewConsole\.sys\.mjs[^\]]*\]', re.DOTALL)
 if len(android_guard.findall(gv_modules)) != 1:
     raise SystemExit("Android-only GeckoView modules are not isolated in one UIKit guard")
 for name in android_only_modules:
@@ -147,7 +146,6 @@ for getter, filename in (
     ("GeckoViewIPProtection", "GeckoViewIPProtection.sys.mjs"),
     ("GeckoViewPageExtractor", "GeckoViewPageExtractor.sys.mjs"),
     ("GeckoViewTrackingDB", "GeckoViewTrackingDB.sys.mjs"),
-    ("GeckoViewStorageController", "GeckoViewStorageController.sys.mjs"),
     ("GeckoViewConsole", "GeckoViewConsole.sys.mjs"),
 ):
     position = startup_source.find(f'GeckoViewUtils.addLazyGetter(this, "{getter}"')
@@ -155,17 +153,29 @@ for getter, filename in (
         raise SystemExit(f"{getter} startup registration is not guarded for non-uikit builds")
 if '"GeckoViewTranslations.sys.mjs"' not in gv_modules or '"GeckoViewWebExtension.sys.mjs"' not in gv_modules:
     raise SystemExit("Required translation or built-in WebExtension runtime was removed")
-storage_java = require(
-    "engine/firefox/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/StorageController.java",
-    "GeckoView:ClearData",
-    "GeckoView:GetAllPermissions",
-)
 console_java = require(
     "engine/firefox/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoRuntimeSettings.java",
     "geckoview.console.enabled",
 )
-if not storage_java or not console_java:
-    raise SystemExit("Android StorageController/console bridge implementation was unexpectedly removed")
+if not console_java:
+    raise SystemExit("Android GeckoView console bridge implementation was unexpectedly removed")
+storage_module = require(
+    "engine/firefox/mobile/shared/modules/geckoview/moz.build",
+    '"GeckoViewStorageController.sys.mjs"',
+)
+storage_startup = read("engine/firefox/mobile/shared/components/geckoview/GeckoViewStartup.sys.mjs")
+storage_getter = storage_startup.find('GeckoViewUtils.addLazyGetter(this, "GeckoViewStorageController"')
+if storage_module.count('"GeckoViewStorageController.sys.mjs"') != 1 or storage_getter < 0:
+    raise SystemExit("Required GeckoViewStorageController module or startup registration is missing")
+if storage_startup.rfind('if (Services.appinfo.widgetToolkit !== "uikit") {', 0, storage_getter) >= 0:
+    raise SystemExit("GeckoViewStorageController must remain available on UIKit")
+ios_storage = require(
+    "browser/GeckoView/Controllers/GeckoStorageController.swift",
+    "GeckoView:ClearData",
+    "GeckoView:ClearHostData",
+)
+if not ios_storage:
+    raise SystemExit("Reynard iOS storage-clear bridge was unexpectedly removed")
 console_pref_position = startup_source.find('name: "geckoview.console.enabled"')
 if console_pref_position < 0 or startup_source.rfind(
     'if (Services.appinfo.widgetToolkit !== "uikit") {', 0, console_pref_position

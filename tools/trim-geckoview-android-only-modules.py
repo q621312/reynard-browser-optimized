@@ -14,7 +14,6 @@ modules = {
     "GeckoViewIPProtection.sys.mjs": "GeckoViewIPProtection",
     "GeckoViewPageExtractor.sys.mjs": "GeckoViewPageExtractor",
     "GeckoViewTrackingDB.sys.mjs": "GeckoViewTrackingDB",
-    "GeckoViewStorageController.sys.mjs": "GeckoViewStorageController",
     "GeckoViewConsole.sys.mjs": "GeckoViewConsole",
 }
 events = (
@@ -22,14 +21,6 @@ events = (
     "GeckoView:IPProtection:",
     "GeckoView:PageExtractor:",
     "GeckoView:TrackingDB:",
-    "GeckoView:ClearData",
-    "GeckoView:ClearSessionContextData",
-    "GeckoView:ClearHostData",
-    "GeckoView:ClearBaseDomainData",
-    "GeckoView:GetAllPermissions",
-    "GeckoView:GetPermissionsByURI",
-    "GeckoView:SetPermission",
-    "GeckoView:SetPermissionByURI",
     "geckoview.console.enabled",
 )
 
@@ -114,7 +105,7 @@ for source in browser.rglob("*.swift"):
 
 # Confirm each module is built and registered only for non-UIKit targets.
 build = build_file.read_text()
-guard = re.compile(r'if CONFIG\["MOZ_WIDGET_TOOLKIT"\] != "uikit":\s+EXTRA_JS_MODULES\s*\+=\s*\[[^\]]*GeckoViewAIFeatures\.sys\.mjs[^\]]*GeckoViewIPProtection\.sys\.mjs[^\]]*GeckoViewPageExtractor\.sys\.mjs[^\]]*GeckoViewTrackingDB\.sys\.mjs[^\]]*GeckoViewStorageController\.sys\.mjs[^\]]*GeckoViewConsole\.sys\.mjs[^\]]*\]', re.DOTALL)
+guard = re.compile(r'if CONFIG\["MOZ_WIDGET_TOOLKIT"\] != "uikit":\s+EXTRA_JS_MODULES\s*\+=\s*\[[^\]]*GeckoViewAIFeatures\.sys\.mjs[^\]]*GeckoViewIPProtection\.sys\.mjs[^\]]*GeckoViewPageExtractor\.sys\.mjs[^\]]*GeckoViewTrackingDB\.sys\.mjs[^\]]*GeckoViewConsole\.sys\.mjs[^\]]*\]', re.DOTALL)
 if len(guard.findall(build)) != 1:
     raise SystemExit("Android-only GeckoView module build guard is missing or duplicated")
 for filename in modules:
@@ -134,6 +125,6 @@ for getter in modules.values():
     if guard_position < 0 or close_position < position:
         raise SystemExit(f"{getter} is not enclosed by the UIKit exclusion guard")
 
-print("Excluded six unused Android-only GeckoView bridge modules from UIKit builds.")
-print("Android builds retain all six module sources, build entries, and startup registrations.")
+print("Excluded five unused Android-only GeckoView bridge modules from UIKit builds.")
+print("Android builds retain all five module sources, build entries, and startup registrations.")
 print("Verified no iOS Swift caller uses the removed EventDispatcher APIs.")
