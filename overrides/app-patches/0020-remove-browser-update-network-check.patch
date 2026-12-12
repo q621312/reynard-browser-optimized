@@ -1,0 +1,3 @@
+# Marker patch: replace BrowserUpdates with a zero-network compatibility stub.
+# The external TrollStore workflow remains responsible for app updates.
+# Keep the existing UI-facing properties inert so no unrelated settings UI breaks.
