@@ -123,14 +123,14 @@ browser_components_build = upstream / "engine/firefox/browser/components/moz.bui
 if not browser_components_build.is_file():
     raise SystemExit("Missing browser/components/moz.build")
 components_source = browser_components_build.read_text()
-remotecontrol_entry = '    "remotecontrol",\\n'
+remotecontrol_entry = '    "remotecontrol",\n'
 remotecontrol_guard = (
-    'if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":\\n'
-    '    DIRS += ["remotecontrol"]\\n'
+    'if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":\n'
+    '    DIRS += ["remotecontrol"]\n'
 )
 if components_source.count(remotecontrol_entry) == 1 and remotecontrol_guard not in components_source:
     components_source = components_source.replace(remotecontrol_entry, "", 1)
-    components_source += "\\n" + remotecontrol_guard
+    components_source += "\n" + remotecontrol_guard
     browser_components_build.write_text(components_source)
 elif components_source.count(remotecontrol_entry) == 0 and components_source.count(remotecontrol_guard) == 1:
     pass
@@ -145,7 +145,7 @@ if not browser_glue.is_file():
     raise SystemExit("Missing BrowserGlue.sys.mjs")
 glue = browser_glue.read_text()
 webdriver_block = glue.find("if (AppConstants.ENABLE_WEBDRIVER) {")
-remote_banner_ref = glue.find('RemoteControlBanner:\\n      "moz-src:///browser/components/remotecontrol/RemoteControlBanner.sys.mjs"')
+remote_banner_ref = glue.find('RemoteControlBanner:\n      "moz-src:///browser/components/remotecontrol/RemoteControlBanner.sys.mjs"')
 webdriver_block_end = glue.find("} else {", webdriver_block)
 if webdriver_block < 0 or remote_banner_ref < webdriver_block or webdriver_block_end < remote_banner_ref:
     raise SystemExit("RemoteControlBanner import is no longer confined to ENABLE_WEBDRIVER")
@@ -174,7 +174,5 @@ if external_refs:
 
 print("UIKit Gecko build passes --disable-webdriver; Remote Agent and Marionette are not built.")
 print("The browser/components/remotecontrol subtree is also excluded from UIKit; non-UIKit targets retain it.")
-print("GeckoViewTestUtils is retained for non-UIKit targets and excluded from the UIKit package.")
-print("Verified the Remote Agent shim is the only non-test GeckoViewTestUtils runtime consumer.")
 print("GeckoViewTestUtils is retained for non-UIKit targets and excluded from the UIKit package.")
 print("Verified the Remote Agent shim is the only non-test GeckoViewTestUtils runtime consumer.")
