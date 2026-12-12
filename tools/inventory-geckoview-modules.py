@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inventory GeckoView JS modules and platform consumers; never removes code."""
+"""Classify GeckoView module build scope and real source consumers; never removes code."""
 from pathlib import Path
 import re
 import sys
@@ -11,10 +11,25 @@ startup_file = gecko / "mobile/shared/components/geckoview/GeckoViewStartup.sys.
 if not build_file.is_file() or not startup_file.is_file():
     raise SystemExit("Missing GeckoView module inventory inputs")
 
-build = build_file.read_text()
+build_lines = build_file.read_text().splitlines()
 startup = startup_file.read_text()
-modules = sorted(set(re.findall(r'"([A-Za-z0-9_.-]+\.sys\.mjs)"', build)))
-if not modules:
+entries = {}
+for index, line in enumerate(build_lines):
+    match = re.fullmatch(r'\s*"([A-Za-z0-9_.-]+\.sys\.mjs)",\s*', line)
+    if not match:
+        continue
+    filename = match.group(1)
+    indent = len(line) - len(line.lstrip())
+    guarded = False
+    for prior in range(index - 1, -1, -1):
+        candidate = build_lines[prior]
+        if candidate.strip() and len(candidate) - len(candidate.lstrip()) <= indent:
+            if candidate.strip() == 'if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":':
+                guarded = True
+            break
+    entries.setdefault(filename, []).append("non-uikit-only" if guarded else "unconditional")
+
+if not entries:
     raise SystemExit("No GeckoView JS modules found in moz.build")
 
 def source_files(root, suffixes):
@@ -24,38 +39,56 @@ def source_files(root, suffixes):
 
 android_files = source_files(gecko / "mobile/android", {".java", ".kt", ".js", ".mjs"})
 ios_files = source_files(upstream / "browser", {".swift"}) + source_files(gecko / "mobile/ios", {".swift"})
-shared_files = source_files(gecko / "mobile/shared", {".js", ".mjs"})
+shared_files = source_files(gecko / "mobile/shared", {".js", ".mjs", ".jsm"})
 
-def consumers(files, needles):
+def references(files, needles, excluded=()):
     found = []
     for path in files:
+        if path in excluded:
+            continue
         try:
             content = path.read_text(errors="replace")
         except OSError:
             continue
         if any(needle in content for needle in needles):
-            base = gecko if gecko in path.parents else upstream
-            found.append(path.relative_to(base).as_posix())
-    return found
+            root = gecko if gecko in path.parents else upstream
+            found.append(path.relative_to(root).as_posix())
+    return sorted(found)
 
-candidates = []
-for filename in modules:
-    stem = filename.removesuffix(".sys.mjs")
-    needles = (filename, stem)
-    android = consumers(android_files, needles)
-    ios = consumers(ios_files, needles)
-    shared = consumers(shared_files, needles)
-    getter = f'addLazyGetter(this, "{stem}"' in startup
-    if android and not ios:
-        candidates.append((filename, getter, android, shared))
-
-print(f"GeckoView module inventory: {len(modules)} build entries")
+print(f"GeckoView module inventory: {len(entries)} unique modules; {sum(map(len, entries.values()))} build entries")
 print(f"Android source files scanned: {len(android_files)}; iOS Swift files scanned: {len(ios_files)}; shared JS files scanned: {len(shared_files)}")
-print("Potential Android-only candidates (inventory only; no deletion authorized):")
-for filename, getter, android, shared in candidates:
-    print(f"- {filename}: startup_lazy_getter={getter}; Android consumers={len(android)}; shared JS mentions={len(shared)}")
-    for path in android[:5]:
-        print(f"    Android: {path}")
-    for path in shared[:5]:
-        print(f"    Shared: {path}")
-print("Candidate list is evidence for manual dependency review, not proof of safe removal.")
+print("Classification: build scope + startup registration + external source references; no deletion is authorized.")
+for filename in sorted(entries):
+    stem = filename.removesuffix(".sys.mjs")
+    module_path = gecko / "mobile/shared/modules/geckoview" / filename
+    needles = (filename, stem)
+    android_refs = references(android_files, needles, (module_path,))
+    ios_refs = references(ios_files, needles)
+    shared_refs = references(
+        shared_files, needles,
+        (module_path, startup_file),
+    )
+    startup_getter = bool(re.search(
+        r'GeckoViewUtils\.addLazyGetter\(this,\s*["\']' + re.escape(stem) + r'["\']',
+        startup,
+    ))
+    test_refs = [p for p in android_refs if re.search(r'(^|/)(test|tests|androidTest)(/|$)', p, re.I)]
+    runtime_refs = [p for p in android_refs if p not in test_refs]
+    if len(entries[filename]) > 1:
+        raise SystemExit(f"Duplicate GeckoView build entries: {filename}: {entries[filename]}")
+    print(
+        f"- {filename}: build={entries[filename][0]}; "
+        f"startup_lazy_getter={startup_getter}; "
+        f"Android_runtime={len(runtime_refs)}; Android_test={len(test_refs)}; "
+        f"iOS_Swift={len(ios_refs)}; shared_JS_external={len(shared_refs)}"
+    )
+    for label, refs in (
+        ("Android runtime", runtime_refs),
+        ("Android test", test_refs),
+        ("iOS Swift", ios_refs),
+        ("shared JS", shared_refs),
+    ):
+        for item in refs[:4]:
+            print(f"    {label}: {item}")
+
+print("Important: textual references are leads, not proof; inspect imports, message registration, and runtime call paths before trimming.")
