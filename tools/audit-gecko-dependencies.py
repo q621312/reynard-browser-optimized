@@ -69,7 +69,7 @@ require("engine/firefox/dom/media/platforms/moz.build",
 require("engine/firefox/gfx/moz.build",
     '"layers"', '"webrender_bindings"', '"skia"', '"gl"')
 require("engine/firefox/gfx/layers/moz.build",
-    'in ("cocoa", "uikit")', '"NativeLayerCA.mm"', '"MacIOSurfaceImage.cpp"', '"IOSurface"')
+    'in ("cocoa", "uikit")', '"NativeLayerCA.mm"', '"MacIOSurfaceImage.cpp"', '"-framework IOSurface"')
 
 # Remove only GeckoView's Android USB remote-debugger on iOS.
 remote_module_build = require("engine/firefox/mobile/shared/modules/geckoview/moz.build",
