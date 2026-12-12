@@ -130,7 +130,7 @@ gv_modules = require(
     '"GeckoViewTranslations.sys.mjs"',
     '"GeckoViewWebExtension.sys.mjs"',
 )
-android_guard = 'if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":\\n    EXTRA_JS_MODULES += ['
+android_guard = 'if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":\n    EXTRA_JS_MODULES += ['
 if gv_modules.count(android_guard) != 1:
     raise SystemExit("Android-only GeckoView modules are not isolated in one UIKit guard")
 for name in android_only_modules:
