@@ -53,6 +53,7 @@ jobs:
       - name: Validate optimized sources and iOS trim guards
         run: |
           bash tools/validate-overrides.sh "$GITHUB_WORKSPACE/upstream"
+          python3 tools/audit-gecko-dependencies.py "$GITHUB_WORKSPACE/upstream"
           python3 - "$GITHUB_WORKSPACE/upstream/engine/firefox/toolkit/components/extensions/moz.build" <<'PY'
           from pathlib import Path
           import sys
