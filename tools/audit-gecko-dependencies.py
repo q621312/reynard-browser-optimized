@@ -122,7 +122,7 @@ if browser_components.count('    "remotecontrol",') != 0:
 browser_glue = require(
     "engine/firefox/browser/components/BrowserGlue.sys.mjs",
     "if (AppConstants.ENABLE_WEBDRIVER) {",
-    'RemoteControlBanner:\\n      "moz-src:///browser/components/remotecontrol/RemoteControlBanner.sys.mjs"',
+    'RemoteControlBanner:\n      "moz-src:///browser/components/remotecontrol/RemoteControlBanner.sys.mjs"',
 )
 glue_guard = browser_glue.find("if (AppConstants.ENABLE_WEBDRIVER) {")
 glue_ref = browser_glue.find("RemoteControlBanner:")
