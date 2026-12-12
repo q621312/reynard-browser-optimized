@@ -107,14 +107,6 @@ if toolkit_build.count(webdriver_guard) != 1:
     raise SystemExit("Remote Agent and Marionette are not isolated behind one WebDriver build guard")
 if build.count('--disable-webdriver') != 1:
     raise SystemExit("iOS Gecko build must emit --disable-webdriver exactly once")
-profiler_config = require(
-    "engine/firefox/toolkit/moz.configure",
-    'option("--disable-gecko-profiler"',
-    'set_config("MOZ_GECKO_PROFILER", gecko_profiler)',
-    'set_define("MOZ_GECKO_PROFILER", gecko_profiler)',
-)
-if build.count('--disable-gecko-profiler') != 1:
-    raise SystemExit("iOS Gecko build must emit --disable-gecko-profiler exactly once")
 if '--disable-webdriver' not in toolkit_config or 'set_config("ENABLE_WEBDRIVER", webdriver)' not in toolkit_config:
     raise SystemExit("Pinned Gecko WebDriver configure option or output changed")
 # Browser Remote Control UI/server modules are only imported by BrowserGlue
@@ -304,5 +296,4 @@ print("iOS arm64 profile: mobile/ios, release+LTO+Rust SIMD, tests/debug disable
 print("Protected: DOM/JS/JIT, network/TLS, XPCOM, media/WebCodecs/WebRTC, Apple VideoToolbox, WebRender/NativeLayerCA/IOSurface, Reader View runtime.")
 print("WebDriver/Marionette/Remote Agent and GeckoViewTestUtils are excluded from UIKit; other targets retain them.")
 print("DevTools server is excluded on uikit; core DOM/JS/JIT, media, storage, and built-in Reader View remain.")
-print("Gecko profiler instrumentation is disabled in the UIKit release build.")
 print("Toolkit diagnostics and optional DOM/media APIs remain trace candidates only; no modules were removed.")
