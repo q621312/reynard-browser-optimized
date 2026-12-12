@@ -2,7 +2,9 @@ name: Validate Kernel Slim Gecko Patches
 
 on:
   push:
-    branches: [kernel-slim/reader-only-webextensions]
+    branches:
+      - kernel-slim/reader-only-webextensions
+      - build-cache/**
   pull_request:
     branches: [kernel-slim/reader-only-webextensions]
   workflow_dispatch:
