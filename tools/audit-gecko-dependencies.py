@@ -58,6 +58,22 @@ require("engine/firefox/gfx/moz.build",
 require("engine/firefox/gfx/layers/moz.build",
     'in ("cocoa", "uikit")', '"NativeLayerCA.mm"', '"MacIOSurfaceImage.cpp"', '"IOSurface"')
 
+# Remove only GeckoView's Android USB remote-debugger on iOS.
+remote_module_build = require("engine/firefox/mobile/shared/modules/geckoview/moz.build",
+    'if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":', '"GeckoViewRemoteDebugger.sys.mjs"')
+if remote_module_build.index('if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":') > remote_module_build.index('"GeckoViewRemoteDebugger.sys.mjs"'):
+    raise SystemExit("GeckoView remote debugger module is not guarded for non-uikit builds")
+startup = read("engine/firefox/mobile/shared/components/geckoview/GeckoViewStartup.sys.mjs")
+guard = 'if (Services.appinfo.widgetToolkit !== "uikit") {'
+start = startup.find(guard)
+end = startup.find("// Initialize the cookie service early", start)
+if start < 0 or end < 0:
+    raise SystemExit("GeckoView remote-debugger startup guard is missing or malformed")
+block = startup[start:end]
+for token in ("GeckoViewRemoteDebugger.sys.mjs", "devtools.debugger.remote-enabled"):
+    if token not in block:
+        raise SystemExit(f"Remote-debugger startup guard does not cover {token}")
+
 # Reader View's built-in runtime and policy/security core must remain.
 extensions = require("engine/firefox/toolkit/components/extensions/moz.build",
     '"Extension.sys.mjs"', '"ExtensionParent.sys.mjs"', '"ExtensionPolicyService.cpp"',
