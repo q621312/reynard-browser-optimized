@@ -48,20 +48,20 @@ build = build.replace(marker, conditional)
 build_file.write_text(build)
 
 actor_build = actor_build_file.read_text()
-if actor_build.count('    "GeckoViewPushParent.sys.mjs",\\n') != 1:
+if actor_build.count('    "GeckoViewPushParent.sys.mjs",\n') != 1:
     raise SystemExit("Expected one GeckoViewPushParent actor build entry")
-actor_build = actor_build.replace('    "GeckoViewPushParent.sys.mjs",\\n', "")
-actor_marker = "]\\n\\nMOCHITEST_MANIFESTS"
+actor_build = actor_build.replace('    "GeckoViewPushParent.sys.mjs",\n', "")
+actor_marker = "]\n\nMOCHITEST_MANIFESTS"
 if actor_build.count(actor_marker) != 1:
     raise SystemExit("Could not locate the unique shared actor build-list terminator")
 actor_build = actor_build.replace(actor_marker, "]\n\nif CONFIG[\"MOZ_WIDGET_TOOLKIT\"] != \"uikit\":\n    FINAL_TARGET_FILES.actors += [\n        \"GeckoViewPushParent.sys.mjs\",\n    ]\n\nMOCHITEST_MANIFESTS")
 actor_build_file.write_text(actor_build)
 
 startup = startup_file.read_text()
-push_actor_marker = '};\\n\\nconst JSWINDOWACTORS = {'
+push_actor_marker = '};\n\nconst JSWINDOWACTORS = {'
 if startup.count(push_actor_marker) != 1:
     raise SystemExit("Could not uniquely locate GeckoView process actor registration")
-push_actor_replacement = '};\\n\\nif (Services.appinfo.widgetToolkit === "uikit") {\\n  delete JSPROCESSACTORS.GeckoViewPush;\\n}\\n\\nconst JSWINDOWACTORS = {'
+push_actor_replacement = '};\n\nif (Services.appinfo.widgetToolkit === "uikit") {\n  delete JSPROCESSACTORS.GeckoViewPush;\n}\n\nconst JSWINDOWACTORS = {'
 startup = startup.replace(push_actor_marker, push_actor_replacement)
 
 for filename, getter in modules.items():

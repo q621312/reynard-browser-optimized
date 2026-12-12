@@ -205,7 +205,7 @@ actor_guard = '''if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":
 if actor_build.count(actor_guard) != 1:
     raise SystemExit("GeckoViewPushParent actor is not excluded exactly once from UIKit builds")
 startup_actor = read("engine/firefox/mobile/shared/components/geckoview/GeckoViewStartup.sys.mjs")
-if 'if (Services.appinfo.widgetToolkit === "uikit") {\\n  delete JSPROCESSACTORS.GeckoViewPush;\\n}' not in startup_actor:
+if 'if (Services.appinfo.widgetToolkit === "uikit") {\n  delete JSPROCESSACTORS.GeckoViewPush;\n}' not in startup_actor:
     raise SystemExit("GeckoViewPush process actor remains registered on UIKit")
 require("engine/firefox/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/WebPushController.java",
     'dispatch("GeckoView:PushEvent"',
