@@ -159,7 +159,6 @@ storage_java = require(
     "engine/firefox/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/StorageController.java",
     "GeckoView:ClearData",
     "GeckoView:GetAllPermissions",
-    "GeckoView:SetPermissionByURI",
 )
 console_java = require(
     "engine/firefox/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoRuntimeSettings.java",
@@ -167,6 +166,11 @@ console_java = require(
 )
 if not storage_java or not console_java:
     raise SystemExit("Android StorageController/console bridge implementation was unexpectedly removed")
+console_pref_position = startup_source.find('name: "geckoview.console.enabled"')
+if console_pref_position < 0 or startup_source.rfind(
+    'if (Services.appinfo.widgetToolkit !== "uikit") {', 0, console_pref_position
+) < 0:
+    raise SystemExit("Android-only GeckoView console preference observer is not guarded")
 browser_source = upstream / "browser"
 for source in browser_source.rglob("*.swift"):
     swift = source.read_text(errors="replace")
