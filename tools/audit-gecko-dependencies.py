@@ -101,7 +101,7 @@ require("engine/firefox/toolkit/toolkit.mozbuild", '"/devtools"', 'if CONFIG["EN
 devtools = require("engine/firefox/devtools/moz.build",
     '"platform"', '"shared"', '"startup"', 'if CONFIG["MOZ_DEVTOOLS"] == "all"')
 require("engine/firefox/toolkit/moz.configure", 'default="server"', 'choices=("all", "server")')
-server_guard = 'if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":\\n    DIRS += ["server"]'
+server_guard = 'if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":\n    DIRS += ["server"]'
 if devtools.count(server_guard) != 1:
     raise SystemExit("DevTools server is not excluded exactly once from UIKit builds")
 require("engine/firefox/devtools/server/moz.build", '"connectors"', '"socket"', '"actors"')
