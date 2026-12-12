@@ -1020,6 +1020,100 @@ PY
     continue
   fi
 
+  if [[ "$name" == "0022-remove-homepage-update-recommendations-and-badges.patch" ]]; then
+    python3 - "$SOURCE_ROOT" <<'PY'
+from pathlib import Path
+import re, sys
+
+root = Path(sys.argv[1])
+
+def edit(relative, operations):
+    path = root / relative
+    source = path.read_text()
+    for pattern, replacement, label, flags in operations:
+        updated, count = re.subn(pattern, replacement, source, count=1, flags=flags)
+        if count != 1:
+            raise SystemExit(f"Expected exactly one {label} in {relative}; found {count}")
+        source = updated
+    path.write_text(source)
+
+# Remove the homepage update recommendation enum and its controller dispatch.
+edit("browser/Reynard/Client/Interface/Homepage/Sections/HomepageSection.swift", [
+    (r"^    case updateAvailable\n", "", "updateAvailable recommendation case", re.M),
+])
+edit("browser/Reynard/Client/Interface/Homepage/HomepageRootViewController.swift", [
+    (r"^        case \.recommendation\(\.updateAvailable\):\n.*?^            return viewController\n[ \t]*\n", "", "update recommendation controller branch", re.M | re.S),
+])
+(root / "browser/Reynard/Client/Interface/Homepage/Sections/UpdateAvailable/UpdateAvailableViewController.swift").unlink(missing_ok=True)
+
+# Remove the homepage preference switch, but retain general recommendations and wallpaper controls.
+edit("browser/Reynard/Client/Interface/Library/Settings/Sections/General/Homepage/HomepagePreferencesViewController.swift", [
+    (r"^        case newUpdates\n", "", "new updates preference row", re.M),
+    (r"^    private let newUpdatesSwitch = UISwitch\(\)\n", "", "new updates switch property", re.M),
+    (r"^            case \.newUpdates:\n                cell\.textLabel\?\.text = NSLocalizedString\(\"New Updates\", comment: \"\"\)\)\n                cell\.accessoryView = newUpdatesSwitch\n", "", "new updates preference cell", re.M),
+    (r"^        newUpdatesSwitch\.addTarget\(self, action: #selector\(newUpdatesSwitchDidChange\(_: \)\), for: \.valueChanged\)\n", "", "new updates switch target", re.M),
+    (r"^        newUpdatesSwitch\.addTarget\(self, action: #selector\(newUpdatesSwitchDidChange\(_:\)\), for: \.valueChanged\)\n", "", "new updates switch target", re.M),
+    (r"^        newUpdatesSwitch\.isOn = Prefs\.HomepageSettings\.showsNewUpdates\n", "", "new updates switch refresh", re.M),
+    (r"^    @objc private func newUpdatesSwitchDidChange\(_ sender: UISwitch\) \{\n        Prefs\.HomepageSettings\.showsNewUpdates = sender\.isOn\n    \}[ \t]*\n", "", "new updates switch action", re.M),
+])
+
+# Delete the now-unreferenced persisted setting and its accessor.
+edit("browser/Reynard/Client/Preferences/BrowserPreferences.swift", [
+    (r"^            key\(\"HomepageSettings\", \"showsNewUpdates\"\): true,\n", "", "new updates default preference", re.M),
+    (r"^        static var showsNewUpdates: Bool \{\n.*?^        \}\n[ \t]*\n", "", "new updates preference accessor", re.M | re.S),
+])
+
+# Remove update-only notification name.
+edit("browser/Reynard/Client/Extensions/Notifications.swift", [
+    (r"^    static let appUpdateAvailable = Notification\.Name\(\"Settings\.AppUpdateAvailable\"\)\n", "", "app update notification", re.M),
+])
+
+# Remove Library settings tab badge observer and its badge mutation.
+edit("browser/Reynard/Client/Interface/Library/LibraryViewController.swift", [
+    (r"^        observeAppUpdateBadge\(\)\n", "", "library update badge setup call", re.M),
+    (r"^    private func observeAppUpdateBadge\(\) \{\n.*?^    \}\n[ \t]*\n", "", "library update badge observer", re.M | re.S),
+    (r"^    @objc private func markSettingsUpdateAvailable\(\) \{\n.*?^    \}\n", "", "library settings badge callback", re.M | re.S),
+])
+
+# Remove BrowserViewController's update badge startup call, notification observer, and callback.
+edit("browser/Reynard/Client/Interface/BrowserViewController.swift", [
+    (r"^        applyUpdateMenuButtonBadge\(\)\n", "", "browser update badge startup call", re.M),
+    (r"        NotificationCenter\.default\.addObserver\(\n            self,\n            selector: #selector\(applyUpdateMenuButtonBadge\),\n            name: \.appUpdateAvailable,\n            object: nil\n        \)\n", "", "browser update badge notification observer", 0),
+    (r"^    @objc func applyUpdateMenuButtonBadge\(\) \{\n        browserChrome\.setMenuButtonIndicatesUpdate\(BrowserUpdates\.shared\.hasUpdate\)\n    \}\n[ \t]*\n", "", "browser update badge callback", re.M),
+])
+
+# Donation visibility no longer needs to wait for an update card that no longer exists.
+donation = "browser/Reynard/Client/Interface/Homepage/Sections/Recommendations/DonationRecommendationViewController.swift"
+edit(donation, [
+    (r"^        observeUpdates\(\)\n", "", "donation update observer setup call", re.M),
+    (r"^    private func observeUpdates\(\) \{\n.*?^    \}\n[ \t]*\n", "", "donation update observer", re.M | re.S),
+    (r"^    @objc private func appUpdateAvailable\(\) \{\n        updateRecommendationState\(\)\n    \}\n[ \t]*\n", "", "donation update notification callback", re.M),
+    (r"        if UpdateAvailableViewController\.isRecommendationShown\(\n            isPrivateBrowsing: isPrivateBrowsing,\n            contentMode: contentMode\n        \) \{\n            return false\n        \}\n[ \t]*\n", "", "donation recommendation update-card suppression", 0),
+])
+
+# The toolbar badge API was only called by the removed update notification path.
+for relative, pattern, label in (
+    ("browser/Reynard/Client/Interface/Chrome/BrowserChrome.swift",
+     r"^    func setMenuButtonIndicatesUpdate\(_ hasUpdate: Bool\) \{\n.*?^    \}\n[ \t]*\n", "browser chrome update badge method"),
+    ("browser/Reynard/Client/Interface/Chrome/Toolbar/TopToolbar.swift",
+     r"^    func setMenuButtonIndicatesUpdate\(_ hasUpdate: Bool\) \{\n.*?^    \}\n[ \t]*\n", "top toolbar update badge method"),
+    ("browser/Reynard/Client/Interface/Chrome/Toolbar/BottomToolbar.swift",
+     r"^    func setMenuButtonIndicatesUpdate\(_ hasUpdate: Bool\) \{\n.*?^    \}\n[ \t]*\n", "bottom toolbar update badge method"),
+):
+    edit(relative, [(pattern, "", label, re.M | re.S)])
+
+# Remove the now-obsolete setting from the preference defaults/accessors.
+for relative in (
+    "browser/Reynard/Client/Interface/Homepage/Sections/UpdateAvailable/UpdateAvailableViewController.swift",
+):
+    if (root / relative).exists():
+        raise SystemExit(f"Update recommendation source still exists: {relative}")
+
+print("Removed homepage update card, preference toggle, update notification, library/browser badges, and toolbar badge methods.")
+PY
+    continue
+  fi
+
   if git apply --reverse --check "$patch_file" >/dev/null 2>&1; then
     echo "Already applied: $name"
     continue
