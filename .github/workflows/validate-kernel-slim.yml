@@ -128,9 +128,12 @@ jobs:
           restore = workflow.find("- name: Restore Gecko object directory")
           build = workflow.find("- name: Build Gecko")
           verify = workflow.find("- name: Verify Gecko object directory and source revision")
+          measure = workflow.find("- name: Measure Gecko object directory for cache quota")
           save = workflow.find("- name: Save Gecko object directory for future runners")
-          if min(restore, build, verify, save) < 0 or not restore < build < verify < save:
-              raise SystemExit("Gecko object cache restore/build/verify/save order is invalid")
+          if min(restore, build, verify, measure, save) < 0 or not restore < build < verify < measure < save:
+              raise SystemExit("Gecko object cache restore/build/verify/measure/save order is invalid")
+          if "size_mb" not in workflow[measure:save] or "8000" not in workflow[measure:save]:
+              raise SystemExit("Gecko object cache quota guard is missing")
           if "path: upstream/engine/firefox/obj-*" not in workflow:
               raise SystemExit("Gecko object cache does not target obj-*")
           if "hashFiles('gecko-build-compatibility.txt')" not in workflow:
