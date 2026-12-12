@@ -105,9 +105,10 @@ jobs:
 
           workflow = Path(".github/workflows/build-trollstore.yml").read_text()
           fingerprint = Path("tools/prepare-gecko-obj-cache.sh").read_text()
+          normalize = Path("tools/normalize-gecko-source-mtimes.py").read_text()
           required_fingerprint = (
               "git -C \"$FIREFOX_DIR\" rev-parse HEAD",
-              "git -C \"$FIREFOX_DIR\" diff --binary HEAD",
+              "build_gecko_script_sha256=",
               "mozconfig_sha256=",
               "xcodebuild -version",
               "xcrun --sdk iphoneos --show-sdk-version",
@@ -118,6 +119,9 @@ jobs:
           for token in required_fingerprint:
               if token not in fingerprint:
                   raise SystemExit(f"Cache fingerprint omits compatibility input: {token}")
+          for token in ("git diff", "946684800", "os.utime"):
+              if token not in normalize:
+                  raise SystemExit(f"Source timestamp normalization is missing: {token}")
 
           restore = workflow.find("- name: Restore Gecko object directory")
           build = workflow.find("- name: Build Gecko")
@@ -127,12 +131,15 @@ jobs:
               raise SystemExit("Gecko object cache restore/build/verify/save order is invalid")
           if "path: upstream/engine/firefox/obj-*" not in workflow:
               raise SystemExit("Gecko object cache does not target obj-*")
-          if "hashFiles('gecko-build-fingerprint.txt')" not in workflow:
-              raise SystemExit("Gecko object cache key is not bound to the fingerprint")
-          if "restore-keys:" in workflow[restore:build]:
-              raise SystemExit("Broad restore keys are forbidden for Gecko object directories")
-          if "gecko-build-fingerprint.txt" not in workflow[workflow.find("- name: Upload source revision audit"):]:
-              raise SystemExit("Cache fingerprint is missing from the source audit artifact")
+          if "hashFiles('gecko-build-compatibility.txt')" not in workflow:
+              raise SystemExit("Gecko object cache key is not bound to the compatibility fingerprint")
+          if "restore-keys:" not in workflow[restore:build]:
+              raise SystemExit("Compatible incremental cache prefix is missing")
+          if "normalize-gecko-source-mtimes.py" not in workflow[build:verify]:
+              raise SystemExit("Cached Gecko source mtimes are not normalized before compilation")
+          audit = workflow[workflow.find("- name: Upload source revision audit"):]
+          if "gecko-build-compatibility.txt" not in audit or "gecko-source-state.txt" not in audit:
+              raise SystemExit("Cache fingerprints are missing from the source audit artifact")
           print("Gecko obj cache fingerprint coverage and workflow ordering validated.")
           PY
 
