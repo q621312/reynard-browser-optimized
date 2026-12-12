@@ -379,34 +379,42 @@ PY
 # Under critical memory pressure, retain only the most recently selected inactive Gecko session.
 python3 - "$SOURCE_ROOT/browser/Reynard/Client/TabManagement/TabManager.swift" <<'PY'
 from pathlib import Path
-import re, sys
+import sys
 
 source = Path(sys.argv[1]).read_text()
-if len(re.findall(r"private let minimumActiveTabCount = 1\\b", source)) != 1:
+if source.count("private let minimumActiveTabCount = 1") != 1:
     raise SystemExit("Inactive-tab retention must be exactly one session under memory pressure.")
 if "private let minimumActiveTabCount = 3" in source:
     raise SystemExit("Original three-session inactive-tab retention remains.")
 
-suspend = re.search(r"func suspendInactiveTabs\\(\\) \\{(.*?)\\n    \\}\\n", source, re.S)
-if not suspend:
-    raise SystemExit("Could not locate suspendInactiveTabs implementation.")
-body = suspend.group(1)
-for required in (".filter { $0 !== selectedTab && $0.session.isOpen() }",
-                 ".sorted { $0.state.selectionOrder > $1.state.selectionOrder }",
-                 ".dropFirst(minimumActiveTabCount)", "suspend(tab)", "persistState()"):
-    if required not in body:
+def body_after(signature, label):
+    if source.count(signature) != 1:
+        raise SystemExit(f"Expected exactly one {label} implementation.")
+    return source.split(signature, 1)[1].split("\n    }", 1)[0]
+
+suspend_inactive = body_after("func suspendInactiveTabs() {", "suspendInactiveTabs")
+for required in (
+    ".filter { $0 !== selectedTab && $0.session.isOpen() }",
+    ".sorted { $0.state.selectionOrder > $1.state.selectionOrder }",
+    ".dropFirst(minimumActiveTabCount)",
+    "suspend(tab)",
+    "persistState()",
+):
+    if required not in suspend_inactive:
         raise SystemExit(f"Inactive-tab suspension policy lost required behavior: {required}")
 
-suspension = re.search(r"private func suspend\\(_ tab: Tab\\) \\{(.*?)\\n    \\}", source, re.S)
-if not suspension:
-    raise SystemExit("Could not locate tab suspension state-preservation path.")
-for required in ("tab.session.currentSessionState", "tab.state.tabSessionState = sessionState",
-                 "sessionManager.close(tab.session)", "prepareRestoration(for: tab)"):
-    if required not in suspension.group(1):
+suspension = body_after("private func suspend(_ tab: Tab) {", "suspend")
+for required in (
+    "tab.session.currentSessionState",
+    "tab.state.tabSessionState = sessionState",
+    "sessionManager.close(tab.session)",
+    "prepareRestoration(for: tab)",
+):
+    if required not in suspension:
         raise SystemExit(f"Suspension no longer preserves restorable state: {required}")
 
-restore = re.search(r"private func restoreTabIfNeeded\\(_ tab: Tab\\) \\{(.*?)\\n    \\}", source, re.S)
-if not restore or "tab.session.restoreState(sessionState)" not in restore.group(1):
+restoration = body_after("private func restoreTabIfNeeded(_ tab: Tab) {", "restoreTabIfNeeded")
+if "tab.session.restoreState(sessionState)" not in restoration:
     raise SystemExit("Suspended Gecko session no longer restores its serialized navigation state.")
 
 print("Memory-pressure policy retains one inactive session plus the selected tab; session state capture, close, and restoration paths remain intact.")
