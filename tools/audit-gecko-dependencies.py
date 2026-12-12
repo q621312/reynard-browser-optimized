@@ -65,6 +65,15 @@ extensions = require("engine/firefox/toolkit/components/extensions/moz.build",
 if "NativeMessaging.sys.mjs" not in extensions:
     raise SystemExit("Native Messaging entry missing before the iOS-only exclusion patch")
 
+# Distinguish the platform remote component from the DevTools debugging server.
+toolkit_config = require("engine/firefox/toolkit/moz.configure",
+    'if toolkit in ("gtk", "windows", "cocoa")', 'set_config("MOZ_HAS_REMOTE", has_remote)')
+require("engine/firefox/toolkit/toolkit.mozbuild", '"/devtools"', 'if CONFIG["ENABLE_WEBDRIVER"]')
+devtools = require("engine/firefox/devtools/moz.build",
+    'DIRS += [', '"server"', '"shared"', '"startup"', 'if CONFIG["MOZ_DEVTOOLS"] == "all"')
+require("engine/firefox/toolkit/moz.configure", 'default="server"', 'choices=("all", "server")')
+require("engine/firefox/devtools/server/moz.build", '"connectors"', '"socket"', '"actors"')
+
 # Inventory candidates only; do not treat these directory entries as removal approval.
 require("engine/firefox/toolkit/components/moz.build",
     '"aboutmemory"', '"aboutprocesses"', '"downloads"', '"extensions"', '"reader"', '"remote"')
@@ -72,4 +81,5 @@ require("engine/firefox/toolkit/components/moz.build",
 print("Pinned Gecko revision:", actual)
 print("iOS arm64 profile: mobile/ios, release+LTO+Rust SIMD, tests/debug disabled.")
 print("Protected: DOM/JS/JIT, network/TLS, XPCOM, media/WebCodecs/WebRTC, Apple VideoToolbox, WebRender/NativeLayerCA/IOSurface, Reader View runtime.")
+print("Platform remote component is already excluded on uikit; DevTools server remains a candidate pending an exhaustive reference scan.")
 print("Toolkit diagnostics and optional DOM/media APIs remain trace candidates only; no modules were removed.")
