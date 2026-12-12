@@ -419,3 +419,28 @@ if "tab.session.restoreState(sessionState)" not in restoration:
 
 print("Memory-pressure policy retains one inactive session plus the selected tab; session state capture, close, and restoration paths remain intact.")
 PY
+
+# Bound in-memory navigation-history thumbnail retention to the adjacent entries
+# actually consumed by the back/forward preview UI.
+python3 - "$SOURCE_ROOT/browser/Reynard/Client/Stores/NavigationHistoryStore.swift" "$SOURCE_ROOT/browser/Reynard/Client/TabManagement/Tab.swift" <<'PY'
+from pathlib import Path
+import sys
+
+store = Path(sys.argv[1]).read_text()
+tab = Path(sys.argv[2]).read_text()
+
+if store.count("private let keptEntriesPerSide = 1") != 1:
+    raise SystemExit("Navigation-history thumbnail cache must retain only one adjacent entry per side.")
+if "private let keptEntriesPerSide = 5" in store:
+    raise SystemExit("Original five-entry-per-side thumbnail retention remains.")
+if "history[lowerBound...upperBound]" not in store:
+    raise SystemExit("Navigation-history thumbnail cache no longer retains a bounded history window.")
+if "thumbnail(for: sessionState.backHistory.first?.identifier, in: id)" not in tab:
+    raise SystemExit("Back-navigation preview no longer requests its adjacent history entry.")
+if "thumbnail(for: sessionState.forwardHistory.first?.identifier, in: id)" not in tab:
+    raise SystemExit("Forward-navigation preview no longer requests its adjacent history entry.")
+if "thumbnails[tabID] = tabThumbnails" not in store or "tabThumbnails[entry] = thumbnailData" not in store:
+    raise SystemExit("Thumbnail insertion/pruning behavior changed; re-audit before accepting the cache cap.")
+
+print("Navigation-history thumbnail cache is bounded to the current entry plus one adjacent entry on each side, matching back/forward preview lookups.")
+PY

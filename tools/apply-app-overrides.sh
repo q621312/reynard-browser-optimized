@@ -27,6 +27,32 @@ cd "$SOURCE_ROOT"
 for patch_file in "${patches[@]}"; do
   name="$(basename "$patch_file")"
 
+  if [[ "$name" == "0025-reduce-navigation-history-thumbnail-retention.patch" ]]; then
+    python3 - "$SOURCE_ROOT/browser/Reynard/Client/Stores/NavigationHistoryStore.swift" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text()
+old = "    private let keptEntriesPerSide = 5"
+new = "    private let keptEntriesPerSide = 1"
+if source.count(old) == 1:
+    source = source.replace(old, new, 1)
+elif source.count(new) == 1 and old not in source:
+    print("Already applied: 0025-reduce-navigation-history-thumbnail-retention.patch")
+    raise SystemExit(0)
+else:
+    raise SystemExit(
+        "Navigation-history thumbnail retention override refused: expected exactly "
+        f"one upstream value of 5 or one already-applied value of 1; old={source.count(old)}, new={source.count(new)}"
+    )
+path.write_text(source)
+print("Applied: 0025-reduce-navigation-history-thumbnail-retention.patch")
+PY
+    continue
+  fi
+
+
   if [[ "$name" == "0024-reduce-inactive-tab-retention-under-memory-pressure.patch" ]]; then
     python3 - "$SOURCE_ROOT/browser/Reynard/Client/TabManagement/TabManager.swift" <<'PY'
 from pathlib import Path
