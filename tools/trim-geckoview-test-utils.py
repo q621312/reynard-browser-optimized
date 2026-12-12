@@ -40,11 +40,11 @@ if result.returncode not in (0, 1):
     raise SystemExit(result.stderr or "git grep failed during test-helper import audit")
 if result.stdout.strip():
     raise SystemExit(
-        "GeckoView test helper has non-test runtime imports; refusing to trim:\\n"
+        "GeckoView test helper has non-test runtime imports; refusing to trim:\n"
         + result.stdout
     )
 
-if source.count('if CONFIG["ENABLE_TESTS"]:\\n    EXTRA_JS_MODULES += ["GeckoViewTestUtils.sys.mjs"]') != 1:
+if source.count('if CONFIG["ENABLE_TESTS"]:\n    EXTRA_JS_MODULES += ["GeckoViewTestUtils.sys.mjs"]') != 1:
     raise SystemExit("GeckoView test helper is not guarded by ENABLE_TESTS exactly once")
 if source.count('"GeckoViewTestUtils.sys.mjs"') != 1:
     raise SystemExit("GeckoView test helper build entry is missing or duplicated")
