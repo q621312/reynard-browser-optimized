@@ -52,6 +52,6 @@ The script does not pass additional `--disable-*` feature switches. Therefore fe
 - Confirmed iOS-only trim already present: Native Messaging module and its two XPIDLs are guarded out for `MOZ_WIDGET_TOOLKIT == "uikit"`; other platforms retain them.
 - Confirmed platform guard: `MOZ_HAS_REMOTE` is false for `uikit`; the toolkit remote component is already excluded.
 - Newly identified candidate: `devtools/server` is still included in the iOS source graph despite `MOZ_DEVTOOLS=server` default; pending full source-reference scan before any iOS-only exclusion.
-- No additional Gecko module deletion is authorized by this inventory.
+- This is the first additional Gecko source trim; the generic DevTools server remains untouched pending separate dependency tracing.
 - Next audit unit: resolve effective configure values for the exact iOS target, then trace toolkit component registrations and optional DOM API flags against the generated build graph.
 - A source-only validation pass cannot establish binary size, memory, CPU, thermal or startup improvements. Those require a later full build and device measurements.
