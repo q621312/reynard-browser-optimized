@@ -4,20 +4,72 @@ from pathlib import Path
 import subprocess
 import sys
 
-root = Path(sys.argv[1]).resolve()
+upstream = Path(sys.argv[1]).resolve()
+gecko = upstream / "engine/firefox"
 expected = "33d569888c777e03a147c8318550602589eca55d"
-actual = subprocess.check_output(
-    ["git", "-C", str(root), "rev-parse", "HEAD"], text=True
-).strip()
+actual = subprocess.check_output(["git", "-C", str(gecko), "rev-parse", "HEAD"], text=True).strip()
 if actual != expected:
     raise SystemExit(f"Unexpected Gecko revision: {actual}; expected {expected}")
 
 def read(path):
-    p = root / path
+    p = upstream / path
     if not p.is_file():
-        raise SystemExit(f"Missing required Gecko build file: {path}")
+        raise SystemExit(f"Missing required upstream source: {path}")
     return p.read_text()
 
-build_script = read("../tools/development/build-gecko.sh")
-# This script lives in the Reynard checkout, not the Gecko submodule.
-# The caller passes the upstream root as argv[1], so resolve it from sibling path.
+def require(path, *tokens):
+    source = read(path)
+    for token in tokens:
+        if token not in source:
+            raise SystemExit(f"Gecko inventory check failed: {token!r} missing from {path}")
+    return source
+
+# Confirm the exact build profile used by the upstream script.
+build = require("tools/development/build-gecko.sh",
+    "--enable-application=mobile/ios", "--target=$TARGET", "--enable-ios-target=13.0",
+    "--enable-optimize", "--enable-release", "--enable-rust-simd", "--enable-lto",
+    "--disable-debug", "--disable-tests", "--enable-bootstrap")
+for forbidden in ("--disable-dom", "--disable-js", "--disable-network", "--disable-jemalloc"):
+    if forbidden in build:
+        raise SystemExit(f"Unexpected unsafe build switch: {forbidden}")
+
+# iOS entry graph.
+require("engine/firefox/mobile/ios/moz.build", '"../shared"', '"app"')
+require("engine/firefox/mobile/shared/moz.build", '"actors"', '"chrome"', '"components"', '"modules"')
+
+# Protected runtime foundations.
+require("engine/firefox/dom/moz.build",
+    '"bindings"', '"html"', '"fetch"', '"network"', '"storage"', '"workers"', '"ipc"',
+    '"script"', '"websocket"', '"media"')
+require("engine/firefox/js/src/moz.build", '"jsapi.h"', '"jit"')
+require("engine/firefox/netwerk/moz.build",
+    '"base"', '"cookie"', '"dns"', '"socket"', '"cache2"', '"protocol"', '"ipc"')
+require("engine/firefox/security/moz.build", '"nss"', '"ssl3"')
+require("engine/firefox/xpcom/moz.build",
+    '"string"', '"glue"', '"base"', '"io"', '"components"', '"threads"')
+
+# Protected media, hardware decode, compositor and IOSurface paths.
+require("engine/firefox/dom/media/moz.build",
+    '"platforms"', '"webcodecs"', '"webrtc"', '"webaudio"', '"mediasource"')
+require("engine/firefox/dom/media/platforms/moz.build",
+    'if CONFIG["MOZ_APPLEMEDIA"]', '"AppleVTDecoder.cpp"', '"VideoToolbox"', '"CoreMedia"')
+require("engine/firefox/gfx/moz.build",
+    '"layers"', '"webrender_bindings"', '"skia"', '"gl"')
+require("engine/firefox/gfx/layers/moz.build",
+    'in ("cocoa", "uikit")', '"NativeLayerCA.mm"', '"MacIOSurfaceImage.cpp"', '"IOSurface"')
+
+# Reader View's built-in runtime and policy/security core must remain.
+extensions = require("engine/firefox/toolkit/components/extensions/moz.build",
+    '"Extension.sys.mjs"', '"ExtensionParent.sys.mjs"', '"ExtensionPolicyService.cpp"',
+    '"WebExtensionPolicy.cpp"', '"schemas"', '"storage"', '"PExtensions.ipdl"')
+if "NativeMessaging.sys.mjs" not in extensions:
+    raise SystemExit("Native Messaging entry missing before the iOS-only exclusion patch")
+
+# Inventory candidates only; do not treat these directory entries as removal approval.
+require("engine/firefox/toolkit/components/moz.build",
+    '"aboutmemory"', '"aboutprocesses"', '"downloads"', '"extensions"', '"reader"', '"remote"')
+
+print("Pinned Gecko revision:", actual)
+print("iOS arm64 profile: mobile/ios, release+LTO+Rust SIMD, tests/debug disabled.")
+print("Protected: DOM/JS/JIT, network/TLS, XPCOM, media/WebCodecs/WebRTC, Apple VideoToolbox, WebRender/NativeLayerCA/IOSurface, Reader View runtime.")
+print("Toolkit diagnostics and optional DOM/media APIs remain trace candidates only; no modules were removed.")
