@@ -93,6 +93,34 @@ jobs:
           git -C upstream/engine/firefox diff --check
           git -C upstream diff --check
 
+      - name: Verify official TIPA build uses the validated Gecko trims
+        run: |
+          python3 - "$GITHUB_WORKSPACE/.github/workflows/build-trollstore.yml" <<'PY'
+          from pathlib import Path
+          import sys
+
+          workflow = Path(sys.argv[1]).read_text()
+          apply_patch = workflow.find("- name: Apply Gecko patches")
+          trim_step = workflow.find("- name: Apply iOS Gecko source trims")
+          validate_step = workflow.find("- name: Validate all optimized source overrides")
+          if min(apply_patch, trim_step, validate_step) < 0 or not apply_patch < trim_step < validate_step:
+              raise SystemExit("Official TIPA build does not apply Gecko trims between patches and validation")
+          required = (
+              "rm -f patches/mobile/shared/modules/geckoview/0002-disable-android-usb-remote-debugger-on-ios.patch",
+              "tools/trim-geckoview-remote-debugger.py",
+              "tools/trim-gecko-devtools-server.py",
+              "tools/trim-geckoview-android-only-modules.py",
+              "tools/inventory-geckoview-modules.py",
+              "tools/audit-gecko-dependencies.py",
+          )
+          for token in required:
+              if token not in workflow:
+                  raise SystemExit(f"Official TIPA build is missing validated Gecko step: {token}")
+          if "on:\\n  workflow_dispatch:" not in workflow:
+              raise SystemExit("TIPA build must remain manual-only until source optimization is complete")
+          print("Official manual TIPA build applies and audits the same Gecko trims as source validation.")
+          PY
+
       - name: Report applied Gecko trim
         working-directory: upstream/engine/firefox
         run: |
