@@ -108,6 +108,7 @@ jobs:
           workflow = Path(".github/workflows/build-trollstore.yml").read_text()
           fingerprint = Path("tools/prepare-gecko-obj-cache.sh").read_text()
           normalize = Path("tools/normalize-gecko-source-mtimes.py").read_text()
+          record_state = Path("tools/record-gecko-obj-cache-state.py").read_text()
           build_script = Path("upstream/tools/development/build-gecko.sh").read_text()
           required_fingerprint = (
               "git -C \"$FIREFOX_DIR\" rev-parse HEAD",
@@ -139,21 +140,24 @@ jobs:
           for option in mozconfig_options:
               if option not in fingerprint or option not in build_script:
                   raise SystemExit(f"Fingerprint mozconfig differs from build-gecko.sh: {option}")
-          for token in ('"diff", "--name-only"', "946684800", "os.utime"):
+          for token in ('"diff", "--name-only"', "previous_paths", "946684800", "os.utime"):
               if token not in normalize:
                   raise SystemExit(f"Source timestamp normalization is missing: {token}")
+          if "gecko-obj-cache-state.json" not in normalize or "gecko_revision" not in record_state:
+              raise SystemExit("Previous Gecko object source state is not tracked safely")
 
           restore = workflow.find("- name: Restore Gecko object directory")
           build = workflow.find("- name: Build Gecko")
           verify = workflow.find("- name: Verify Gecko object directory and source revision")
+          record = workflow.find("- name: Record Gecko source state represented by object directory")
           measure = workflow.find("- name: Measure Gecko object directory for cache quota")
           save = workflow.find("- name: Save Gecko object directory for future runners")
-          if min(restore, build, verify, measure, save) < 0 or not restore < build < verify < measure < save:
-              raise SystemExit("Gecko object cache restore/build/verify/measure/save order is invalid")
+          if min(restore, build, verify, record, measure, save) < 0 or not restore < build < verify < record < measure < save:
+              raise SystemExit("Gecko object cache restore/build/verify/record/measure/save order is invalid")
           if "size_mb" not in workflow[measure:save] or "8000" not in workflow[measure:save]:
               raise SystemExit("Gecko object cache quota guard is missing")
-          if "path: upstream/engine/firefox/obj-*" not in workflow:
-              raise SystemExit("Gecko object cache does not target obj-*")
+          if "upstream/engine/firefox/obj-*" not in workflow or "gecko-obj-cache-state.json" not in workflow:
+              raise SystemExit("Gecko object cache omits the obj-* directory or source-state metadata")
           if "hashFiles('gecko-build-compatibility.txt')" not in workflow:
               raise SystemExit("Gecko object cache key is not bound to the compatibility fingerprint")
           if "restore-keys:" not in workflow[restore:build]:
