@@ -94,13 +94,16 @@ extensions = require("engine/firefox/toolkit/components/extensions/moz.build",
 if "NativeMessaging.sys.mjs" not in extensions:
     raise SystemExit("Native Messaging entry missing before the iOS-only exclusion patch")
 
-# Distinguish the platform remote component from the DevTools debugging server.
+# Distinguish the platform remote component from DevTools' optional remote server.
 toolkit_config = require("engine/firefox/toolkit/moz.configure",
     'if toolkit in ("gtk", "windows", "cocoa")', 'set_config("MOZ_HAS_REMOTE", has_remote)')
 require("engine/firefox/toolkit/toolkit.mozbuild", '"/devtools"', 'if CONFIG["ENABLE_WEBDRIVER"]')
 devtools = require("engine/firefox/devtools/moz.build",
-    'DIRS += [', '"server"', '"shared"', '"startup"', 'if CONFIG["MOZ_DEVTOOLS"] == "all"')
+    '"platform"', '"shared"', '"startup"', 'if CONFIG["MOZ_DEVTOOLS"] == "all"')
 require("engine/firefox/toolkit/moz.configure", 'default="server"', 'choices=("all", "server")')
+server_guard = 'if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":\\n    DIRS += ["server"]'
+if devtools.count(server_guard) != 1:
+    raise SystemExit("DevTools server is not excluded exactly once from UIKit builds")
 require("engine/firefox/devtools/server/moz.build", '"connectors"', '"socket"', '"actors"')
 
 # Inventory candidates only; do not treat these directory entries as removal approval.
@@ -110,5 +113,5 @@ require("engine/firefox/toolkit/components/moz.build",
 print("Pinned Gecko revision:", actual)
 print("iOS arm64 profile: mobile/ios, release+LTO+Rust SIMD, tests/debug disabled.")
 print("Protected: DOM/JS/JIT, network/TLS, XPCOM, media/WebCodecs/WebRTC, Apple VideoToolbox, WebRender/NativeLayerCA/IOSurface, Reader View runtime.")
-print("Platform remote component is already excluded on uikit; DevTools server remains a candidate pending an exhaustive reference scan.")
+print("Platform remote component and unused DevTools server are excluded on uikit; other targets retain DevTools server.")
 print("Toolkit diagnostics and optional DOM/media APIs remain trace candidates only; no modules were removed.")
