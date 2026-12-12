@@ -39,6 +39,12 @@ def source_files(root, suffixes):
 android_files = source_files(gecko / "mobile/android", {".java", ".kt", ".js", ".mjs"})
 ios_files = source_files(upstream / "browser", {".swift"}) + source_files(gecko / "mobile/ios", {".swift"})
 shared_files = source_files(gecko / "mobile/shared", {".js", ".mjs", ".jsm"})
+# GeckoView modules can be loaded from outside mobile/shared through resource://
+# URLs or dynamic module getters. Scan the major Gecko JS consumer trees too.
+external_js_files = []
+for root in ("browser", "dom", "remote", "toolkit"):
+    external_js_files.extend(source_files(gecko / root, {".js", ".mjs", ".jsm"}))
+external_js_files = sorted(set(external_js_files))
 
 def references(files, needles, excluded=()):
     found = []
@@ -55,7 +61,7 @@ def references(files, needles, excluded=()):
     return sorted(found)
 
 print(f"GeckoView module inventory: {len(entries)} unique modules; {sum(map(len, entries.values()))} build entries")
-print(f"Android source files scanned: {len(android_files)}; iOS Swift files scanned: {len(ios_files)}; shared JS files scanned: {len(shared_files)}")
+print(f"Android source files scanned: {len(android_files)}; iOS Swift files scanned: {len(ios_files)}; shared JS files scanned: {len(shared_files)}; external Gecko JS files scanned: {len(external_js_files)}")
 print("Classification: build scope + startup registration + external source references; no deletion is authorized.")
 for filename in sorted(entries):
     stem = filename.removesuffix(".sys.mjs")
@@ -67,6 +73,7 @@ for filename in sorted(entries):
         shared_files, needles,
         (module_path, startup_file),
     )
+    external_refs = references(external_js_files, needles, (module_path, startup_file))
     startup_getter = bool(re.search(
         r'GeckoViewUtils\.addLazyGetter\(this,\s*["\']' + re.escape(stem) + r'["\']',
         startup,
@@ -79,13 +86,15 @@ for filename in sorted(entries):
         f"- {filename}: build={entries[filename][0]}; "
         f"startup_lazy_getter={startup_getter}; "
         f"Android_runtime={len(runtime_refs)}; Android_test={len(test_refs)}; "
-        f"iOS_Swift={len(ios_refs)}; shared_JS_external={len(shared_refs)}"
+        f"iOS_Swift={len(ios_refs)}; shared_JS_external={len(shared_refs)}; "
+        f"Gecko_JS_external={len(external_refs)}"
     )
     for label, refs in (
         ("Android runtime", runtime_refs),
         ("Android test", test_refs),
         ("iOS Swift", ios_refs),
         ("shared JS", shared_refs),
+        ("Gecko JS external", external_refs),
     ):
         for item in refs[:4]:
             print(f"    {label}: {item}")

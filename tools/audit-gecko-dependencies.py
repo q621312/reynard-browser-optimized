@@ -168,8 +168,10 @@ storage_getter = storage_startup.find('GeckoViewUtils.addLazyGetter(this, "Gecko
 if storage_module.count('"GeckoViewStorageController.sys.mjs"') != 1 or storage_getter < 0:
     raise SystemExit("Required GeckoViewStorageController module or startup registration is missing")
 storage_guard = storage_startup.rfind('if (Services.appinfo.widgetToolkit !== "uikit") {', 0, storage_getter)
-storage_guard_close = storage_startup.find("\\n        }", storage_guard) if storage_guard >= 0 else -1
-if storage_guard >= 0 and storage_guard_close > storage_getter:
+storage_guard_close = storage_startup.find("\n        }", storage_guard) if storage_guard >= 0 else -1
+if storage_guard < 0 or storage_guard_close < 0:
+    raise SystemExit("Could not determine the UIKit exclusion boundary before GeckoViewStorageController")
+if storage_guard_close > storage_getter:
     raise SystemExit("GeckoViewStorageController must remain available on UIKit")
 ios_storage = require(
     "browser/GeckoView/Controllers/GeckoStorageController.swift",
