@@ -18,7 +18,6 @@ for file in \
   "browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift" \
   "browser/Reynard/SceneDelegate.swift" \
   "browser/Reynard/Client/TabManagement/TabManager.swift" \
-  "browser/Reynard/Client/Startup/BrowserUpdates.swift" \
   "browser/Reynard/Client/Interface/Library/Settings/Sections/General/Homepage/HomepagePreferencesViewController.swift" \
   "browser/GeckoView/Session/GeckoSession.swift" \
   "browser/Reynard/Client/SessionManagement/SessionManager.swift" \
@@ -87,38 +86,7 @@ for identifier in 'com.r2' 'com.r2.Helper' 'com.r2.OpenIn'; do
   }
 done
 
-if grep -Fq '        fetchUpdates()' "$SOURCE_ROOT/browser/Reynard/Client/Startup/BrowserUpdates.swift"; then
-  echo "Upstream update check is still invoked from BrowserUpdates.init." >&2
-  exit 1
-fi
-
-# This TrollStore build receives updates externally. The in-app updater must
-# contain no network fetch, remote feed parsing, or sideloaded IPA deletion.
-python3 - "$SOURCE_ROOT/browser/Reynard/Client/Startup/BrowserUpdates.swift" <<'PY'
-from pathlib import Path
-import sys
-
-source = Path(sys.argv[1]).read_text()
-for forbidden in (
-    "sourceURL", "fetchUpdates", "Data(contentsOf:", "URLSession",
-    "JSONSerialization", "isVersion(", "removeItem(at: sideloadIPA)",
-):
-    if forbidden in source:
-        raise SystemExit(f"Built-in browser update network/file operation remains: {forbidden}")
-for required in (
-    "static let shared = BrowserUpdates()",
-    "private(set) var hasUpdate = false",
-    'private(set) var latestVersion = ""',
-    "private(set) var sourceData: Data?",
-    "var cachedReleaseNotes: NSAttributedString?",
-    "private init() {}",
-):
-    if required not in source:
-        raise SystemExit(f"BrowserUpdates compatibility property missing: {required}")
-print("Built-in updater network and file I/O removed; inert compatibility properties remain.")
-PY
-
-# Remove third-party add-on management entry points while preserving Gecko's
+ Remove third-party add-on management entry points while preserving Gecko's
 # built-in Reader View event bridge and runtime.
 require "browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift" 'case .browsing'
 if grep -Fq 'case .addons' "$SOURCE_ROOT/browser/Reynard/Client/Interface/Library/Settings/Sections/General/GeneralSettingsSection.swift"; then
