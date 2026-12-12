@@ -1045,6 +1045,7 @@ edit("browser/Reynard/Client/Interface/Homepage/HomepageRootViewController.swift
     (r"^        case \.recommendation\(\.updateAvailable\):\n.*?^            return viewController\n[ \t]*\n", "", "update recommendation controller branch", re.M | re.S),
 ])
 (root / "browser/Reynard/Client/Interface/Homepage/Sections/UpdateAvailable/UpdateAvailableViewController.swift").unlink(missing_ok=True)
+(root / "browser/Reynard/Client/Startup/BrowserUpdates.swift").unlink(missing_ok=True)
 
 # Remove the homepage preference switch, but retain general recommendations and wallpaper controls.
 edit("browser/Reynard/Client/Interface/Library/Settings/Sections/General/Homepage/HomepagePreferencesViewController.swift", [
