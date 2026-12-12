@@ -170,6 +170,7 @@ jobs:
           print("Gecko obj cache fingerprint coverage and workflow ordering validated.")
           PY
           python3 - <<'PY'
+          import json
           import os
           import subprocess
           import tempfile
@@ -177,26 +178,42 @@ jobs:
           from pathlib import Path
 
           with tempfile.TemporaryDirectory() as temp:
-              root = Path(temp)
+              workspace = Path(temp)
+              root = workspace / "upstream" / "engine" / "firefox"
+              root.mkdir(parents=True)
               subprocess.run(["git", "init", "-q", str(root)], check=True)
               subprocess.run(["git", "-C", str(root), "config", "user.email", "cache-test@example.invalid"], check=True)
               subprocess.run(["git", "-C", str(root), "config", "user.name", "Cache Test"], check=True)
               (root / "unchanged.cpp").write_text("unchanged\\n")
-              (root / "modified.cpp").write_text("before\\n")
+              (root / "reverted.cpp").write_text("baseline\\n")
               subprocess.run(["git", "-C", str(root), "add", "."], check=True)
               subprocess.run(["git", "-C", str(root), "commit", "-qm", "baseline"], check=True)
-              (root / "modified.cpp").write_text("after\\n")
+              revision = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
+              (root / "reverted.cpp").write_text("cached patched version\\n")
+              state = workspace / "gecko-obj-cache-state.json"
+              state.write_text(json.dumps({"gecko_revision": revision, "paths": ["reverted.cpp"]}))
+              subprocess.run(["git", "-C", str(root), "checkout", "--", "reverted.cpp"], check=True)
               now = time.time()
-              os.utime(root / "modified.cpp", (now, now))
+              os.utime(root / "reverted.cpp", (now, now))
+              env = os.environ.copy()
+              env["GITHUB_WORKSPACE"] = str(workspace)
               subprocess.run(
                   ["python3", "tools/normalize-gecko-source-mtimes.py", str(root)],
                   check=True,
+                  env=env,
               )
               unchanged_mtime = (root / "unchanged.cpp").stat().st_mtime
-              modified_mtime = (root / "modified.cpp").stat().st_mtime
-              if unchanged_mtime != 946684800 or modified_mtime <= 946684800:
-                  raise SystemExit("Gecko source mtime normalization test failed")
-          print("Gecko source mtime normalization test passed.")
+              reverted_mtime = (root / "reverted.cpp").stat().st_mtime
+              if unchanged_mtime != 946684800 or reverted_mtime <= 946684800:
+                  raise SystemExit("Cached patch-reversion mtime safety test failed")
+              subprocess.run(
+                  ["python3", "tools/record-gecko-obj-cache-state.py", str(root), str(state)],
+                  check=True,
+              )
+              recorded = json.loads(state.read_text())
+              if recorded["gecko_revision"] != revision or recorded["paths"]:
+                  raise SystemExit("Gecko cache source-state record test failed")
+          print("Gecko incremental mtime and patch-reversion tests passed.")
           PY
 
       - name: Verify official TIPA build uses the validated Gecko trims
