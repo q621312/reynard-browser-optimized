@@ -119,7 +119,7 @@ jobs:
           for token in required_fingerprint:
               if token not in fingerprint:
                   raise SystemExit(f"Cache fingerprint omits compatibility input: {token}")
-          for token in ("git diff", "946684800", "os.utime"):
+          for token in ('"diff", "--name-only"', "946684800", "os.utime"):
               if token not in normalize:
                   raise SystemExit(f"Source timestamp normalization is missing: {token}")
 
