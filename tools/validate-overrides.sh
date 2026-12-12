@@ -375,3 +375,39 @@ for path in root.rglob("*.swift"):
 
 print("Obsolete updater/card/preferences/notification/badge implementation removed; performance recommendation retained; previously disabled donation UI removed.")
 PY
+
+# Under critical memory pressure, retain only the most recently selected inactive Gecko session.
+python3 - "$SOURCE_ROOT/browser/Reynard/Client/TabManagement/TabManager.swift" <<'PY'
+from pathlib import Path
+import re, sys
+
+source = Path(sys.argv[1]).read_text()
+if len(re.findall(r"private let minimumActiveTabCount = 1\\b", source)) != 1:
+    raise SystemExit("Inactive-tab retention must be exactly one session under memory pressure.")
+if "private let minimumActiveTabCount = 3" in source:
+    raise SystemExit("Original three-session inactive-tab retention remains.")
+
+suspend = re.search(r"func suspendInactiveTabs\\(\\) \\{(.*?)\\n    \\}\\n", source, re.S)
+if not suspend:
+    raise SystemExit("Could not locate suspendInactiveTabs implementation.")
+body = suspend.group(1)
+for required in (".filter { $0 !== selectedTab && $0.session.isOpen() }",
+                 ".sorted { $0.state.selectionOrder > $1.state.selectionOrder }",
+                 ".dropFirst(minimumActiveTabCount)", "suspend(tab)", "persistState()"):
+    if required not in body:
+        raise SystemExit(f"Inactive-tab suspension policy lost required behavior: {required}")
+
+suspension = re.search(r"private func suspend\\(_ tab: Tab\\) \\{(.*?)\\n    \\}", source, re.S)
+if not suspension:
+    raise SystemExit("Could not locate tab suspension state-preservation path.")
+for required in ("tab.session.currentSessionState", "tab.state.tabSessionState = sessionState",
+                 "sessionManager.close(tab.session)", "prepareRestoration(for: tab)"):
+    if required not in suspension.group(1):
+        raise SystemExit(f"Suspension no longer preserves restorable state: {required}")
+
+restore = re.search(r"private func restoreTabIfNeeded\\(_ tab: Tab\\) \\{(.*?)\\n    \\}", source, re.S)
+if not restore or "tab.session.restoreState(sessionState)" not in restore.group(1):
+    raise SystemExit("Suspended Gecko session no longer restores its serialized navigation state.")
+
+print("Memory-pressure policy retains one inactive session plus the selected tab; session state capture, close, and restoration paths remain intact.")
+PY

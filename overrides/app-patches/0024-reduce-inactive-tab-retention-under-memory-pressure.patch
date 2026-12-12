@@ -1,0 +1,1 @@
+# Marker patch: under critical memory pressure, keep only one inactive Gecko session plus the selected tab; preserve session serialization and restoration.

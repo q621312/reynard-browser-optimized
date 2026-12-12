@@ -27,6 +27,32 @@ cd "$SOURCE_ROOT"
 for patch_file in "${patches[@]}"; do
   name="$(basename "$patch_file")"
 
+  if [[ "$name" == "0024-reduce-inactive-tab-retention-under-memory-pressure.patch" ]]; then
+    python3 - "$SOURCE_ROOT/browser/Reynard/Client/TabManagement/TabManager.swift" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text()
+old = "    private let minimumActiveTabCount = 3"
+new = "    private let minimumActiveTabCount = 1"
+if source.count(old) == 1:
+    source = source.replace(old, new, 1)
+elif source.count(new) == 1 and old not in source:
+    print("Already applied: 0024-reduce-inactive-tab-retention-under-memory-pressure.patch")
+    raise SystemExit(0)
+else:
+    raise SystemExit(
+        "Inactive-tab retention override refused: expected one upstream value of 3 "
+        f"or one already-applied value of 1; old={source.count(old)}, new={source.count(new)}"
+    )
+path.write_text(source)
+print("Applied: 0024-reduce-inactive-tab-retention-under-memory-pressure.patch")
+PY
+    continue
+  fi
+
+
   # This override is applied with exact, guarded source replacements. The
   # upstream file contains whitespace-only lines that have caused git-apply
   # context matching to fail even when the semantic source is unchanged.
