@@ -886,6 +886,58 @@ PY
     continue
   fi
 
+  if [[ "$name" == "0019-remove-orphaned-addon-ui-and-data.patch" ]]; then
+    python3 - "$SOURCE_ROOT" <<'PY'
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+files = (
+    # Third-party add-on UI, permission prompts, popups, and update management.
+    "browser/Reynard/Client/Interface/Addons/AddonErrorPresentation.swift",
+    "browser/Reynard/Client/Interface/Addons/AddonIconLoader.swift",
+    "browser/Reynard/Client/Interface/Addons/AddonPermissionPromptViewController.swift",
+    "browser/Reynard/Client/Interface/Addons/AddonPermissionSupport.swift",
+    "browser/Reynard/Client/Interface/Addons/AddonPopupViewController.swift",
+    "browser/Reynard/Client/Interface/Addons/AddonUpdateCoordinator.swift",
+    "browser/Reynard/Client/Interface/Library/Settings/Sections/General/Addons/AddonsPreferencesViewController.swift",
+    "browser/Reynard/Client/Interface/Library/Settings/Sections/General/Addons/AddonDetails/AddonDetailsPreferencesViewController.swift",
+    "browser/Reynard/Client/Interface/Library/Settings/Sections/General/Addons/AddonInformation/AddonInformationPreferencesViewController.swift",
+    "browser/Reynard/Client/Interface/Library/Settings/Sections/General/Addons/AddonPermissions/AddonPermissionsPreferencesViewController.swift",
+    # Add-on-only data import/export/catalog implementation.
+    "browser/Reynard/Client/UserData/Addons/AddonCatalog.swift",
+    "browser/Reynard/Client/UserData/Addons/AddonDataFile.swift",
+    "browser/Reynard/Client/UserData/Addons/AddonDataModels.swift",
+    "browser/Reynard/Client/UserData/Addons/AddonExporter.swift",
+    "browser/Reynard/Client/UserData/Addons/AddonImporter.swift",
+    "browser/Reynard/Client/UserData/Addons/AddonVersionOrder.swift",
+    # Only referenced by the now-removed add-on icon loader.
+    "browser/Reynard/Client/Utilities/SVGIconRenderer.swift",
+)
+for relative in files:
+    path = root / relative
+    if path.exists():
+        path.unlink()
+
+# Remove the final error-presentation dependency on the deleted add-on data model.
+path = root / "browser/Reynard/Client/Interface/Library/Settings/Sections/DataManagement/Import+Export/ImportExportViewUtils.swift"
+source = path.read_text()
+old = '''        case is AddonDataError:
+            return NSLocalizedString("Your add-ons couldn’t be exported. Try again.", comment: "")
+'''
+if source.count(old) == 1:
+    source = source.replace(old, "", 1)
+elif old not in source and "AddonDataError" not in source:
+    pass
+else:
+    raise SystemExit("Add-on export error branch: expected one exact match or an already-removed branch")
+path.write_text(source)
+
+print("Removed orphaned third-party add-on UI/data sources; retained Gecko AddonRuntime for built-in Reader View.")
+PY
+    continue
+  fi
+
   if git apply --reverse --check "$patch_file" >/dev/null 2>&1; then
     echo "Already applied: $name"
     continue
