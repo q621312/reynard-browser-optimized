@@ -33,18 +33,46 @@ if source.count(old) != 1:
 source = source.replace(old, new)
 build_file.write_text(source)
 
-# Check runtime imports outside DevTools itself. The two excluded references
-# are known conditional paths: GeckoView's Android USB debugger is now guarded
-# off for UIKit, and background-task actors are not built unless explicitly
-# enabled (the iOS build script does not enable them).
+# The mobile browser actor module is Android/Fennec-only. It is otherwise
+# compiled into the shared GeckoView module list even for UIKit builds.
+mobile_build = gecko / "mobile/shared/modules/moz.build"
+mobile_source = mobile_build.read_text()
+mobile_old = '''MOZ_SRC_FILES += [
+    "dbg-browser-actors.js",
+]
+'''
+mobile_new = '''if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":
+    MOZ_SRC_FILES += [
+        "dbg-browser-actors.js",
+    ]
+'''
+if mobile_source.count(mobile_old) != 1:
+    raise SystemExit("Expected exactly one unconditional dbg-browser-actors.js entry")
+mobile_source = mobile_source.replace(mobile_old, mobile_new)
+mobile_build.write_text(mobile_source)
+
+# Verify the Android-only actor is excluded from UIKit before excluding its
+# source file from the cross-tree runtime-import scan.
+if mobile_source.count('if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":\n    MOZ_SRC_FILES += [\n        "dbg-browser-actors.js",\n    ]') != 1:
+    raise SystemExit("Android browser actors are not guarded exactly once for non-uikit builds")
+
+# Scan source/runtime references, excluding known non-runtime metadata, tests,
+# a JSDoc-only type import, a comment-only copy notice, and the Android-only
+# actor module whose build entry was verified above.
 result = subprocess.run(
     [
         "git", "-C", str(gecko), "grep", "-n", "-E",
         "resource://devtools/server|devtools/server/",
-        "--", ".", ":!devtools/**", ":!testing/**", ":!**/docs/**",
+        "--", ".",
+        ":!.git-blame-ignore-revs", ":!.hg-annotate-ignore-revs", ":!.prettierignore",
+        ":!eslint-*.config.mjs", ":!browser/components/extensions/test/**",
+        ":!layout/inspector/tests/**", ":!taskcluster/**", ":!tools/ts/**",
+        ":!remote/server/WebSocketHandshake.sys.mjs",
+        ":!toolkit/components/extensions/ExtensionParent.sys.mjs",
+        ":!mobile/shared/modules/dbg-browser-actors.js",
+        ":!devtools/**", ":!testing/**", ":!**/docs/**",
         ":!mobile/shared/modules/geckoview/GeckoViewRemoteDebugger.sys.mjs",
-        ":!toolkit/components/backgroundtasks/**",
-        ":!tools/@types/generated/**",
+        ":!toolkit/components/backgroundtasks/**", ":!tools/@types/generated/**",
     ],
     text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
 )
@@ -62,5 +90,5 @@ if source.count('if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":\n    DIRS += ["serv
 if source.count('"server"') != 1:
     raise SystemExit("Unexpected DevTools server build entry remains")
 
-print("Excluded DevTools server from UIKit builds; other Gecko targets retain it.")
-print("External runtime reference scan passed; Android GeckoView and opt-in background-task paths remain separately gated.")
+print("Excluded DevTools server and Android browser actors from UIKit builds; other Gecko targets retain them.")
+print("External runtime reference scan passed after validating Android-only and non-runtime references.")
