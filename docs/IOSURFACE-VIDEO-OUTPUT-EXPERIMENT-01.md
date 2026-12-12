@@ -1,21 +1,20 @@
-# iOS VideoToolbox IOSurface output experiment
+# iOS VideoToolbox IOSurface output audit
 
-## Finding
+## Corrected finding
 
-At Gecko revision `33d569888c777e03a147c8318550602589eca55d`, the UIKit constructor hard-codes `AppleVTDecoder::mUseSoftwareImages = true`. Its output path locks the VideoToolbox pixel buffer and calls `VideoData::CreateAndCopyData()` for every decoded frame. That copies decoded YUV data into Gecko's image allocation even when VideoToolbox itself is hardware accelerated.
+The pinned Gecko source by itself initializes `mUseSoftwareImages(true)` for UIKit. However, Reynard 0.24.3 applies `patches/dom/media/platforms/apple/AppleVTDecoder.cpp.patch` before private overlay patches. That upstream patch changes the physical-device UIKit policy: IOSurface-backed images are already selected when a compositor is present and is not the software WebRender compositor. The iOS Simulator retains the software-image path.
 
-The same pinned source already compiles the IOSurface image, texture-client, WebRender texture-host, and NativeLayerCA implementations for `MOZ_WIDGET_TOOLKIT == "uikit"`. The existing non-software output path requests a bi-planar IOSurface-backed pixel buffer and wraps the returned surface in `MacIOSurfaceImage`.
+The earlier opt-in preference proposal was therefore incorrect: adding a preference with a default of false would have overridden the established compositor-aware policy and could have forced extra frame copies on devices that already support IOSurface output.
 
-## Change
+## Corrected change
 
-- Add an iOS-only opt-in preference: `media.apple.video-decoder.use-iosurface-output`.
-- Default remains `false`; the current planar-copy behavior is unchanged unless explicitly enabled.
-- When enabled, VideoToolbox output is passed through the existing IOSurface/WebRender path instead of copying each frame through `CreateAndCopyData()`.
-- Add a decoder-initialization log identifying `planar-copy` versus `IOSurface` output.
-- If VideoToolbox fails to return an IOSurface while the experimental path is selected, reject that decoder frame cleanly instead of dereferencing a null surface.
+- Preserve Reynard's existing compositor-aware image selection exactly.
+- Add a decoder initialization log showing whether the planar-copy or IOSurface path was selected.
+- Replace the IOSurface assertion with a checked failure path that rejects the decode promise if VideoToolbox unexpectedly returns a non-IOSurface buffer.
+- Keep the original planar-copy path untouched for software compositor and simulator configurations.
 
-## Safety and scope
+## Validation and limitations
 
-This is an opt-in experiment, not the new default. The UIKit IOSurface path compiles in the pinned source graph, but source inspection alone does not prove that every device/codec/stream works correctly. Keep the preference off until a full arm64 iOS build and device testing pass. Test H.264/HEVC, SDR/HDR, foreground/background transitions, tab switching, and live video. Verify frame pacing, color correctness, memory, CPU, and temperature on iPhone 12 mini / iOS 16.2; also check iOS 15 compatibility.
+The source validator runs after the complete upstream Gecko patch queue and checks the effective UIKit selection policy, software fallback, IOSurface extraction and consumer path, null-surface handling, and UIKit layer/WebRender build entries.
 
-The preference affects only Gecko's Apple VideoToolbox decoder. It does not redirect custom JavaScript/WASM FLV decoders or guarantee that a Canvas/WebCodecs player uses this path. No thermal or performance improvement is claimed before measurements.
+This source validation is not a Gecko compile or device test. It does not prove that a particular live stream uses AppleVTDecoder: JavaScript FLV/WebCodecs/Canvas paths may bypass it. Verify codec, compositor type, frame pacing, color, memory, CPU, and temperature on physical iOS devices before claiming performance improvement.
