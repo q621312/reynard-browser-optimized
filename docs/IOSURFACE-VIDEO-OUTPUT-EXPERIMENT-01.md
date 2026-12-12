@@ -1,20 +1,17 @@
 # iOS VideoToolbox IOSurface output audit
 
-## Corrected finding
+## Verified upstream behavior
 
-The pinned Gecko source by itself initializes `mUseSoftwareImages(true)` for UIKit. However, Reynard 0.24.3 applies `patches/dom/media/platforms/apple/AppleVTDecoder.cpp.patch` before private overlay patches. That upstream patch changes the physical-device UIKit policy: IOSurface-backed images are already selected when a compositor is present and is not the software WebRender compositor. The iOS Simulator retains the software-image path.
+Reynard 0.24.3 applies `patches/dom/media/platforms/apple/AppleVTDecoder.cpp.patch` after the pinned Gecko checkout. This upstream patch already selects IOSurface-backed output on physical UIKit devices when a compositor exists and is not the software WebRender compositor. The iOS Simulator and software-compositor configurations retain the planar-copy path.
 
-The earlier opt-in preference proposal was therefore incorrect: adding a preference with a default of false would have overridden the established compositor-aware policy and could have forced extra frame copies on devices that already support IOSurface output.
+The Gecko source already includes the UIKit-compatible VideoToolbox output configuration and the MacIOSurface/WebRender texture consumers. Therefore, forcing another preference or changing compositor policy would be redundant and potentially harmful.
 
-## Corrected change
+## Overlay change
 
-- Preserve Reynard's existing compositor-aware image selection exactly.
-- Add a decoder initialization log showing whether the planar-copy or IOSurface path was selected.
-- Replace the IOSurface assertion with a checked failure path that rejects the decode promise if VideoToolbox unexpectedly returns a non-IOSurface buffer.
-- Keep the original planar-copy path untouched for software compositor and simulator configurations.
+The private overlay adds only a decoder initialization log identifying the selected `planar-copy` or `IOSurface` image-output path. It does not alter decoder selection, output formats, compositor policy, or fallback behavior.
 
 ## Validation and limitations
 
-The source validator runs after the complete upstream Gecko patch queue and checks the effective UIKit selection policy, software fallback, IOSurface extraction and consumer path, null-surface handling, and UIKit layer/WebRender build entries.
+The validator checks the constructor's UIKit-specific branch (not the earlier UIKit include guard), simulator software fallback, physical-device compositor selection, software-compositor fallback, planar-copy implementation, VideoToolbox IOSurface configuration, UIKit OpenGLES compatibility, and the relevant layers/WebRender build entries.
 
-This source validation is not a Gecko compile or device test. It does not prove that a particular live stream uses AppleVTDecoder: JavaScript FLV/WebCodecs/Canvas paths may bypass it. Verify codec, compositor type, frame pacing, color, memory, CPU, and temperature on physical iOS devices before claiming performance improvement.
+This is source validation, not a Gecko compile or device test. It does not prove a particular live stream uses AppleVTDecoder: JavaScript FLV/WebCodecs/Canvas paths may bypass it. No performance or thermal improvement is claimed from this diagnostic-only change.
