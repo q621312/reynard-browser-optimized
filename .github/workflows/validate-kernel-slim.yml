@@ -2,7 +2,7 @@ name: Validate Kernel Slim Gecko Patches
 
 on:
   push:
-    branches: [kernel-slim/reader-only-webextensions, kernel-slim/dependency-audit-wave2]
+    branches: [kernel-slim/reader-only-webextensions, kernel-slim/dependency-audit-wave2, kernel-slim/disable-profiler-wave3]
   workflow_dispatch:
 
 permissions:
