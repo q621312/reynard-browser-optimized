@@ -1,0 +1,61 @@
+diff --git a/mobile/shared/modules/geckoview/moz.build b/mobile/shared/modules/geckoview/moz.build
+--- a/mobile/shared/modules/geckoview/moz.build
++++ b/mobile/shared/modules/geckoview/moz.build
+@@ -26,19 +26,20 @@
+     "GeckoViewProcessHangMonitor.sys.mjs",
+     "GeckoViewProgress.sys.mjs",
+     "GeckoViewPushController.sys.mjs",
+-    "GeckoViewRemoteDebugger.sys.mjs",
+     "GeckoViewSelectionAction.sys.mjs",
+     "GeckoViewSessionStore.sys.mjs",
+     "GeckoViewSettings.sys.mjs",
+@@ -40,5 +41,9 @@
+     "GeckoViewUtils.sys.mjs",
+     "GeckoViewWebExtension.sys.mjs",
+     "LoadURIDelegate.sys.mjs",
+     "MediaUtils.sys.mjs",
+     "Messaging.sys.mjs",
+ ]
++
++# The USB remote debugger is an Android-only GeckoView feature. Do not ship
++# its DevTools server/socket bridge in the iOS (UIKit) browser.
++if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":
++    EXTRA_JS_MODULES += ["GeckoViewRemoteDebugger.sys.mjs"]
+diff --git a/mobile/shared/components/geckoview/GeckoViewStartup.sys.mjs b/mobile/shared/components/geckoview/GeckoViewStartup.sys.mjs
+--- a/mobile/shared/components/geckoview/GeckoViewStartup.sys.mjs
++++ b/mobile/shared/components/geckoview/GeckoViewStartup.sys.mjs
+@@ -343,15 +343,18 @@
+       case "profile-after-change": {
+-        GeckoViewUtils.addLazyGetter(this, "GeckoViewRemoteDebugger", {
+-          module: "resource://gre/modules/GeckoViewRemoteDebugger.sys.mjs",
+-          init: gvrd => gvrd.onInit(),
+-        });
+-
+-        GeckoViewUtils.addLazyPrefObserver(
+-          {
+-            name: "devtools.debugger.remote-enabled",
+-            default: false,
+-          },
+-          {
+-            handler: _ => this.GeckoViewRemoteDebugger,
+-          }
+-        );
++        // This is an Android USB debugging endpoint, not part of the iOS app.
++        if (Services.appinfo.widgetToolkit !== "uikit") {
++          GeckoViewUtils.addLazyGetter(this, "GeckoViewRemoteDebugger", {
++            module: "resource://gre/modules/GeckoViewRemoteDebugger.sys.mjs",
++            init: gvrd => gvrd.onInit(),
++          });
++
++          GeckoViewUtils.addLazyPrefObserver(
++            {
++              name: "devtools.debugger.remote-enabled",
++              default: false,
++            },
++            {
++              handler: _ => this.GeckoViewRemoteDebugger,
++            }
++          );
++        }
+ 
+         // Initialize the cookie service early so the DB is loaded by
