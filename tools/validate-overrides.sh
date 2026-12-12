@@ -294,14 +294,14 @@ for relative in removed:
         raise SystemExit(f"Obsolete updater source remains: {relative}")
 
 homepage_section = (root / "browser/Reynard/Client/Interface/Homepage/Sections/HomepageSection.swift").read_text()
-for required in ("case performance", "case donation"):
+for required in ("case performance",):
     if required not in homepage_section:
         raise SystemExit(f"Non-update homepage recommendation was removed: {required}")
 if "updateAvailable" in homepage_section:
     raise SystemExit("Obsolete update recommendation enum case remains")
 
 homepage_root = (root / "browser/Reynard/Client/Interface/Homepage/HomepageRootViewController.swift").read_text()
-for required in (".recommendation(.performance)", ".recommendation(.donation)"):
+for required in (".recommendation(.performance)",):
     if required not in homepage_root:
         raise SystemExit(f"Homepage recommendation routing was damaged: {required}")
 if "UpdateAvailableViewController" in homepage_root:
@@ -318,11 +318,9 @@ preferences = (root / "browser/Reynard/Client/Preferences/BrowserPreferences.swi
 if "showsNewUpdates" in preferences:
     raise SystemExit("Obsolete showsNewUpdates preference storage/accessor remains")
 
-donation = (root / "browser/Reynard/Client/Interface/Homepage/Sections/Recommendations/DonationRecommendationViewController.swift").read_text()
-if "UpdateAvailableViewController" in donation or "appUpdateAvailable" in donation:
-    raise SystemExit("Donation recommendation still depends on the removed updater")
-if "PerformanceRecommendationViewController.isRecommendationShown" not in donation:
-    raise SystemExit("Donation recommendation no longer respects performance recommendation priority")
+removed_donation = root / "browser/Reynard/Client/Interface/Homepage/Sections/Recommendations/DonationRecommendationViewController.swift"
+if removed_donation.exists():
+    raise SystemExit("Orphaned donation recommendation controller remains after donation UI removal")
 
 for relative in (
     "browser/Reynard/Client/Extensions/Notifications.swift",
@@ -346,9 +344,10 @@ for path in root.rglob("*.swift"):
         "BrowserUpdates", "UpdateAvailableViewController", "showsNewUpdates",
         "newUpdatesSwitch", "appUpdateAvailable", "applyUpdateMenuButtonBadge",
         "markSettingsUpdateAvailable", "setMenuButtonIndicatesUpdate",
+        "DonationRecommendationViewController",
     ):
         if forbidden in source:
             raise SystemExit(f"Residual updater dependency in {path.relative_to(root)}: {forbidden}")
 
-print("Obsolete updater/card/preferences/notification/badge implementation removed; performance and donation recommendations retained.")
+print("Obsolete updater/card/preferences/notification/badge implementation removed; performance recommendation retained; previously disabled donation UI removed.")
 PY
