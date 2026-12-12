@@ -114,6 +114,49 @@ actor_guard = """if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":
 if mobile_modules.count(actor_guard) != 1:
     raise SystemExit("Android-only browser actor module is not excluded exactly once from UIKit builds")
 
+# Android-only GeckoView bridge modules must stay out of UIKit, while
+# their Android implementations remain intact. Reader View and translation
+# support are intentionally preserved.
+android_only_modules = (
+    "GeckoViewAIFeatures.sys.mjs",
+    "GeckoViewIPProtection.sys.mjs",
+    "GeckoViewPageExtractor.sys.mjs",
+    "GeckoViewTrackingDB.sys.mjs",
+)
+gv_modules = require(
+    "engine/firefox/mobile/shared/modules/geckoview/moz.build",
+    'if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":',
+    *[f'"{name}"' for name in android_only_modules],
+    '"GeckoViewTranslations.sys.mjs"',
+    '"GeckoViewWebExtension.sys.mjs"',
+)
+android_guard = 'if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":\\n    EXTRA_JS_MODULES += ['
+if gv_modules.count(android_guard) != 1:
+    raise SystemExit("Android-only GeckoView modules are not isolated in one UIKit guard")
+for name in android_only_modules:
+    if gv_modules.count(f'"{name}"') != 1:
+        raise SystemExit(f"Android-only GeckoView module entry missing or duplicated: {name}")
+    if not (gecko / "mobile/shared/modules/geckoview" / name).is_file():
+        raise SystemExit(f"Android implementation source was deleted: {name}")
+startup_source = read("engine/firefox/mobile/shared/components/geckoview/GeckoViewStartup.sys.mjs")
+for getter, filename in (
+    ("GeckoViewAIFeatures", "GeckoViewAIFeatures.sys.mjs"),
+    ("GeckoViewIPProtection", "GeckoViewIPProtection.sys.mjs"),
+    ("GeckoViewPageExtractor", "GeckoViewPageExtractor.sys.mjs"),
+    ("GeckoViewTrackingDB", "GeckoViewTrackingDB.sys.mjs"),
+):
+    position = startup_source.find(f'GeckoViewUtils.addLazyGetter(this, "{getter}"')
+    if position < 0 or startup_source.rfind('if (Services.appinfo.widgetToolkit !== "uikit") {', 0, position) < 0:
+        raise SystemExit(f"{getter} startup registration is not guarded for non-uikit builds")
+if '"GeckoViewTranslations.sys.mjs"' not in gv_modules or '"GeckoViewWebExtension.sys.mjs"' not in gv_modules:
+    raise SystemExit("Required translation or built-in WebExtension runtime was removed")
+browser_source = upstream / "browser"
+for source in browser_source.rglob("*.swift"):
+    swift = source.read_text(errors="replace")
+    for event in ("GeckoView:AIFeature:", "GeckoView:IPProtection:", "GeckoView:PageExtractor:", "GeckoView:TrackingDB:"):
+        if event in swift:
+            raise SystemExit(f"iOS Swift source unexpectedly uses Android-only bridge {event}: {source}")
+
 # Inventory candidates only; do not treat these directory entries as removal approval.
 require("engine/firefox/toolkit/components/moz.build",
     '"aboutmemory"', '"aboutprocesses"', '"downloads"', '"extensions"', '"reader"', '"remote"')
