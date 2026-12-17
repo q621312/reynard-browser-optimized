@@ -73,14 +73,3 @@ index ed053be7053c..f4d626db4e19 100644
  
    layout::RemoteLayerTreeOwner mRemoteLayerTreeOwner;
  
-@@ -980,6 +1000,10 @@ class BrowserParent final : public PBrowserParent,
-   // tab, it should take this appearance.
-   nsIWidget::Cursor mCursor;
- 
-+#ifdef XP_IOS
-+  Maybe<nscolor> mBackgroundColor;
-+#endif
-+
-   nsTArray<nsString> mVerifyDropLinks;
- 
-   uint64_t mRenderLayersEpoch = 0;

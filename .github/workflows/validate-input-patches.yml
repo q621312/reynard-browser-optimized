@@ -1,0 +1,100 @@
+name: Validate Gecko 161 Input Patch Port
+
+on:
+  push:
+    branches: [validation/gecko-input-patches]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-source-overlays:
+    name: Apply and validate source overlays (no compilation)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out optimization overlay
+        uses: actions/checkout@v4
+
+      - name: Ensure zsh is available without refreshing external apt repositories
+        run: |
+          if ! command -v zsh >/dev/null 2>&1; then
+            sudo apt-get install -y zsh
+          fi
+          command -v zsh
+
+      - name: Clone pinned Reynard source
+        run: |
+          git clone --depth 1 --branch 0.24.3 https://github.com/minh-ton/reynard-browser.git upstream
+
+      - name: Initialize required source submodules
+        working-directory: upstream
+        run: |
+          git submodule sync --recursive
+          git submodule update --init --recursive support/idevice
+          git submodule update --init --depth 1 engine/firefox
+
+      - name: Stage app and Gecko overlays
+        run: |
+          bash tools/prepare-upstream-overrides.sh "$GITHUB_WORKSPACE/upstream"
+          bash tools/apply-app-overrides.sh "$GITHUB_WORKSPACE/upstream"
+          python3 tools/remove-browser-update-network.py "$GITHUB_WORKSPACE/upstream"
+          python3 tools/remove-browser-update-ui.py "$GITHUB_WORKSPACE/upstream"
+          python3 tools/remove-remote-debugging-app.py "$GITHUB_WORKSPACE/upstream"
+          bash tools/set-bundle-id.sh "$GITHUB_WORKSPACE/upstream"
+
+      - name: Pin Gecko and apply complete patch series
+        working-directory: upstream
+        run: |
+          zsh ./tools/development/update-gecko.sh
+          # The upstream patch script prompts on conflicts; answer q so CI fails closed.
+          echo q | zsh ./tools/development/apply-patches.sh
+
+      # Inventory is independent of the later audio/decoder overlays. Run and
+      # upload it first so a source-level failure in another subsystem cannot
+      # suppress the Gecko dependency report needed for safe module trimming.
+      - name: Inventory Gecko build graph (audit only; no module removal)
+        run: |
+          python3 tools/audit-gecko-build-graph.py "$GITHUB_WORKSPACE/upstream/engine/firefox" "$GITHUB_WORKSPACE/gecko-build-inventory.md"
+
+      - name: Apply guarded audio-session lifecycle optimization
+        run: |
+          python3 tools/apply-audio-session-lifecycle.py "$GITHUB_WORKSPACE/upstream"
+
+      - name: Apply exact callback decoder ownership factory binding
+        run: |
+          bash tools/fix-callback-decoder-ownership.sh "$GITHUB_WORKSPACE/upstream"
+
+      - name: Validate native text-input cache invariants
+        run: |
+          python3 tools/validate-native-text-input-cache.py "$GITHUB_WORKSPACE/upstream"
+
+      - name: Validate existing app and Gecko overlay invariants
+        run: |
+          bash tools/validate-overrides.sh "$GITHUB_WORKSPACE/upstream"
+          python3 tools/validate-process-priority-overlay.py "$GITHUB_WORKSPACE"
+          git -C upstream/engine/firefox diff --check
+          # Unified-diff patch files intentionally use a leading space as the context marker
+          # for blank source lines. Check generated source changes, not patch metadata.
+          git -C upstream diff --check -- . ':(exclude)patches/**'
+
+      - name: Validate Gecko cross-runner object-cache safety
+        run: |
+          bash -n tools/prepare-gecko-obj-cache.sh
+          python3 -m py_compile tools/normalize-gecko-source-mtimes.py tools/record-gecko-obj-cache-state.py tools/validate-gecko-obj-cache.py
+          python3 tools/validate-gecko-obj-cache.py "$GITHUB_WORKSPACE"
+
+      - name: Upload Gecko build graph inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: gecko-build-inventory-${{ github.run_number }}
+          path: gecko-build-inventory.md
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Report applied Gecko patch set
+        working-directory: upstream/engine/firefox
+        run: |
+          git status --short
+          git diff --stat
