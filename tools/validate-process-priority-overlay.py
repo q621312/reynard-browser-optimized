@@ -28,9 +28,16 @@ def function_body(name):
                 return source[opening + 1:index]
     raise SystemExit(f"Unbalanced {name} implementation")
 
-register = function_body("Register")
-unregister = function_body("Unregister")
-priority = function_body("SetProcessPriority")
+def added_source(body):
+    """Remove unified-diff '+' markers before inspecting added source lines."""
+    return "\n".join(
+        line[1:] if line.startswith("+") else line
+        for line in body.splitlines()
+    )
+
+register = added_source(function_body("Register"))
+unregister = added_source(function_body("Unregister"))
+priority = added_source(function_body("SetProcessPriority"))
 
 checks = [
     ("Register rejects non-positive PIDs before queueing",
