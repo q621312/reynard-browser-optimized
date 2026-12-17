@@ -73,4 +73,3 @@ index ed053be7053c..f4d626db4e19 100644
  
    layout::RemoteLayerTreeOwner mRemoteLayerTreeOwner;
  
-@@ -971,6 +981,10 @@ class BrowserParent final : public PBrowserParent,
