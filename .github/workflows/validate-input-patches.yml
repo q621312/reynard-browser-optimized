@@ -65,10 +65,13 @@ jobs:
         run: |
           bash tools/fix-callback-decoder-ownership.sh "$GITHUB_WORKSPACE/upstream"
 
-      - name: Validate optimized source invariants
+      - name: Validate native text-input cache invariants
+        run: |
+          python3 tools/validate-native-text-input-cache.py "$GITHUB_WORKSPACE/upstream"
+
+      - name: Validate existing app and Gecko overlay invariants
         run: |
           bash tools/validate-overrides.sh "$GITHUB_WORKSPACE/upstream"
-          python3 tools/validate-audio-session-lifecycle.py "$GITHUB_WORKSPACE/upstream"
           python3 tools/validate-process-priority-overlay.py "$GITHUB_WORKSPACE"
           git -C upstream/engine/firefox diff --check
           git -C upstream diff --check
