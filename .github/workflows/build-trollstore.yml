@@ -15,10 +15,9 @@ permissions:
 jobs:
   build-trollstore:
     name: Build iOS arm64 TrollStore TIPA
-    # Use the Intel macOS 26 hosted runner: it has a larger standard
-    # memory allocation than the arm64 macos-26 standard image and still
-    # provides Xcode 26.6. Gecko is cross-compiled for iOS arm64.
-    runs-on: macos-26-intel
+    # Restore the macos-26 ARM runner used by the previously successful
+    # full TIPA build. Gecko remains cross-compiled for iOS arm64.
+    runs-on: macos-26
     timeout-minutes: 360
     env:
       SCCACHE_GHA_ENABLED: "true"
@@ -131,9 +130,8 @@ jobs:
           path: |
             upstream/engine/firefox/obj-*
             gecko-obj-cache-state.json
-          # Reuse only an object directory built with the same Gecko revision,
-          # mozconfig, Xcode/SDK, runner and compiler toolchain. Source changes
-          # are rebuilt incrementally after their mtimes are protected below.
+          # Only reuse an object directory built with the same Gecko revision,
+          # mozconfig, Xcode/SDK, runner architecture and compiler toolchain.
           key: gecko-obj-v2-${{ hashFiles('gecko-build-compatibility.txt') }}-${{ hashFiles('gecko-source-state.txt') }}-${{ github.run_id }}
           restore-keys: |
             gecko-obj-v2-${{ hashFiles('gecko-build-compatibility.txt') }}-
@@ -185,8 +183,6 @@ jobs:
         if: steps.build-gecko.outcome == 'success' && steps.gecko-obj-size.outputs.cacheable == 'true'
         uses: actions/cache/save@v4
         with:
-          # The state file is part of the cache: without it, changed patch
-          # paths cannot be distinguished safely after a cross-runner restore.
           path: |
             upstream/engine/firefox/obj-*
             gecko-obj-cache-state.json
