@@ -379,4 +379,18 @@ require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'keeps the curren
 require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'return;'
 
 
+# Editable iOS text input state is pushed from the content process so UIKit
+# does not synchronously wait for a content-process query on every keystroke.
+require "patches/widget/PuppetWidget.cpp.patch" 'NotifyNativeTextInputStateChanged(true)'
+require "patches/dom/ipc/BrowserChild.cpp.patch" 'SendNativeTextInputStateChanged(state)'
+require "patches/dom/ipc/BrowserParent.cpp.patch" 'RecvNativeTextInputStateChanged('
+require "patches/dom/ipc/PBrowser.ipdl.patch" 'async NativeTextInputStateChanged(NativeTextInputReply state)'
+require "patches/widget/NativeTextInput.h.patch" 'uint64_t mSequence = 0;'
+require "patches/widget/uikit/GeckoEditableSupport.mm.patch" 'UsesPushedTextInputState()'
+require "patches/widget/uikit/GeckoEditableSupport.mm.patch" 'aUsePushedState ? reply.mSucceeded && reply.mSelectable'
+require "engine/firefox/widget/PuppetWidget.cpp" 'NotifyNativeTextInputStateChanged'
+require "engine/firefox/dom/ipc/BrowserParent.cpp" 'RecvNativeTextInputStateChanged('
+require "engine/firefox/widget/uikit/GeckoEditableSupport.mm" 'Editable content sends its state with each IME notification'
+require "engine/firefox/widget/uikit/GeckoEditableSupport.mm" 'LatestTextInputState'
+
 echo "All optimized app and Gecko source checks passed."
