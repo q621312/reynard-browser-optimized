@@ -52,6 +52,9 @@ jobs:
         run: |
           bash tools/prepare-upstream-overrides.sh "$GITHUB_WORKSPACE/upstream"
           bash tools/apply-app-overrides.sh "$GITHUB_WORKSPACE/upstream"
+          python3 tools/remove-browser-update-network.py "$GITHUB_WORKSPACE/upstream"
+          python3 tools/remove-browser-update-ui.py "$GITHUB_WORKSPACE/upstream"
+          python3 tools/remove-remote-debugging-app.py "$GITHUB_WORKSPACE/upstream"
           bash tools/set-bundle-id.sh "$GITHUB_WORKSPACE/upstream"
 
       - name: Update pinned Gecko source
@@ -69,7 +72,10 @@ jobs:
         run: bash tools/fix-callback-decoder-ownership.sh "$GITHUB_WORKSPACE/upstream"
 
       - name: Validate all optimized source overrides
-        run: bash tools/validate-overrides.sh "$GITHUB_WORKSPACE/upstream"
+        run: |
+          bash tools/validate-overrides.sh "$GITHUB_WORKSPACE/upstream"
+          python3 tools/validate-native-text-input-cache.py "$GITHUB_WORKSPACE/upstream"
+          python3 tools/validate-process-priority-overlay.py "$GITHUB_WORKSPACE"
 
       - name: Verify source patch cleanliness
         working-directory: upstream
