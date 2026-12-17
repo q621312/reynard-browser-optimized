@@ -417,7 +417,7 @@ source = replace_once_or_already(
     "        AddonRuntime.shared.register(sessionListener: addonSessionListener)\n"
     "        didRegisterAddonSessionListener = true\n"
     "    }\n"
-    "    \n"
+    "\n"
     "    private func registerSessionHandlersIfNeeded() {\n"
     "        guard !didRegisterSessionHandlers else { return }\n"
     "        for sessionHandler in sessionHandlers {\n"
