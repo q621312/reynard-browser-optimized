@@ -47,7 +47,7 @@ from pathlib import Path
 root = Path(sys.argv[1])
 paths = subprocess.check_output(
     ["git", "-C", str(root), "ls-files", "--others", "--exclude-standard", "-z"]
-).split(b"\\0")
+).split(b"\0")
 digest = hashlib.sha256()
 for raw in sorted(p for p in paths if p):
     path = root / raw.decode("utf-8", "surrogateescape")
@@ -70,7 +70,7 @@ PY
   echo "runner_os=$(sw_vers -productVersion)"
   echo "runner_arch=$(uname -m)"
   echo "xcode_select=$(xcode-select -p)"
-  echo "xcode=$(xcodebuild -version | tr '\\n' ';')"
+  echo "xcode=$(xcodebuild -version | tr '\n' ';')"
   echo "iphoneos_sdk=$(xcrun --sdk iphoneos --show-sdk-version)"
   echo "iphoneos_sdk_path=$(xcrun --sdk iphoneos --show-sdk-path)"
   echo "clang_path=$(command -v clang)"
@@ -80,8 +80,8 @@ PY
   echo "sccache_path=$SCCACHE_BIN"
   echo "sccache_version=$(sccache --version)"
   echo "rust_toolchain=$(rustup show active-toolchain)"
-  echo "rustc=$(rustc -Vv | tr '\\n' ';')"
-  echo "rust_targets=$(rustup target list --installed | tr '\\n' ';')"
+  echo "rustc=$(rustc -Vv | tr '\n' ';')"
+  echo "rust_targets=$(rustup target list --installed | tr '\n' ';')"
   echo "cargo=$(cargo -V)"
   echo "python=$(python3 --version 2>&1)"
   echo "cc=${CC:-clang}"
