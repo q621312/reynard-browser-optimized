@@ -18,13 +18,13 @@ revision = subprocess.check_output(
 ).strip()
 modified = subprocess.check_output(
     ["git", "-C", str(root), "diff", "--name-only", "-z", "HEAD"]
-).split(b"\\0")
+).split(b"\0")
 untracked = subprocess.check_output(
     ["git", "-C", str(root), "ls-files", "--others", "--exclude-standard", "-z"]
-).split(b"\\0")
+).split(b"\0")
 paths = sorted({os.fsdecode(p) for p in (*modified, *untracked) if p})
 state_file.write_text(json.dumps(
     {"gecko_revision": revision, "paths": paths},
     indent=2,
-) + "\\n")
+) + "\n")
 print(f"Recorded {len(paths)} patched/untracked Gecko paths for the next cache restore.")
