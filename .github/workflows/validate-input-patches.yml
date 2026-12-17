@@ -17,10 +17,12 @@ jobs:
       - name: Check out optimization overlay
         uses: actions/checkout@v4
 
-      - name: Install zsh required by upstream development scripts
+      - name: Ensure zsh is available without refreshing external apt repositories
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y zsh
+          if ! command -v zsh >/dev/null 2>&1; then
+            sudo apt-get install -y zsh
+          fi
+          command -v zsh
 
       - name: Clone pinned Reynard source
         run: |
@@ -55,7 +57,6 @@ jobs:
       - name: Inventory Gecko build graph (audit only; no module removal)
         run: |
           python3 tools/audit-gecko-build-graph.py "$GITHUB_WORKSPACE/upstream/engine/firefox" "$GITHUB_WORKSPACE/gecko-build-inventory.md"
-
 
       - name: Apply guarded audio-session lifecycle optimization
         run: |
