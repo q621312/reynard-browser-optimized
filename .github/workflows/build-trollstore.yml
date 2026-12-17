@@ -59,7 +59,9 @@ jobs:
 
       - name: Update pinned Gecko source
         working-directory: upstream
-        run: ./tools/development/update-gecko.sh
+        run: |
+          ./tools/development/update-gecko.sh
+          git -C engine/firefox rev-parse HEAD | tee "$GITHUB_WORKSPACE/gecko-revision.txt"
 
       - name: Apply Gecko patches
         working-directory: upstream
