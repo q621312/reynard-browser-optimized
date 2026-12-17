@@ -15,7 +15,10 @@ permissions:
 jobs:
   build-trollstore:
     name: Build iOS arm64 TrollStore TIPA
-    runs-on: macos-26
+    # Use the Intel macOS 26 hosted runner: it has a larger standard
+    # memory allocation than the arm64 macos-26 standard image and still
+    # provides Xcode 26.6. Gecko is cross-compiled for iOS arm64.
+    runs-on: macos-26-intel
     timeout-minutes: 360
     env:
       SCCACHE_GHA_ENABLED: "true"
