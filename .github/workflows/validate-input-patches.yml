@@ -75,7 +75,9 @@ jobs:
           bash tools/validate-overrides.sh "$GITHUB_WORKSPACE/upstream"
           python3 tools/validate-process-priority-overlay.py "$GITHUB_WORKSPACE"
           git -C upstream/engine/firefox diff --check
-          git -C upstream diff --check
+          # Unified-diff patch files intentionally use a leading space as the context marker
+          # for blank source lines. Check generated source changes, not patch metadata.
+          git -C upstream diff --check -- . ':(exclude)patches/**'
 
       - name: Upload Gecko build graph inventory
         uses: actions/upload-artifact@v4
