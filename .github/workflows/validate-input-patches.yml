@@ -79,6 +79,12 @@ jobs:
           # for blank source lines. Check generated source changes, not patch metadata.
           git -C upstream diff --check -- . ':(exclude)patches/**'
 
+      - name: Validate Gecko cross-runner object-cache safety
+        run: |
+          bash -n tools/prepare-gecko-obj-cache.sh
+          python3 -m py_compile tools/normalize-gecko-source-mtimes.py tools/record-gecko-obj-cache-state.py tools/validate-gecko-obj-cache.py
+          python3 tools/validate-gecko-obj-cache.py "$GITHUB_WORKSPACE"
+
       - name: Upload Gecko build graph inventory
         uses: actions/upload-artifact@v4
         with:
