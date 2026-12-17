@@ -69,6 +69,7 @@ PY
   echo "mozconfig_end"
   echo "runner_os=$(sw_vers -productVersion)"
   echo "runner_arch=$(uname -m)"
+  echo "workspace=$WORKSPACE"
   echo "xcode_select=$(xcode-select -p)"
   echo "xcode=$(xcodebuild -version | tr '\n' ';')"
   echo "iphoneos_sdk=$(xcrun --sdk iphoneos --show-sdk-version)"
