@@ -29,16 +29,16 @@ if state_file.is_file():
 
 tracked = subprocess.check_output(
     ["git", "-C", str(root), "ls-files", "-z"]
-).split(b"\\0")
+).split(b"\0")
 modified = {
     os.fsdecode(p) for p in subprocess.check_output(
         ["git", "-C", str(root), "diff", "--name-only", "-z", "HEAD"]
-    ).split(b"\\0") if p
+    ).split(b"\0") if p
 }
 untracked = {
     os.fsdecode(p) for p in subprocess.check_output(
         ["git", "-C", str(root), "ls-files", "--others", "--exclude-standard", "-z"]
-    ).split(b"\\0") if p
+    ).split(b"\0") if p
 }
 protected = previous_paths | modified | untracked
 
