@@ -71,13 +71,31 @@ jobs:
           ! grep -q 'apply-audio-session-lifecycle.py' .github/workflows/build-trollstore.yml
           ! grep -q 'validate-audio-session-lifecycle.py' .github/workflows/build-trollstore.yml
           ! grep -q 'apply-audio-session-lifecycle.py' .github/workflows/validate-gecko-overlays.yml
-          # Patch payloads are not source files; keep whitespace checks on all other overlay files.
-          git diff --check -- . ':(exclude)patches' ':(exclude)patches/**'
-          # Patch payloads contain intentional whitespace; validate Gecko source changes only.
-          git -C upstream/engine/firefox diff --check -- . ':(exclude)patches' ':(exclude)patches/**'
-          # Gecko patch payloads intentionally contain trailing spaces that encode blank context lines.
-          # Check the modified upstream source while excluding only the patch payload directory.
-          git -C upstream diff --check -- . ':(exclude)engine/firefox/patches' ':(exclude)engine/firefox/patches/**'
+          # Build explicit changed-file lists before diff --check. Git pathspec exclusions
+          # were still admitting patch payloads on the runner; filter them by path instead.
+          python3 - <<'PY'
+          import subprocess
+
+          checks = (
+              (".", "patches/"),
+              ("upstream/engine/firefox", "patches/"),
+              ("upstream", "engine/firefox/patches/"),
+          )
+          for repo, excluded_prefix in checks:
+              changed = subprocess.check_output(
+                  ["git", "-C", repo, "diff", "--name-only", "-z"]
+              ).decode("utf-8", "surrogateescape").split("\0")
+              paths = [
+                  path for path in changed
+                  if path and not (path == excluded_prefix.rstrip("/") or path.startswith(excluded_prefix))
+              ]
+              if paths:
+                  subprocess.run(
+                      ["git", "-C", repo, "diff", "--check", "--", *paths],
+                      check=True,
+                  )
+              print(f"Whitespace check passed: {repo} ({len(paths)} non-patch changed paths)")
+          PY
 
       - name: Upload Gecko build graph inventory
         uses: actions/upload-artifact@v4
