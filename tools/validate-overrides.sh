@@ -199,6 +199,34 @@ fi
 require "patches/dom/media/platforms/apple/AppleDecoderModule.zzz-ios15-hardware-capability-unknown.patch" 'VT hardware session state is unavailable'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.h" 'CreateDecoderSpecification(bool aRequireHardware)'
 require "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" 'media.apple.hardware-video-decoding.force'
+# The strong decoder reference must be a member of the nested AppleFrameRef,
+# not AppleVTDecoder itself or an unrelated class scope.
+python3 - "$SOURCE_ROOT/engine/firefox/dom/media/platforms/apple/AppleVTDecoder.h" "$SOURCE_ROOT/engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" <<'PY'
+from pathlib import Path
+import sys
+
+header = Path(sys.argv[1]).read_text()
+source = Path(sys.argv[2]).read_text()
+class_start = header.index("class AppleFrameRef")
+body_start = header.index("{", class_start)
+body_end = header.index("\\n  };", body_start)
+frame_body = header[body_start:body_end]
+if frame_body.count("RefPtr<AppleVTDecoder> decoder;") != 1:
+    raise SystemExit("Validation failed: AppleFrameRef must own exactly one strong AppleVTDecoder reference.")
+if "RefPtr<AppleVTDecoder> decoder;" in header[:class_start]:
+    raise SystemExit("Validation failed: decoder owner was inserted outside AppleFrameRef.")
+if "RefPtr<AppleVTDecoder> aDecoder" not in frame_body or "decoder(aDecoder)" not in frame_body:
+    raise SystemExit("Validation failed: AppleFrameRef constructor does not initialize its decoder owner.")
+callback_start = source.index("static void PlatformCallback(")
+callback_end = source.index("\\n}", callback_start)
+callback = source[callback_start:callback_end]
+if "static_cast<AppleVTDecoder*>(decompressionOutputRefCon)" in callback:
+    raise SystemExit("Validation failed: callback still dereferences the non-owning session refcon.")
+if "if (!frameRef || !frameRef->decoder)" not in callback or "frameRef->decoder.get()" not in callback:
+    raise SystemExit("Validation failed: callback does not obtain the decoder through the frame owner.")
+if "VTDecompressionOutputCallbackRecord cb = {PlatformCallback, nullptr};" not in source:
+    raise SystemExit("Validation failed: VideoToolbox callback refcon must remain non-owning.")
+PY
 require "engine/firefox/gfx/layers/ImageContainer.cpp" 'kMaxRecycledBuffers = 2'
 require "engine/firefox/gfx/layers/ImageContainer.cpp" 'kMaxRecycledBytes = 32ull * 1024 * 1024'
 require "engine/firefox/gfx/layers/ImageContainer.cpp" 'static_cast<uint64_t>(mRecycledBuffers.Length()) + 1'
