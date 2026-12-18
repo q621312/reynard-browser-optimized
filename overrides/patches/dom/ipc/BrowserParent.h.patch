@@ -10,7 +10,7 @@ index ed053be7053c..f4d626db4e19 100644
  #include "mozilla/RefPtr.h"
  #include "mozilla/StaticPtr.h"
  #include "mozilla/WeakPtr.h"
-@@ -605,2 +606,11 @@ class BrowserParent final : public PBrowserParent,
+@@ -605,1 +606,10 @@ class BrowserParent final : public PBrowserParent,
    bool HandleQueryContentEvent(mozilla::WidgetQueryContentEvent& aEvent);
 +  bool QueryNativeTextInput(const mozilla::NativeTextInputRequest& aRequest,
 +                            mozilla::NativeTextInputReply& aReply);
@@ -20,7 +20,6 @@ index ed053be7053c..f4d626db4e19 100644
 +  mozilla::ipc::IPCResult RecvNativeTextInputPositionChanged();
 +  mozilla::ipc::IPCResult RecvNativeTextInputStateChanged(
 +      const mozilla::NativeTextInputReply& aState);
-+  bool SendSimpleContentCommandEvent(
 @@ -808,1 +818,4 @@ class BrowserParent final : public PBrowserParent,
    bool QueryDropLinksForVerification();
 +  Maybe<LayoutDeviceIntPoint> NativeTextInputOffset();
