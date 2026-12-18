@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Focused source invariants for the Run #40 GPT text-input latency port.
+
+This is a source-level gate only. It does not replace an iOS compiler build or
+IME/device testing.
+"""
+from pathlib import Path
+import re
+import sys
+
+root = Path(sys.argv[1] if len(sys.argv) > 1 else ".") / "engine/firefox"
+paths = {
+    "child": root / "dom/ipc/BrowserChild.cpp",
+    "child_h": root / "dom/ipc/BrowserChild.h",
+    "parent": root / "dom/ipc/BrowserParent.cpp",
+    "parent_h": root / "dom/ipc/BrowserParent.h",
+    "ipdl": root / "dom/ipc/PBrowser.ipdl",
+    "puppet": root / "widget/PuppetWidget.cpp",
+    "handler_h": root / "widget/uikit/TextInputHandler.h",
+    "editable": root / "widget/uikit/GeckoEditableSupport.mm",
+    "native": root / "widget/NativeTextInput.h",
+}
+missing = [f"{name}: {path}" for name, path in paths.items() if not path.is_file()]
+if missing:
+    raise SystemExit("Missing source files:\n  " + "\n  ".join(missing))
+src = {name: path.read_text(errors="replace") for name, path in paths.items()}
+errors = []
+
+def require(name, pattern, message, regex=False):
+    ok = re.search(pattern, src[name], re.S) if regex else pattern in src[name]
+    if not ok:
+        errors.append(message)
+
+# Versioned state snapshots are pushed asynchronously; no per-keystroke
+# line-boundary fan-out is allowed on the content-process update path.
+require("child", "state.mSequence = ++mNativeTextInputSequence;",
+        "Text-input snapshot sequence is not monotonically incremented")
+require("child", "SendNativeTextInputStateChanged(state);",
+        "Content process does not publish text-input state")
+require("child", r"void BrowserChild::NotifyNativeTextInputStateChanged\(bool aHasFocus\).*?state\.mSequence = \+\+mNativeTextInputSequence;",
+        "Text-input state update function is missing or malformed", regex=True)
+if "AppendNativeTextInputLineBoundaries" in src["child"] or "AppendNativeTextInputLineBoundaries" in src["child_h"]:
+    errors.append("Per-update line-boundary precomputation remains in the input hot path")
+
+# Normal key events must stay on the asynchronous priority-aware route. Only
+# events explicitly waiting for a remote reply may use the synchronous route.
+require("parent", "const bool waitingForReply = aEvent.IsWaitingReplyFromRemoteProcess();",
+        "Key-event path does not capture the reply requirement")
+require("parent", r"if \(waitingForReply\).*?SendNativeKeyEvent",
+        "Synchronous native key IPC is not restricted to waiting-for-reply events", regex=True)
+require("parent", r"else\s*\{\s*ok = Manager\(\)->IsInputPriorityEventEnabled\(\).*?SendRealKeyEvent",
+        "Ordinary key events no longer use the asynchronous event path", regex=True)
+
+# Parent cache and transformed geometry.
+require("parent", "BrowserParent::RecvNativeTextInputStateChanged(",
+        "Parent text-input state receiver is missing")
+require("parent", "mNativeTextInputState = aState;",
+        "Parent does not retain the pushed text-input snapshot")
+require("parent", "TransformNativeTextInputReply(mNativeTextInputState, *offset);",
+        "Cached geometry is not transformed into parent coordinates")
+require("parent_h", "NativeTextInputReply mNativeTextInputState;",
+        "Parent cache storage is missing")
+
+# UIKit geometry should prefer the newest pushed snapshot and preserve a
+# synchronous Gecko query fallback on cache misses.
+require("editable", "cacheableQuery = geometryQuery || lineQuery",
+        "Caret/selection/line queries are not marked cacheable")
+require("editable", "LatestTextInputState(*browser)",
+        "UIKit query path does not read the pushed snapshot")
+require("editable", "if (!hasCachedReply)",
+        "Cache-miss fallback is missing")
+require("editable", "browser->QueryNativeTextInput(aRequest, aReply)",
+        "Synchronous query fallback is missing")
+require("editable", "pushed.mSequence <= mNativeTextInputState->mSequence",
+        "Stale snapshots are not rejected")
+require("handler_h", "bool UsesPushedTextInputState();",
+        "UIKit pushed-state mode declaration is missing")
+require("native", "uint64_t mSequence = 0;",
+        "Native text-input snapshot sequence field is missing")
+
+# IPC contracts and editing correctness.
+for token, message in [
+    ("async NativeTextInputStateChanged(NativeTextInputReply state)", "State updates are not asynchronous"),
+    ("sync NativeKeyEvent(", "Synchronous key reply IPC is missing"),
+    ("sync NativeCompositionEvent(", "Composition IPC is missing"),
+    ("sync QueryNativeTextInput(", "Text-input query IPC is missing"),
+    ("sync NativeSelectionEvent(", "Selection reply IPC is missing"),
+]:
+    require("ipdl", token, message)
+require("puppet", "NotifyNativeTextInputStateChanged",
+        "PuppetWidget does not notify BrowserChild about IME state")
+require("child_h", "void NotifyNativeTextInputStateChanged(bool aHasFocus);",
+        "BrowserChild IME notification declaration is missing")
+
+if errors:
+    print("GPT input latency source validation FAILED:")
+    for error in errors:
+        print(" - " + error)
+    raise SystemExit(1)
+print("GPT input latency source invariants passed.")
