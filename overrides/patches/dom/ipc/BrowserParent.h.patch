@@ -37,7 +37,7 @@ index ed053be7053c..f4d626db4e19 100644
   private:
    // This is used when APZ needs to find the BrowserParent associated with a
    // layer to dispatch events.
-@@ -914,6 +933,7 @@ class BrowserParent final : public PBrowserParent,
+@@ -914,5 +933,6 @@ class BrowserParent final : public PBrowserParent,
    UniqueContentParentKeepAlive mContentParentKeepAlive;
  
    ContentCacheInParent mContentCache;
