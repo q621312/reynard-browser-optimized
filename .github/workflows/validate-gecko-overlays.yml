@@ -71,7 +71,8 @@ jobs:
           ! grep -q 'apply-audio-session-lifecycle.py' .github/workflows/build-trollstore.yml
           ! grep -q 'validate-audio-session-lifecycle.py' .github/workflows/build-trollstore.yml
           ! grep -q 'apply-audio-session-lifecycle.py' .github/workflows/validate-gecko-overlays.yml
-          git diff --check -- . ':(exclude,glob)**/*.patch'
+          # Patch payloads are not source files; keep whitespace checks on all other overlay files.
+          git diff --check -- . ':(exclude)patches' ':(exclude)patches/**'
           # Patch payloads contain intentional whitespace; validate Gecko source changes only.
           git -C upstream/engine/firefox diff --check -- . ':(exclude)patches' ':(exclude)patches/**'
           # Gecko patch payloads intentionally contain trailing spaces that encode blank context lines.
