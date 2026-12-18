@@ -11,9 +11,9 @@ index ed053be7053c..f4d626db4e19 100644
  #include "mozilla/StaticPtr.h"
  #include "mozilla/WeakPtr.h"
 @@ -270,6 +271,10 @@ class BrowserParent final : public PBrowserParent,
- 
+
    void AddWindowListeners();
- 
+
 +#ifdef XP_IOS
 +  void DispatchBackgroundColor();
 +#endif
@@ -26,13 +26,13 @@ index ed053be7053c..f4d626db4e19 100644
        const float& aResolutionX, const float& aResolutionY,
        const uint32_t& aHotspotX, const uint32_t& aHotspotY, const bool& aForce);
 +  mozilla::ipc::IPCResult RecvUpdateBackgroundColor(const nscolor& aColor);
- 
+
    mozilla::ipc::IPCResult RecvSetLinkStatus(const nsString& aStatus);
- 
+
 @@ -607,6 +613,15 @@ class BrowserParent final : public PBrowserParent,
- 
+
    bool HandleQueryContentEvent(mozilla::WidgetQueryContentEvent& aEvent);
- 
+
 +  bool QueryNativeTextInput(const mozilla::NativeTextInputRequest& aRequest,
 +                            mozilla::NativeTextInputReply& aReply);
 +  const mozilla::NativeTextInputReply& NativeTextInputState() const {
@@ -46,9 +46,9 @@ index ed053be7053c..f4d626db4e19 100644
        const mozilla::WidgetContentCommandEvent& aEvent);
    bool SendInsertText(const mozilla::WidgetContentCommandEvent& aEvent);
 @@ -669,7 +684,7 @@ class BrowserParent final : public PBrowserParent,
- 
+
    void LayerTreeUpdate(bool aActive);
- 
+
 -  mozilla::ipc::IPCResult RecvInvokeDragSession(
 +  MOZ_CAN_RUN_SCRIPT_BOUNDARY mozilla::ipc::IPCResult RecvInvokeDragSession(
        nsTArray<IPCTransferableData>&& aTransferables, const uint32_t& aAction,
@@ -57,7 +57,7 @@ index ed053be7053c..f4d626db4e19 100644
 @@ -814,6 +829,10 @@ class BrowserParent final : public PBrowserParent,
    // and have to ensure that the child did not modify links to be loaded.
    bool QueryDropLinksForVerification();
- 
+
 +  Maybe<LayoutDeviceIntPoint> NativeTextInputOffset();
 +  void TransformNativeTextInputReply(mozilla::NativeTextInputReply& aReply,
 +                                     const LayoutDeviceIntPoint& aOffset);
@@ -67,9 +67,8 @@ index ed053be7053c..f4d626db4e19 100644
    // layer to dispatch events.
 @@ -914,6 +933,7 @@ class BrowserParent final : public PBrowserParent,
    UniqueContentParentKeepAlive mContentParentKeepAlive;
- 
+
    ContentCacheInParent mContentCache;
 +  NativeTextInputReply mNativeTextInputState;
- 
+
    layout::RemoteLayerTreeOwner mRemoteLayerTreeOwner;
- 
