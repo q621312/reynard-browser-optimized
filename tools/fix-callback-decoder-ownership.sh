@@ -82,9 +82,15 @@ frame_ref = re.compile(
     r"\(\s*sourceFrameRefCon\s*\)\s*\)\s*;\n)"
 )
 owner_guard = (
-    r"\1"
-    "  if (!frameRef || !frameRef->decoder) {\n"
-    '    NS_WARNING("VideoToolbox callback received no live frame owner");\n'
+    "  RefPtr<AppleVTDecoder::AppleFrameRef> frameRef = dont_AddRef(\n"
+    "      static_cast<AppleVTDecoder::AppleFrameRef*>(sourceFrameRefCon));\n"
+    "  if (!frameRef) {\n"
+    '    NS_WARNING("VideoToolbox callback received no frame owner");\n'
+    "    return;\n"
+    "  }\n"
+    "  frameRef->callbackInvoked = true;\n"
+    "  if (!frameRef->decoder) {\n"
+    '    NS_WARNING("VideoToolbox callback frame has no live decoder");\n'
     "    return;\n"
     "  }\n"
     "  // The per-frame context owns the decoder; never dereference the session's\n"

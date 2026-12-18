@@ -4,13 +4,13 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.h b/dom/media/platforms/ap
 @@ -37,5 +37,8 @@
    class AppleFrameRef {
     public:
-+    // Keep the decoder alive until VideoToolbox consumes this frame context.
-+    // The session callback refcon is deliberately non-owning (nullptr).
++    NS_INLINE_DECL_THREADSAFE_REFCOUNTING(AppleFrameRef, final);
++    Atomic<bool> callbackInvoked{false};
 +    RefPtr<AppleVTDecoder> decoder;
      media::TimeUnit decode_timestamp;
      media::TimeUnit composition_timestamp;
      media::TimeUnit duration;
-@@ -45,6 +48,8 @@
+@@ -45,6 +48,11 @@
 -    explicit AppleFrameRef(const MediaRawData& aSample)
 -        : decode_timestamp(aSample.mTimecode),
 +    explicit AppleFrameRef(const MediaRawData& aSample,
@@ -21,3 +21,10 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.h b/dom/media/platforms/ap
            duration(aSample.mDuration),
            byte_offset(aSample.mOffset),
            is_sync_point(aSample.mKeyframe) {}
++
++   private:
++    ~AppleFrameRef() = default;
+@@ -78,2 +86,2 @@
+   // OutputFrame is thread-safe.
+-  void OutputFrame(CVPixelBufferRef aImage, AppleFrameRef aFrameRef);
++  void OutputFrame(CVPixelBufferRef aImage, const AppleFrameRef& aFrameRef);

@@ -1,27 +1,38 @@
 diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/apple/AppleVTDecoder.cpp
 --- a/dom/media/platforms/apple/AppleVTDecoder.cpp
 +++ b/dom/media/platforms/apple/AppleVTDecoder.cpp
-@@ -286,7 +286,16 @@ void AppleVTDecoder::ProcessDecode(MediaRawData* aSample) {
-     }
-   }
-+  // PlatformCallback takes ownership of the frame reference when VideoToolbox
-+  // accepts the decode request. On an immediate error, Apple guarantees that
-+  // no callback will run, so keep local ownership and release it here.
-+  UniquePtr<AppleFrameRef> frameRef(CreateAppleFrameRef(aSample));
-   rv = VTDecompressionSessionDecodeFrame(
--      mSession, sample, decodeFlags, CreateAppleFrameRef(aSample), &infoFlags);
-+      mSession, sample, decodeFlags, frameRef.get(), &infoFlags);
-+  if (rv == noErr) {
-+    // The callback may already have run synchronously; release() only clears
-+    // this local owner and does not dereference the callback-owned pointer.
-+    frameRef.release();
-+  }
-   if (infoFlags & kVTDecodeInfo_FrameDropped) {
-     MonitorAutoLock mon(mMonitor);
-     // Smile and nod
-@@ -218,4 +218,4 @@ void AppleVTDecoder::ProcessDecode(MediaRawData* aSample) {
+@@ -218,4 +218,4 @@
    AutoCFTypeRef<CMBlockBufferRef> block;
    AutoCFTypeRef<CMSampleBufferRef> sample;
 -  VTDecodeInfoFlags infoFlags;
 +  VTDecodeInfoFlags infoFlags = 0;
    OSStatus rv;
+@@ -286,5 +286,22 @@ void AppleVTDecoder::ProcessDecode(MediaRawData* aSample) {
+-  rv = VTDecompressionSessionDecodeFrame(
+-      mSession, sample, decodeFlags, CreateAppleFrameRef(aSample), &infoFlags);
++  RefPtr<AppleFrameRef> frameRef = dont_AddRef(CreateAppleFrameRef(aSample));
++  RefPtr<AppleFrameRef> callbackFrameOwner = frameRef;
++  AppleFrameRef* callbackFrameRef = callbackFrameOwner.get();
++  callbackFrameOwner.forget();
++  rv = VTDecompressionSessionDecodeFrame(
++      mSession, sample, decodeFlags, callbackFrameRef, &infoFlags);
++  if (rv != noErr) {
++    // Gecko has observed that a failed submission can still be processed.
++    // Wait for any late callback before reclaiming an unconsumed frame ref.
++    nsresult waitRv = WaitForAsynchronousFrames();
++    if (NS_SUCCEEDED(waitRv) && !frameRef->callbackInvoked) {
++      // No callback consumed the transferred reference; reclaim it locally.
++      RefPtr<AppleFrameRef> unclaimedCallbackOwner =
++          dont_AddRef(callbackFrameRef);
++    } else if (NS_FAILED(waitRv)) {
++      // A callback may still arrive; retain its reference rather than risk UAF.
++      LOG("VideoToolbox decode error wait failed; retaining callback ownership");
++    }
++  }
+   if (infoFlags & kVTDecodeInfo_FrameDropped) {
+     MonitorAutoLock mon(mMonitor);
+     // Smile and nod
+@@ -472,2 +489,2 @@
+ void AppleVTDecoder::OutputFrame(CVPixelBufferRef aImage,
+-                                 AppleVTDecoder::AppleFrameRef aFrameRef) {
++                                 const AppleVTDecoder::AppleFrameRef& aFrameRef) {

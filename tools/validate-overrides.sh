@@ -213,8 +213,10 @@ body_end = header.index("\n  };", body_start)
 frame_body = header[body_start:body_end]
 if frame_body.count("RefPtr<AppleVTDecoder> decoder;") != 1:
     raise SystemExit("Validation failed: AppleFrameRef must own exactly one strong AppleVTDecoder reference.")
-if "RefPtr<AppleVTDecoder> decoder;" in header[:class_start]:
-    raise SystemExit("Validation failed: decoder owner was inserted outside AppleFrameRef.")
+if "NS_INLINE_DECL_THREADSAFE_REFCOUNTING(AppleFrameRef, final);" not in frame_body:
+    raise SystemExit("Validation failed: AppleFrameRef must be independently reference counted.")
+if "Atomic<bool> callbackInvoked{false};" not in frame_body:
+    raise SystemExit("Validation failed: AppleFrameRef must track callback consumption atomically.")
 if "RefPtr<AppleVTDecoder> aDecoder" not in frame_body or "decoder(aDecoder)" not in frame_body:
     raise SystemExit("Validation failed: AppleFrameRef constructor does not initialize its decoder owner.")
 callback_start = source.index("static void PlatformCallback(")
@@ -222,10 +224,20 @@ callback_end = source.index("\n}", callback_start)
 callback = source[callback_start:callback_end]
 if "static_cast<AppleVTDecoder*>(decompressionOutputRefCon)" in callback:
     raise SystemExit("Validation failed: callback still dereferences the non-owning session refcon.")
-if "if (!frameRef || !frameRef->decoder)" not in callback or "frameRef->decoder.get()" not in callback:
-    raise SystemExit("Validation failed: callback does not obtain the decoder through the frame owner.")
+if "RefPtr<AppleVTDecoder::AppleFrameRef> frameRef = dont_AddRef(" not in callback:
+    raise SystemExit("Validation failed: callback does not adopt its transferred frame reference.")
+if "frameRef->callbackInvoked = true;" not in callback or "frameRef->decoder.get()" not in callback:
+    raise SystemExit("Validation failed: callback does not mark consumption and obtain the decoder through the frame owner.")
 if "VTDecompressionOutputCallbackRecord cb = {PlatformCallback, nullptr};" not in source:
     raise SystemExit("Validation failed: VideoToolbox callback refcon must remain non-owning.")
+if "RefPtr<AppleFrameRef> callbackFrameOwner = frameRef;" not in source:
+    raise SystemExit("Validation failed: decode submission does not retain a distinct callback reference.")
+if "NS_SUCCEEDED(waitRv) && !frameRef->callbackInvoked" not in source:
+    raise SystemExit("Validation failed: failed decode submission does not wait before reclaiming an unconsumed callback reference.")
+if "dont_AddRef(callbackFrameRef)" not in source:
+    raise SystemExit("Validation failed: unconsumed callback reference is not reclaimed after a successful wait.")
+if "const AppleFrameRef& aFrameRef" not in source:
+    raise SystemExit("Validation failed: OutputFrame must not copy the atomic callback state.")
 PY
 require "engine/firefox/gfx/layers/ImageContainer.cpp" 'kMaxRecycledBuffers = 2'
 require "engine/firefox/gfx/layers/ImageContainer.cpp" 'kMaxRecycledBytes = 32ull * 1024 * 1024'
