@@ -213,7 +213,7 @@ body_end = header.index("\n  };", body_start)
 frame_body = header[body_start:body_end]
 if frame_body.count("RefPtr<AppleVTDecoder> decoder;") != 1:
     raise SystemExit("Validation failed: AppleFrameRef must own exactly one strong AppleVTDecoder reference.")
-if "NS_INLINE_DECL_THREADSAFE_REFCOUNTING(AppleFrameRef, final);" not in frame_body:
+if "NS_INLINE_DECL_THREADSAFE_REFCOUNTING(AppleFrameRef);" not in frame_body:
     raise SystemExit("Validation failed: AppleFrameRef must be independently reference counted.")
 if "Atomic<bool> callbackInvoked{false};" not in frame_body:
     raise SystemExit("Validation failed: AppleFrameRef must track callback consumption atomically.")

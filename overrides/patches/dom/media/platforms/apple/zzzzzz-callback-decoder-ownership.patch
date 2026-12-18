@@ -4,7 +4,7 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.h b/dom/media/platforms/ap
 @@ -37,5 +37,8 @@
    class AppleFrameRef {
     public:
-+    NS_INLINE_DECL_THREADSAFE_REFCOUNTING(AppleFrameRef, final);
++    NS_INLINE_DECL_THREADSAFE_REFCOUNTING(AppleFrameRef);
 +    Atomic<bool> callbackInvoked{false};
 +    RefPtr<AppleVTDecoder> decoder;
      media::TimeUnit decode_timestamp;
