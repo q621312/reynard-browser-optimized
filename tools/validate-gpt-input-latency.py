@@ -65,7 +65,7 @@ require("parent_h", "NativeTextInputReply mNativeTextInputState;",
 # after the class by a zero-context patch. Also reject accidental duplicates.
 parent_header = src["parent_h"]
 class_start = parent_header.find("class BrowserParent final")
-class_end = parent_header.find("\\n};", class_start)
+class_end = parent_header.find("\n};", class_start)
 if class_start < 0 or class_end < 0:
     errors.append("BrowserParent class boundary could not be identified")
 else:
