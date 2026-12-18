@@ -79,7 +79,7 @@ jobs:
           checks = (
               (".", "patches/"),
               ("upstream/engine/firefox", "patches/"),
-              ("upstream", "engine/firefox/patches/"),
+              ("upstream", "patches/"),
           )
           for repo, excluded_prefix in checks:
               changed = subprocess.check_output(
