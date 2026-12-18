@@ -2,7 +2,7 @@ diff --git a/dom/ipc/BrowserParent.cpp b/dom/ipc/BrowserParent.cpp
 index 5d54b2e78da4..719ad38d4482 100644
 --- a/dom/ipc/BrowserParent.cpp
 +++ b/dom/ipc/BrowserParent.cpp
-@@ -2138,14 +2165,41 @@ void BrowserParent::SendRealKeyEvent(WidgetKeyboardEvent& aEvent) {
+@@ -2138,19 +2165,41 @@ void BrowserParent::SendRealKeyEvent(WidgetKeyboardEvent& aEvent) {
    } else {
      aEvent.PreventNativeKeyBindings();
    }
@@ -12,6 +12,11 @@ index 5d54b2e78da4..719ad38d4482 100644
        aEvent.mKeyCode,      aEvent.mCharCode,      aEvent.mPseudoCharCode,
        aEvent.mKeyNameIndex, aEvent.mCodeNameIndex, aEvent.mModifiers,
        nsID::GenerateUUID()};
+-  const bool ok =
+-      Manager()->IsInputPriorityEventEnabled()
+-          ? PBrowserParent::SendRealKeyEvent(aEvent, sendKeyEventData.mUUID)
+-          : PBrowserParent::SendNormalPriorityRealKeyEvent(
+-                aEvent, sendKeyEventData.mUUID);
 +#ifdef MOZ_WIDGET_UIKIT
 +  RefPtr<BrowserParent> kungFuDeathGrip(this);
 +  bool defaultPrevented = false;
