@@ -1,0 +1,239 @@
+diff --git a/dom/ipc/BrowserParent.cpp b/dom/ipc/BrowserParent.cpp
+index 5d54b2e78da4..719ad38d4482 100644
+--- a/dom/ipc/BrowserParent.cpp
++++ b/dom/ipc/BrowserParent.cpp
+@@ -2138,14 +2165,41 @@ void BrowserParent::SendRealKeyEvent(WidgetKeyboardEvent& aEvent) {
+   } else {
+     aEvent.PreventNativeKeyBindings();
+   }
++
++  const bool waitingForReply = aEvent.IsWaitingReplyFromRemoteProcess();
+   SentKeyEventData sendKeyEventData{
+       aEvent.mKeyCode,      aEvent.mCharCode,      aEvent.mPseudoCharCode,
+       aEvent.mKeyNameIndex, aEvent.mCodeNameIndex, aEvent.mModifiers,
+       nsID::GenerateUUID()};
++#ifdef MOZ_WIDGET_UIKIT
++  RefPtr<BrowserParent> kungFuDeathGrip(this);
++  bool defaultPrevented = false;
++  bool defaultPreventedByContent = false;
++  bool ok;
++  if (waitingForReply) {
++    ok = PBrowserParent::SendNativeKeyEvent(
++        aEvent, sendKeyEventData.mUUID, &defaultPrevented,
++        &defaultPreventedByContent);
++    if (ok && defaultPrevented) {
++      aEvent.PreventDefault(!defaultPreventedByContent);
++    }
++  } else {
++    ok = Manager()->IsInputPriorityEventEnabled()
++             ? PBrowserParent::SendRealKeyEvent(aEvent, sendKeyEventData.mUUID)
++             : PBrowserParent::SendNormalPriorityRealKeyEvent(
++                   aEvent, sendKeyEventData.mUUID);
++  }
++#else
++  const bool ok =
++      Manager()->IsInputPriorityEventEnabled()
++          ? PBrowserParent::SendRealKeyEvent(aEvent, sendKeyEventData.mUUID)
++          : PBrowserParent::SendNormalPriorityRealKeyEvent(
++                aEvent, sendKeyEventData.mUUID);
++#endif
+ 
+   NS_WARNING_ASSERTION(ok, "PBrowserParent::SendRealKeyEvent() failed");
+   MOZ_ASSERT(!ok || aEvent.HasBeenPostedToRemoteProcess());
+-  if (ok && aEvent.IsWaitingReplyFromRemoteProcess()) {
++  if (ok && waitingForReply) {
+     // Although mAlternativeCharCodes contains only 3 items at most and each
+     // item is small, but let's assign it only when we actually store the data
+     // for avoiding unnecessary allocation.
+@@ -3300,6 +3360,101 @@ bool BrowserParent::HandleQueryContentEvent(WidgetQueryContentEvent& aEvent) {
+   return true;
+ }
+ 
++mozilla::ipc::IPCResult BrowserParent::RecvNativeTextInputPositionChanged() {
++#ifdef MOZ_WIDGET_UIKIT
++  RefPtr<BrowserParent> focused = GetFocused();
++  // A parent can scroll and move this editor. Ignore other documents.
++  for (BrowserParent* ancestor = focused; ancestor;) {
++    if (ancestor == this) {
++      if (nsCOMPtr<nsIWidget> widget = focused->GetTextInputHandlingWidget()) {
++        widget->NotifyIME(IMENotification(NOTIFY_IME_OF_POSITION_CHANGE));
++      }
++      break;
++    }
++
++    BrowserBridgeParent* bridge = ancestor->GetBrowserBridgeParent();
++    ancestor = bridge ? bridge->Manager() : nullptr;
++  }
++#endif
++  return IPC_OK();
++}
++
++Maybe<LayoutDeviceIntPoint> BrowserParent::NativeTextInputOffset() {
++  nsCOMPtr<nsIWidget> widget = GetTextInputHandlingWidget();
++  nsCOMPtr<nsIWidget> browserWidget = GetWidget();
++  if (mIsDestroyed || !widget || !browserWidget) {
++    return Nothing();
++  }
++
++  return Some(browserWidget != widget
++                  ? nsLayoutUtils::WidgetToWidgetOffset(browserWidget, widget)
++                  : LayoutDeviceIntPoint());
++}
++
++void BrowserParent::TransformNativeTextInputReply(
++    NativeTextInputReply& aReply, const LayoutDeviceIntPoint& aOffset) {
++  auto transformReferences =
++      [&](nsTArray<NativeTextInputScrollReference>& aReferences) {
++        for (auto& reference : aReferences) {
++          const LayoutDevicePoint origin =
++              TransformChildToParent(reference.mOrigin + aOffset);
++          reference.mXAxis =
++              TransformChildToParent(reference.mOrigin + reference.mXAxis +
++                                     aOffset) -
++              origin;
++          reference.mYAxis =
++              TransformChildToParent(reference.mOrigin + reference.mYAxis +
++                                     aOffset) -
++              origin;
++          reference.mOrigin = origin;
++        }
++      };
++  auto transformRects = [&](nsTArray<NativeTextInputRect>& aRects) {
++    for (auto& rect : aRects) {
++      rect.mRect = TransformChildToParent(rect.mRect + aOffset);
++      transformReferences(rect.mScrollReferences);
++    }
++  };
++
++  transformReferences(aReply.mScrollReferences);
++  if (!aReply.mRect.IsEmpty()) {
++    aReply.mRect = TransformChildToParent(aReply.mRect + aOffset);
++  }
++
++  transformRects(aReply.mRects);
++  transformRects(aReply.mClipRects);
++  transformRects(aReply.mCaretRects);
++}
++
++bool BrowserParent::QueryNativeTextInput(const NativeTextInputRequest& aRequest,
++                                         NativeTextInputReply& aReply) {
++  const Maybe<LayoutDeviceIntPoint> offset = NativeTextInputOffset();
++  if (!offset) {
++    return false;
++  }
++
++  NativeTextInputRequest request(aRequest);
++  request.mPoint = TransformParentToChild(request.mPoint) - *offset;
++  if (!SendQueryNativeTextInput(request, &aReply) || !aReply.mSucceeded) {
++    return false;
++  }
++
++  TransformNativeTextInputReply(aReply, *offset);
++  return true;
++}
++
++mozilla::ipc::IPCResult BrowserParent::RecvNativeTextInputStateChanged(
++    const NativeTextInputReply& aState) {
++  const Maybe<LayoutDeviceIntPoint> offset = NativeTextInputOffset();
++  if (!offset) {
++    return IPC_OK();
++  }
++
++  mNativeTextInputState = aState;
++  TransformNativeTextInputReply(mNativeTextInputState, *offset);
++  return IPC_OK();
++}
++
+ bool BrowserParent::SendCompositionEvent(WidgetCompositionEvent& aEvent,
+                                          uint32_t aCompositionId) {
+   if (mIsDestroyed) {
+@@ -3317,9 +3472,15 @@ bool BrowserParent::SendCompositionEvent(WidgetCompositionEvent& aEvent,
+     return true;
+   }
+ 
++#ifdef MOZ_WIDGET_UIKIT
++  // Apply marked text before UIKit reads the updated text and caret.
++  RefPtr<BrowserParent> kungFuDeathGrip(this);
++  const bool ret = PBrowserParent::SendNativeCompositionEvent(aEvent);
++#else
+   bool ret = Manager()->IsInputPriorityEventEnabled()
+                  ? PBrowserParent::SendCompositionEvent(aEvent)
+                  : PBrowserParent::SendNormalPriorityCompositionEvent(aEvent);
++#endif
+   if (NS_WARN_IF(!ret)) {
+     return false;
+   }
+@@ -3336,14 +3497,20 @@ bool BrowserParent::SendSelectionEvent(WidgetSelectionEvent& aEvent) {
+     return true;
+   }
+   mContentCache.OnSelectionEvent(aEvent);
++  bool succeeded = true;
++#ifdef MOZ_WIDGET_UIKIT
++  RefPtr<BrowserParent> kungFuDeathGrip(this);
++  const bool ret = PBrowserParent::SendNativeSelectionEvent(aEvent, &succeeded);
++#else
+   bool ret = Manager()->IsInputPriorityEventEnabled()
+                  ? PBrowserParent::SendSelectionEvent(aEvent)
+                  : PBrowserParent::SendNormalPrioritySelectionEvent(aEvent);
++#endif
+   if (NS_WARN_IF(!ret)) {
+     return false;
+   }
+   MOZ_ASSERT(aEvent.HasBeenPostedToRemoteProcess());
+-  aEvent.mSucceeded = true;
++  aEvent.mSucceeded = succeeded;
+   return true;
+ }
+ 
+@@ -3359,6 +3526,14 @@ bool BrowserParent::SendSimpleContentCommandEvent(
+     return false;
+   }
+   mContentCache.OnContentCommandEvent(aEvent);
++#ifdef MOZ_WIDGET_UIKIT
++  if (aEvent.mMessage == eContentCommandDelete ||
++      aEvent.mMessage == eContentCommandUndo ||
++      aEvent.mMessage == eContentCommandRedo) {
++    RefPtr<BrowserParent> kungFuDeathGrip(this);
++    return PBrowserParent::SendNativeSimpleContentCommandEvent(aEvent.mMessage);
++  }
++#endif
+   return Manager()->IsInputPriorityEventEnabled()
+              ? PBrowserParent::SendSimpleContentCommandEvent(aEvent.mMessage)
+              : PBrowserParent::SendNormalPrioritySimpleContentCommandEvent(
+@@ -3370,10 +3545,15 @@ bool BrowserParent::SendInsertText(const WidgetContentCommandEvent& aEvent) {
+     return false;
+   }
+   mContentCache.OnContentCommandEvent(aEvent);
++#ifdef MOZ_WIDGET_UIKIT
++  RefPtr<BrowserParent> kungFuDeathGrip(this);
++  return PBrowserParent::SendNativeInsertText(aEvent.mString.ref());
++#else
+   return Manager()->IsInputPriorityEventEnabled()
+              ? PBrowserParent::SendInsertText(aEvent.mString.ref())
+              : PBrowserParent::SendNormalPriorityInsertText(
+                    aEvent.mString.ref());
++#endif
+ }
+ 
+ bool BrowserParent::SendReplaceText(const WidgetContentCommandEvent& aEvent) {
+@@ -3534,7 +3714,20 @@ mozilla::ipc::IPCResult BrowserParent::RecvGetInputContext(
+ 
+ mozilla::ipc::IPCResult BrowserParent::RecvSetInputContext(
+     const InputContext& aContext, const InputContextAction& aAction) {
++#ifdef MOZ_WIDGET_UIKIT
++  // Updating the input context can make UIKit ask for text. We can't send that
++  // query while handling this urgent message, so update it afterward.
++  RefPtr<BrowserParent> self = this;
++  NS_DispatchToCurrentThread(NS_NewRunnableFunction(
++      "BrowserParent::SetInputContext", [self, aContext, aAction] {
++        if (!self->mIsDestroyed) {
++          IMEStateManager::SetInputContextForChildProcess(self, aContext,
++                                                          aAction);
++        }
++      }));
++#else
+   IMEStateManager::SetInputContextForChildProcess(this, aContext, aAction);
++#endif
+   return IPC_OK();
+ }
+ 
