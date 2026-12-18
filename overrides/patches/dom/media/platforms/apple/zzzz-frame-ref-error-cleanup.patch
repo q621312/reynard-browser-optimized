@@ -32,6 +32,6 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/
      MonitorAutoLock mon(mMonitor);
      // Smile and nod
 @@ -472,2 +488,2 @@
- void AppleVTDecoder::OutputFrame(CVPixelBufferRef aImage,
+  void AppleVTDecoder::OutputFrame(CVPixelBufferRef aImage,
 -                                 AppleVTDecoder::AppleFrameRef aFrameRef) {
 +                                 const AppleVTDecoder::AppleFrameRef& aFrameRef) {
