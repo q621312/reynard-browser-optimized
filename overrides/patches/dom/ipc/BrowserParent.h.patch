@@ -10,7 +10,13 @@ index ed053be7053c..f4d626db4e19 100644
  #include "mozilla/RefPtr.h"
  #include "mozilla/StaticPtr.h"
  #include "mozilla/WeakPtr.h"
-@@ -605,0 +606,8 @@
+@@ -601,8 +601,16 @@
+   void StartPersistence(CanonicalBrowsingContext* aContext,
+                         nsIWebBrowserPersistDocumentReceiver* aRecv,
+                         ErrorResult& aRv);
+ 
+   bool HandleQueryContentEvent(mozilla::WidgetQueryContentEvent& aEvent);
+ 
 +  bool QueryNativeTextInput(const mozilla::NativeTextInputRequest& aRequest,
 +                            mozilla::NativeTextInputReply& aReply);
 +  const mozilla::NativeTextInputReply& NativeTextInputState() const {
@@ -19,9 +25,25 @@ index ed053be7053c..f4d626db4e19 100644
 +  mozilla::ipc::IPCResult RecvNativeTextInputPositionChanged();
 +  mozilla::ipc::IPCResult RecvNativeTextInputStateChanged(
 +      const mozilla::NativeTextInputReply& aState);
-@@ -808,0 +817,3 @@
++
+   bool SendSimpleContentCommandEvent(
+       const mozilla::WidgetContentCommandEvent& aEvent);
+@@ -805,6 +813,9 @@
+   // When dropping links we perform a roundtrip from
+   // Parent (SendRealDragEvent) -> Child -> Parent (RecvDropLinks)
+   // and have to ensure that the child did not modify links to be loaded.
+   bool QueryDropLinksForVerification();
+ 
 +  Maybe<LayoutDeviceIntPoint> NativeTextInputOffset();
 +  void TransformNativeTextInputReply(mozilla::NativeTextInputReply& aReply,
 +                                     const LayoutDeviceIntPoint& aOffset);
-@@ -909,0 +921,1 @@
+  private:
+   // This is used when APZ needs to find the BrowserParent associated with a
+   // layer to dispatch events.
+@@ -907,5 +918,6 @@
+   UniqueContentParentKeepAlive mContentParentKeepAlive;
+ 
+   ContentCacheInParent mContentCache;
+ 
 +  NativeTextInputReply mNativeTextInputState;
+   layout::RemoteLayerTreeOwner mRemoteLayerTreeOwner;
