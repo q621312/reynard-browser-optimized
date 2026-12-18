@@ -44,4 +44,3 @@ index ed053be7053c..f4d626db4e19 100644
 +  NativeTextInputReply mNativeTextInputState;
  
    layout::RemoteLayerTreeOwner mRemoteLayerTreeOwner;
- 
