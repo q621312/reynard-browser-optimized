@@ -48,6 +48,16 @@ replace_once(
     "ProcessShutdown asynchronous-frame barrier",
 )
 
+# Keep the out-of-line definition in sync with AppleVTDecoder.h. Apply this
+# after upstream patches so its context is checked against the actual staged source.
+replace_once(
+    "void AppleVTDecoder::OutputFrame(CVPixelBufferRef aImage,\n"
+    "                                 AppleVTDecoder::AppleFrameRef aFrameRef) {",
+    "void AppleVTDecoder::OutputFrame(CVPixelBufferRef aImage,\n"
+    "                                 const AppleVTDecoder::AppleFrameRef& aFrameRef) {",
+    "OutputFrame const-reference definition",
+)
+
 # Transform only PlatformCallback. Do not depend on LOG/LOGEX formatting.
 callback_start = source.find("static void PlatformCallback(")
 if callback_start < 0:
