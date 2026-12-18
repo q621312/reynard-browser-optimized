@@ -10,7 +10,7 @@ index ed053be7053c..f4d626db4e19 100644
  #include "mozilla/RefPtr.h"
  #include "mozilla/StaticPtr.h"
  #include "mozilla/WeakPtr.h"
-@@ -601,8 +601,16 @@
+@@ -601,8 +601,17 @@
    void StartPersistence(CanonicalBrowsingContext* aContext,
                          nsIWebBrowserPersistDocumentReceiver* aRecv,
                          ErrorResult& aRv);
