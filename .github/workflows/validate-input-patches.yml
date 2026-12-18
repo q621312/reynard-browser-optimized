@@ -2,7 +2,7 @@ name: Validate Gecko 161 Input Patch Port
 
 on:
   push:
-    branches: [validation/gecko-input-patches]
+    branches: [validation/applevt-frame-ref-scope]
   workflow_dispatch:
 
 permissions:
