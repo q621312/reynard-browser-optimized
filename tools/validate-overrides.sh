@@ -35,7 +35,10 @@ for file in \
   "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" \
   "engine/firefox/gfx/layers/ImageContainer.cpp" \
   "engine/firefox/dom/media/platforms/apple/AppleDecoderModule.cpp" \
-  "engine/firefox/dom/webauthn/moz.build"; do
+  "engine/firefox/dom/webauthn/moz.build" \
+  "engine/firefox/dom/ipc/PContent.ipdl" \
+  "engine/firefox/devtools/shared/moz.build" \
+  "engine/firefox/devtools/shared/heapsnapshot/PHeapSnapshotTempFileHelper.ipdl"; do
   [[ -f "$SOURCE_ROOT/$file" ]] || { echo "Missing expected source file: $file" >&2; exit 1; }
 done
 
@@ -143,18 +146,22 @@ if grep -Fq '"aboutwebauthn"' "$SOURCE_ROOT/engine/firefox/toolkit/components/mo
 fi
 require "engine/firefox/dom/webauthn/moz.build" 'UNIFIED_SOURCES'
 
-# Remote debugging and all DevTools modules are excluded from this build.
-require "engine/firefox/browser/moz.configure" 'imply_option("MOZ_DEVTOOLS", "none")'
-require "engine/firefox/toolkit/moz.configure" 'choices=("all", "server", "none")'
-require "engine/firefox/toolkit/moz.configure" 'default="none"'
+# Keep the minimal DevTools server build because PContent.ipdl unconditionally
+# includes PHeapSnapshotTempFileHelper.ipdl. The browser app still removes all
+# remote-debugging settings and runtime activation; the DevTools client stays out.
+require "engine/firefox/browser/moz.configure" 'imply_option("MOZ_DEVTOOLS", "server")'
+require "engine/firefox/toolkit/moz.configure" 'choices=("all", "server")'
+require "engine/firefox/toolkit/moz.configure" 'default="server"'
+require "engine/firefox/dom/ipc/PContent.ipdl" 'include protocol PHeapSnapshotTempFileHelper;'
+require "engine/firefox/devtools/shared/moz.build" '"heapsnapshot"'
+require "engine/firefox/devtools/shared/heapsnapshot/PHeapSnapshotTempFileHelper.ipdl" 'manager PContent;'
 python3 - "$SOURCE_ROOT/engine/firefox/devtools/moz.build" <<'PY'
 from pathlib import Path
 import re
 import sys
 
+root = Path(sys.argv[1]).parents[1]
 source = Path(sys.argv[1]).read_text()
-# The server directory is permitted only inside the all/server conditional.
-# MOZ_DEVTOOLS=none must therefore leave the directory out of DIRS entirely.
 expected = re.compile(
     r'(?m)^if CONFIG\["MOZ_DEVTOOLS"\] in \("all", "server"\):\n'
     r'    DIRS \+= \[\n'
@@ -165,9 +172,21 @@ expected = re.compile(
     r'    \]'
 )
 if not expected.search(source):
-    raise SystemExit("Validation failed: DevTools server is not restricted to the all/server build condition.")
-if 'imply_option("MOZ_DEVTOOLS", "none")' not in Path(sys.argv[1]).parents[1].joinpath("browser/moz.configure").read_text():
-    raise SystemExit("Validation failed: browser configuration does not disable DevTools.")
+    raise SystemExit("Validation failed: the server-only DevTools build graph is incomplete.")
+if 'if CONFIG["MOZ_DEVTOOLS"] == "all":' not in source or '"client"' not in source:
+    raise SystemExit("Validation failed: the DevTools client must remain restricted to MOZ_DEVTOOLS=all.")
+browser_config = root / "browser/moz.configure"
+if 'imply_option("MOZ_DEVTOOLS", "server")' not in browser_config.read_text():
+    raise SystemExit("Validation failed: browser configuration must select the server-only DevTools mode.")
+shared_build = root / "devtools/shared/moz.build"
+if '"heapsnapshot"' not in shared_build.read_text():
+    raise SystemExit("Validation failed: the heapsnapshot IPDL directory is not in the shared build graph.")
+ipdl = root / "devtools/shared/heapsnapshot/PHeapSnapshotTempFileHelper.ipdl"
+if not ipdl.is_file():
+    raise SystemExit("Validation failed: PHeapSnapshotTempFileHelper.ipdl is missing.")
+pcontent = (root / "dom/ipc/PContent.ipdl").read_text()
+if "include protocol PHeapSnapshotTempFileHelper;" not in pcontent:
+    raise SystemExit("Validation failed: PContent.ipdl no longer matches the required heap-snapshot IPC dependency.")
 PY
 
 # Gecko-side patches must be present in the Firefox submodule after apply-patches.sh.
