@@ -10,7 +10,7 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/
 @@ -286,5 +286,21 @@ void AppleVTDecoder::ProcessDecode(MediaRawData* aSample) {
 -  rv = VTDecompressionSessionDecodeFrame(
 -      mSession, sample, decodeFlags, CreateAppleFrameRef(aSample), &infoFlags);
-+  RefPtr<AppleFrameRef> frameRef = dont_AddRef(CreateAppleFrameRef(aSample));
++  RefPtr<AppleFrameRef> frameRef = CreateAppleFrameRef(aSample);
 +  RefPtr<AppleFrameRef> callbackFrameOwner = frameRef;
 +  AppleFrameRef* callbackFrameRef = callbackFrameOwner.forget().take();
 +  rv = VTDecompressionSessionDecodeFrame(

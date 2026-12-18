@@ -213,6 +213,8 @@ body_end = header.index("\n  };", body_start)
 frame_body = header[body_start:body_end]
 if frame_body.count("RefPtr<AppleVTDecoder> decoder;") != 1:
     raise SystemExit("Validation failed: AppleFrameRef must own exactly one strong AppleVTDecoder reference.")
+if "RefPtr<AppleVTDecoder> decoder;" in header[:class_start]:
+    raise SystemExit("Validation failed: decoder owner was inserted outside AppleFrameRef.")
 if "NS_INLINE_DECL_THREADSAFE_REFCOUNTING(AppleFrameRef);" not in frame_body:
     raise SystemExit("Validation failed: AppleFrameRef must be independently reference counted.")
 if "Atomic<bool> callbackInvoked{false};" not in frame_body:
@@ -230,6 +232,10 @@ if "frameRef->callbackInvoked = true;" not in callback or "frameRef->decoder.get
     raise SystemExit("Validation failed: callback does not mark consumption and obtain the decoder through the frame owner.")
 if "VTDecompressionOutputCallbackRecord cb = {PlatformCallback, nullptr};" not in source:
     raise SystemExit("Validation failed: VideoToolbox callback refcon must remain non-owning.")
+if "RefPtr<AppleFrameRef> frameRef = CreateAppleFrameRef(aSample);" not in source:
+    raise SystemExit("Validation failed: the newly allocated frame reference must be AddRef'd, not adopted as pre-refcounted.")
+if "dont_AddRef(CreateAppleFrameRef(aSample))" in source:
+    raise SystemExit("Validation failed: a zero-refcount newly allocated frame must not be wrapped with dont_AddRef.")
 if "RefPtr<AppleFrameRef> callbackFrameOwner = frameRef;" not in source:
     raise SystemExit("Validation failed: decode submission does not retain a distinct callback reference.")
 if "AppleFrameRef* callbackFrameRef = callbackFrameOwner.forget().take();" not in source:
@@ -238,6 +244,8 @@ if "NS_SUCCEEDED(waitRv) && !frameRef->callbackInvoked" not in source:
     raise SystemExit("Validation failed: failed decode submission does not wait before reclaiming an unconsumed callback reference.")
 if "dont_AddRef(callbackFrameRef)" not in source:
     raise SystemExit("Validation failed: unconsumed callback reference is not reclaimed after a successful wait.")
+if "else if (NS_FAILED(waitRv))" not in source or "retaining callback ownership" not in source:
+    raise SystemExit("Validation failed: failed callback wait must retain the outstanding callback reference.")
 if "const AppleFrameRef& aFrameRef" not in source:
     raise SystemExit("Validation failed: OutputFrame must not copy the atomic callback state.")
 PY
