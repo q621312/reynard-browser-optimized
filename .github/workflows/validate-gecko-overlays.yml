@@ -73,7 +73,9 @@ jobs:
           ! grep -q 'apply-audio-session-lifecycle.py' .github/workflows/validate-gecko-overlays.yml
           git diff --check -- . ':(exclude,glob)**/*.patch'
           git -C upstream/engine/firefox diff --check
-          git -C upstream diff --check
+          # Gecko patch payloads intentionally contain trailing spaces that encode blank context lines.
+          # Check the modified upstream source while excluding only the patch payload directory.
+          git -C upstream diff --check -- . ':(exclude)engine/firefox/patches' ':(exclude)engine/firefox/patches/**'
 
       - name: Upload Gecko build graph inventory
         uses: actions/upload-artifact@v4
