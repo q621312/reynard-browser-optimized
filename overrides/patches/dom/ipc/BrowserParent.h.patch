@@ -28,15 +28,17 @@ index ed053be7053c..f4d626db4e19 100644
 +
    bool SendSimpleContentCommandEvent(
        const mozilla::WidgetContentCommandEvent& aEvent);
-@@ -805,5 +815,8 @@
+@@ -805,6 +815,9 @@
    // When dropping links we perform a roundtrip from
    // Parent (SendRealDragEvent) -> Child -> Parent (RecvDropLinks)
    // and have to ensure that the child did not modify links to be loaded.
    bool QueryDropLinksForVerification();
- 
+
 +  Maybe<LayoutDeviceIntPoint> NativeTextInputOffset();
 +  void TransformNativeTextInputReply(mozilla::NativeTextInputReply& aReply,
 +                                     const LayoutDeviceIntPoint& aOffset);
++
+  private:
 @@ -907,5 +920,6 @@
    UniqueContentParentKeepAlive mContentParentKeepAlive;
  
