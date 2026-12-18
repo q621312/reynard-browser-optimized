@@ -38,7 +38,7 @@ index ed053be7053c..f4d626db4e19 100644
 +  void TransformNativeTextInputReply(mozilla::NativeTextInputReply& aReply,
 +                                     const LayoutDeviceIntPoint& aOffset);
 +
-   private:
+  private:
 @@ -907,5 +921,6 @@
    UniqueContentParentKeepAlive mContentParentKeepAlive;
  
