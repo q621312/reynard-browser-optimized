@@ -11,19 +11,19 @@ index 1d870477a7b8..15bf3b9759cb 100644
  #include "mozilla/dom/CoalescedTouchData.h"
  #include "mozilla/dom/CoalescedWheelData.h"
 @@ -275,7 +276,8 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
-
+ 
    MOZ_CAN_RUN_SCRIPT_BOUNDARY
    mozilla::ipc::IPCResult RecvDynamicToolbarMaxHeightChanged(
 -      const mozilla::ScreenIntCoord& aHeight);
 +      const mozilla::ScreenIntCoord& aHeight,
 +      const mozilla::ScreenIntCoord& aMinHeight);
-
+ 
    mozilla::ipc::IPCResult RecvDynamicToolbarOffsetChanged(
        const mozilla::ScreenIntCoord& aOffset);
 @@ -348,6 +350,10 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
    mozilla::ipc::IPCResult RecvNormalPriorityRealKeyEvent(
        const mozilla::WidgetKeyboardEvent& aEvent, const nsID& aUUID);
-
+ 
 +  mozilla::ipc::IPCResult RecvNativeKeyEvent(
 +      const mozilla::WidgetKeyboardEvent& aEvent, const nsID& aUUID,
 +      bool* aDefaultPrevented, bool* aDefaultPreventedByContent);
@@ -34,20 +34,20 @@ index 1d870477a7b8..15bf3b9759cb 100644
 @@ -401,13 +407,34 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
    mozilla::ipc::IPCResult RecvNormalPriorityCompositionEvent(
        const mozilla::WidgetCompositionEvent& aEvent);
-
+ 
 +  mozilla::ipc::IPCResult RecvNativeCompositionEvent(
 +      const mozilla::WidgetCompositionEvent& aEvent);
 +
    MOZ_CAN_RUN_SCRIPT_BOUNDARY
    mozilla::ipc::IPCResult RecvSelectionEvent(
        const mozilla::WidgetSelectionEvent& aEvent);
-
+ 
 +  mozilla::ipc::IPCResult RecvNativeSelectionEvent(
 +      const mozilla::WidgetSelectionEvent& aEvent, bool* aSucceeded);
 +
    mozilla::ipc::IPCResult RecvNormalPrioritySelectionEvent(
        const mozilla::WidgetSelectionEvent& aEvent);
-
+ 
 +  MOZ_CAN_RUN_SCRIPT_BOUNDARY mozilla::ipc::IPCResult RecvQueryNativeTextInput(
 +      const mozilla::NativeTextInputRequest& aRequest,
 +      mozilla::NativeTextInputReply* aReply);
@@ -69,17 +69,17 @@ index 1d870477a7b8..15bf3b9759cb 100644
 @@ -415,6 +442,9 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
    mozilla::ipc::IPCResult RecvNormalPrioritySimpleContentCommandEvent(
        const mozilla::EventMessage& aMessage);
-
+ 
 +  mozilla::ipc::IPCResult RecvNativeSimpleContentCommandEvent(
 +      const mozilla::EventMessage& aMessage);
 +
    MOZ_CAN_RUN_SCRIPT_BOUNDARY
    mozilla::ipc::IPCResult RecvInsertText(const nsAString& aStringToInsert);
-
+ 
 @@ -424,6 +454,9 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
    mozilla::ipc::IPCResult RecvNormalPriorityInsertText(
        const nsAString& aStringToInsert);
-
+ 
 +  mozilla::ipc::IPCResult RecvNativeInsertText(
 +      const nsAString& aStringToInsert);
 +
@@ -87,12 +87,12 @@ index 1d870477a7b8..15bf3b9759cb 100644
    mozilla::ipc::IPCResult RecvReplaceText(
        const nsString& aReplaceSrcString, const nsString& aStringToInsert,
 @@ -461,7 +494,7 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
-
+ 
    const EffectsInfo& GetEffectsInfo() const { return mEffectsInfo; }
-
+ 
 -  void SetBackgroundColor(const nscolor& aColor);
 +  void UpdateBackgroundColor(const nscolor& aColor);
-
+ 
    MOZ_CAN_RUN_SCRIPT_BOUNDARY virtual mozilla::ipc::IPCResult RecvUpdateEffects(
        const EffectsInfo& aEffects);
 @@ -566,6 +599,9 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
@@ -103,28 +103,28 @@ index 1d870477a7b8..15bf3b9759cb 100644
 +    return mDynamicToolbarMinHeight;
 +  }
    mozilla::ScreenIntCoord GetKeyboardHeight() const { return mKeyboardHeight; }
-
+ 
    bool InAndroidPipMode() const { return mInAndroidPipMode; }
 @@ -808,6 +844,8 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
-
+ 
    void ApplyParentShowInfo(const ParentShowInfo&);
-
+ 
 +  void AppendNativeTextInputLineBoundaries(NativeTextInputReply& aState);
 +
    bool HasValidInnerSize();
-
+ 
    LayoutDeviceIntRect GetOuterRect();
 @@ -820,6 +858,11 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
-
+ 
    void UpdateRepeatedKeyEventEndTime(const WidgetKeyboardEvent& aEvent);
-
+ 
 +  mozilla::ipc::IPCResult HandleRealKeyEvent(
 +      const mozilla::WidgetKeyboardEvent& aEvent, const nsID& aUUID,
 +      bool* aDefaultPrevented = nullptr,
 +      bool* aDefaultPreventedByContent = nullptr);
 +
    MOZ_CAN_RUN_SCRIPT void DispatchCoalescedWheelEvent();
-
+ 
    /**
 @@ -886,6 +929,7 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
    uint32_t mMaxTouchPoints;
