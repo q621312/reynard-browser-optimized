@@ -38,3 +38,12 @@ Avoid one redundant Gecko state-flush IPC operation per active session on the no
 ## Validation status
 
 The patch context was checked against the exact 0.24.3 source files. This is not a Swift build, Gecko integration test, energy measurement, or device trace. Before calling it validated, test backgrounding with multiple tabs, rapid foreground/background transitions, force-quit/relaunch restoration, and media/PiP playback on the target device.
+
+
+## Gecko DevTools/IPDL dependency correction
+
+Firefox's `PContent.ipdl` unconditionally includes `PHeapSnapshotTempFileHelper.ipdl` from `devtools/shared/heapsnapshot`. Selecting `MOZ_DEVTOOLS=none` removes the directory that provides this protocol and causes the IPDL export step to fail before Gecko compilation can proceed. This is a known Gecko build-configuration limitation; the protocol cannot simply be dropped while `PContent.ipdl` still references it.
+
+The supported minimal configuration is `MOZ_DEVTOOLS=server`: it keeps the required DevTools server/shared/platform/startup build graph and the heap-snapshot IPC definition, while excluding the DevTools client (which is only included for `MOZ_DEVTOOLS=all`). Reynard's app-side remote-debugging settings, activation path, and implementation entry points remain removed. This is not a claim that every DevTools server source file is absent from the Gecko binary; those server-side sources remain compiled as a dependency of the supported Gecko configuration.
+
+Validation explicitly checks the `PContent.ipdl` include, the heap-snapshot IPDL file, the shared build-graph entry, the server-only mode, and that the DevTools client remains gated behind `all`. This is source/build-graph validation only, not a Gecko compile or device test.
