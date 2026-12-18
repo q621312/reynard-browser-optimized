@@ -1,11 +1,16 @@
 diff --git a/dom/media/platforms/apple/AppleVTDecoder.h b/dom/media/platforms/apple/AppleVTDecoder.h
 --- a/dom/media/platforms/apple/AppleVTDecoder.h
 +++ b/dom/media/platforms/apple/AppleVTDecoder.h
-@@ -29,0 +30,3 @@
+@@ -37,6 +37,9 @@
+   class AppleFrameRef {
+    public:
 +    // Keep the decoder alive until VideoToolbox consumes this frame context.
 +    // The session callback refcon is deliberately non-owning (nullptr).
 +    RefPtr<AppleVTDecoder> decoder;
-@@ -37,6 +40,8 @@
+     media::TimeUnit decode_timestamp;
+     media::TimeUnit composition_timestamp;
+     media::TimeUnit duration;
+@@ -45,6 +48,8 @@
 -    explicit AppleFrameRef(const MediaRawData& aSample)
 -        : decode_timestamp(aSample.mTimecode),
 +    explicit AppleFrameRef(const MediaRawData& aSample,
