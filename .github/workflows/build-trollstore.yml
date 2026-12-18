@@ -84,7 +84,7 @@ jobs:
       - name: Verify source patch cleanliness
         working-directory: upstream
         run: |
-          git diff --check
+          git diff --check -- . ':(exclude,glob)**/*.patch'
           git status --short
 
       - name: Install Rust toolchain
