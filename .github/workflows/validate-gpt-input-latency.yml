@@ -39,11 +39,20 @@ jobs:
         run: |
           bash tools/prepare-upstream-overrides.sh "$GITHUB_WORKSPACE/upstream"
 
+      - name: Apply app overrides and configure TrollStore bundle IDs
+        run: |
+          bash tools/apply-app-overrides.sh "$GITHUB_WORKSPACE/upstream"
+          bash tools/set-bundle-id.sh "$GITHUB_WORKSPACE/upstream"
+
       - name: Pin Gecko and apply patch series
         working-directory: upstream
         run: |
           zsh ./tools/development/update-gecko.sh
           echo q | zsh ./tools/development/apply-patches.sh
+
+      - name: Validate complete optimized source coverage
+        run: |
+          bash tools/validate-overrides.sh "$GITHUB_WORKSPACE/upstream"
 
       - name: Validate GPT text-input latency invariants
         run: |
