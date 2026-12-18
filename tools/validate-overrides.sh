@@ -232,6 +232,8 @@ if "VTDecompressionOutputCallbackRecord cb = {PlatformCallback, nullptr};" not i
     raise SystemExit("Validation failed: VideoToolbox callback refcon must remain non-owning.")
 if "RefPtr<AppleFrameRef> callbackFrameOwner = frameRef;" not in source:
     raise SystemExit("Validation failed: decode submission does not retain a distinct callback reference.")
+if "AppleFrameRef* callbackFrameRef = callbackFrameOwner.forget().take();" not in source:
+    raise SystemExit("Validation failed: callback reference is not explicitly transferred out of RefPtr ownership.")
 if "NS_SUCCEEDED(waitRv) && !frameRef->callbackInvoked" not in source:
     raise SystemExit("Validation failed: failed decode submission does not wait before reclaiming an unconsumed callback reference.")
 if "dont_AddRef(callbackFrameRef)" not in source:

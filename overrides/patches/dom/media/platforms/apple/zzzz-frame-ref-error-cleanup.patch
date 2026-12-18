@@ -7,13 +7,12 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/
 -  VTDecodeInfoFlags infoFlags;
 +  VTDecodeInfoFlags infoFlags = 0;
    OSStatus rv;
-@@ -286,5 +286,22 @@ void AppleVTDecoder::ProcessDecode(MediaRawData* aSample) {
+@@ -286,5 +286,21 @@ void AppleVTDecoder::ProcessDecode(MediaRawData* aSample) {
 -  rv = VTDecompressionSessionDecodeFrame(
 -      mSession, sample, decodeFlags, CreateAppleFrameRef(aSample), &infoFlags);
 +  RefPtr<AppleFrameRef> frameRef = dont_AddRef(CreateAppleFrameRef(aSample));
 +  RefPtr<AppleFrameRef> callbackFrameOwner = frameRef;
-+  AppleFrameRef* callbackFrameRef = callbackFrameOwner.get();
-+  callbackFrameOwner.forget();
++  AppleFrameRef* callbackFrameRef = callbackFrameOwner.forget().take();
 +  rv = VTDecompressionSessionDecodeFrame(
 +      mSession, sample, decodeFlags, callbackFrameRef, &infoFlags);
 +  if (rv != noErr) {
@@ -32,7 +31,7 @@ diff --git a/dom/media/platforms/apple/AppleVTDecoder.cpp b/dom/media/platforms/
    if (infoFlags & kVTDecodeInfo_FrameDropped) {
      MonitorAutoLock mon(mMonitor);
      // Smile and nod
-@@ -472,2 +489,2 @@
+@@ -472,2 +488,2 @@
  void AppleVTDecoder::OutputFrame(CVPixelBufferRef aImage,
 -                                 AppleVTDecoder::AppleFrameRef aFrameRef) {
 +                                 const AppleVTDecoder::AppleFrameRef& aFrameRef) {
