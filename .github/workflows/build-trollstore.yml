@@ -68,7 +68,12 @@ jobs:
       - name: Verify source patch cleanliness
         working-directory: upstream
         run: |
-          git diff --check
+          # Unified-diff context lines in the patch catalog begin with one
+          # required space, which git diff --check misidentifies as trailing
+          # whitespace when the catalog itself is modified.
+          git diff --check -- . ':(exclude)patches/**'
+          # Check the actual patched Gecko source, not the patch-file syntax.
+          git -C engine/firefox diff --check
           git status --short
 
       - name: Install Rust toolchain
