@@ -413,7 +413,10 @@ header = Path(sys.argv[1]).read_text()
 needle = "Maybe<nscolor> mBackgroundColor;"
 if header.count(needle) != 1:
     raise SystemExit("Validation failed: BrowserParent must declare exactly one mBackgroundColor member.")
-if "#ifdef XP_IOS\\n  Maybe<nscolor> mBackgroundColor;\\n#endif" not in header:
+expected = """#ifdef XP_IOS
+  Maybe<nscolor> mBackgroundColor;
+#endif"""
+if expected not in header:
     raise SystemExit("Validation failed: mBackgroundColor must be guarded by XP_IOS.")
 PY
 
