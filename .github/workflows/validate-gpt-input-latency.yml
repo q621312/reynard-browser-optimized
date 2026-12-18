@@ -1,0 +1,58 @@
+name: Validate GPT Input Latency (Run 40)
+
+on:
+  push:
+    branches: [optimization/gpt-input-latency-run40]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-input:
+    name: Apply Run 40 overlays and validate input path (no build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out Run 40 optimization branch
+        uses: actions/checkout@v4
+
+      - name: Install zsh
+        run: |
+          if ! command -v zsh >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y zsh
+          fi
+
+      - name: Clone pinned Reynard 0.24.3 source
+        run: |
+          git clone --depth 1 --branch 0.24.3 https://github.com/minh-ton/reynard-browser.git upstream
+
+      - name: Initialize source submodules
+        working-directory: upstream
+        run: |
+          git submodule sync --recursive
+          git submodule update --init --recursive support/idevice
+          git submodule update --init --depth 1 engine/firefox
+
+      - name: Stage only this branch's overlays
+        run: |
+          bash tools/prepare-upstream-overrides.sh "$GITHUB_WORKSPACE/upstream"
+
+      - name: Pin Gecko and apply patch series
+        working-directory: upstream
+        run: |
+          zsh ./tools/development/update-gecko.sh
+          echo q | zsh ./tools/development/apply-patches.sh
+
+      - name: Validate GPT text-input latency invariants
+        run: |
+          python3 tools/validate-gpt-input-latency.py "$GITHUB_WORKSPACE/upstream"
+          git -C upstream/engine/firefox diff --check
+          git -C upstream diff --check -- . ':(exclude)patches/**'
+
+      - name: Report applied patch inventory
+        working-directory: upstream/engine/firefox
+        run: |
+          git status --short
+          git diff --stat
