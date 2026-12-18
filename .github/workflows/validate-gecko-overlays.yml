@@ -57,10 +57,6 @@ jobs:
           python3 tools/audit-gecko-build-graph.py "$GITHUB_WORKSPACE/upstream/engine/firefox" "$GITHUB_WORKSPACE/gecko-build-inventory.md"
 
 
-      - name: Apply guarded audio-session lifecycle optimization
-        run: |
-          python3 tools/apply-audio-session-lifecycle.py "$GITHUB_WORKSPACE/upstream"
-
       - name: Apply exact callback decoder ownership factory binding
         run: |
           bash tools/fix-callback-decoder-ownership.sh "$GITHUB_WORKSPACE/upstream"
@@ -68,11 +64,13 @@ jobs:
       - name: Validate optimized source invariants
         run: |
           bash tools/validate-overrides.sh "$GITHUB_WORKSPACE/upstream"
-          python3 tools/validate-audio-session-lifecycle.py "$GITHUB_WORKSPACE/upstream"
           python3 tools/validate-process-priority-overlay.py "$GITHUB_WORKSPACE"
           python3 tools/validate-native-text-input-cache.py "$GITHUB_WORKSPACE/upstream"
           python3 tools/validate-gecko-obj-cache.py "$GITHUB_WORKSPACE"
           bash -n tools/validate-overrides.sh
+          ! grep -q 'apply-audio-session-lifecycle.py' .github/workflows/build-trollstore.yml
+          ! grep -q 'validate-audio-session-lifecycle.py' .github/workflows/build-trollstore.yml
+          ! grep -q 'apply-audio-session-lifecycle.py' .github/workflows/validate-gecko-overlays.yml
           git diff --check -- . ':(exclude,glob)**/*.patch'
           git -C upstream/engine/firefox diff --check
           git -C upstream diff --check
