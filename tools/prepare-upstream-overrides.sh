@@ -42,4 +42,18 @@ for relative_patch in "${deferred_iosurface_descriptor_patches[@]}"; do
   fi
 done
 
+# Parse the callback ownership patch before apply-patches.sh runs. This catches
+# malformed unified-diff metadata (including a missing final newline) at staging
+# time instead of leaving the upstream interactive patch script to fail later.
+callback_patch="$PATCH_DEST/dom/media/platforms/apple/zzzz-frame-ref-error-cleanup.patch"
+if [[ ! -f "$callback_patch" || ! "$callback_patch" =~ \.patch$ ]]; then
+  echo "Missing callback ownership patch: $callback_patch" >&2
+  exit 1
+fi
+if [[ "$(tail -c 1 "$callback_patch" | wc -l | tr -d ' ')" != "1" ]]; then
+  echo "Callback ownership patch must end with a newline: $callback_patch" >&2
+  exit 1
+fi
+git apply --stat "$callback_patch" >/dev/null
+
 echo "Installed private Gecko patch overrides into $PATCH_DEST"
