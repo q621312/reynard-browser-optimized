@@ -61,6 +61,35 @@ require("parent", "TransformNativeTextInputReply(mNativeTextInputState, *offset)
 require("parent_h", "NativeTextInputReply mNativeTextInputState;",
         "Parent cache storage is missing")
 
+# All BrowserParent additions must be class members, not declarations appended
+# after the class by a zero-context patch. Also reject accidental duplicates.
+parent_header = src["parent_h"]
+class_start = parent_header.find("class BrowserParent final")
+class_end = parent_header.find("\\n};", class_start)
+if class_start < 0 or class_end < 0:
+    errors.append("BrowserParent class boundary could not be identified")
+else:
+    class_body = parent_header[class_start:class_end]
+    for token, expected_count in (
+        ("QueryNativeTextInput(", 1),
+        ("NativeTextInputState() const", 1),
+        ("RecvNativeTextInputPositionChanged()", 1),
+        ("RecvNativeTextInputStateChanged(", 1),
+        ("NativeTextInputOffset()", 1),
+        ("TransformNativeTextInputReply(", 1),
+        ("NativeTextInputReply mNativeTextInputState;", 1),
+    ):
+        if class_body.count(token) != expected_count:
+            errors.append(
+                f"BrowserParent class must contain exactly {expected_count} "
+                f"occurrence(s) of {token!r}; found {class_body.count(token)}"
+            )
+        if parent_header.count(token) != expected_count:
+            errors.append(
+                f"BrowserParent header contains out-of-class or duplicate "
+                f"occurrence(s) of {token!r}; found {parent_header.count(token)}"
+            )
+
 # UIKit geometry should prefer the newest pushed snapshot and preserve a
 # synchronous Gecko query fallback on cache misses.
 require("editable", "cacheableQuery = geometryQuery || lineQuery",
