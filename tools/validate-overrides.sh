@@ -398,6 +398,28 @@ require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'keeps the curren
 require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'return;'
 
 
+# BrowserParent's iOS background-color receiver and replay helper share
+# state; require the guarded member in the applied class declaration, not only
+# the implementation patch, so a missing header hunk fails before compilation.
+require "patches/dom/ipc/BrowserParent.h.patch" 'Maybe<nscolor> mBackgroundColor;'
+require "engine/firefox/dom/ipc/BrowserParent.h" 'Maybe<nscolor> mBackgroundColor;'
+require "engine/firefox/dom/ipc/BrowserParent.cpp" 'mBackgroundColor = Some(aColor);'
+require "engine/firefox/dom/ipc/BrowserParent.cpp" 'if (mBackgroundColor) {'
+require "engine/firefox/dom/ipc/BrowserParent.cpp" 'DispatchBackgroundColor(widget, *mBackgroundColor);'
+python3 - "$SOURCE_ROOT/engine/firefox/dom/ipc/BrowserParent.h" <<'PY'
+from pathlib import Path
+import sys
+header = Path(sys.argv[1]).read_text()
+needle = "Maybe<nscolor> mBackgroundColor;"
+if header.count(needle) != 1:
+    raise SystemExit("Validation failed: BrowserParent must declare exactly one mBackgroundColor member.")
+expected = """#ifdef XP_IOS
+  Maybe<nscolor> mBackgroundColor;
+#endif"""
+if expected not in header:
+    raise SystemExit("Validation failed: mBackgroundColor must be guarded by XP_IOS.")
+PY
+
 # Editable iOS text input state is pushed from the content process so UIKit
 # does not synchronously wait for a content-process query on every keystroke.
 require "patches/widget/PuppetWidget.cpp.patch" 'NotifyNativeTextInputStateChanged(true)'
