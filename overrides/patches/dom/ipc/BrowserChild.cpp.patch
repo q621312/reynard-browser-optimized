@@ -2,6 +2,21 @@ diff --git a/dom/ipc/BrowserChild.cpp b/dom/ipc/BrowserChild.cpp
 index 028fc5185bfc..e6474e141833 100644
 --- a/dom/ipc/BrowserChild.cpp
 +++ b/dom/ipc/BrowserChild.cpp
+
+@@ -228,6 +229,13 @@ PresShell* BrowserChild::GetTopLevelPresShell() const {
+   }
+   return nullptr;
+ }
+ 
++void BrowserChild::UpdateBackgroundColor(const nscolor& aColor) {
++  if (!IPCOpen() || mDestroyed) {
++    return;
++  }
++  SendUpdateBackgroundColor(aColor);
++}
++
+ bool BrowserChild::UpdateFrame(const RepaintRequest& aRequest) {
+
 @@ -11,6 +11,7 @@
  
  #include "BrowserParent.h"
@@ -177,17 +192,3 @@ index 028fc5185bfc..e6474e141833 100644
  mozilla::ipc::IPCResult BrowserChild::RecvReplaceText(
      const nsString& aReplaceSrcString, const nsString& aStringToInsert,
      uint32_t aOffset, PreventSetSelection aPreventSetSelection) {
-
-@@ -228,6 +229,13 @@ PresShell* BrowserChild::GetTopLevelPresShell() const {
-   }
-   return nullptr;
- }
- 
-+void BrowserChild::UpdateBackgroundColor(const nscolor& aColor) {
-+  if (!IPCOpen() || mDestroyed) {
-+    return;
-+  }
-+  SendUpdateBackgroundColor(aColor);
-+}
-+
- bool BrowserChild::UpdateFrame(const RepaintRequest& aRequest) {
