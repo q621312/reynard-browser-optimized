@@ -2,7 +2,14 @@ diff --git a/dom/ipc/BrowserChild.cpp b/dom/ipc/BrowserChild.cpp
 index 028fc5185bfc..e6474e141833 100644
 --- a/dom/ipc/BrowserChild.cpp
 +++ b/dom/ipc/BrowserChild.cpp
-
+@@ -11,6 +11,7 @@
+ 
+ #include "BrowserParent.h"
+ #include "ContentChild.h"
++#include "ContentEventHandler.h"
+ #include "EventStateManager.h"
+ #include "MMPrinter.h"
+ #include "PuppetWidget.h"
 @@ -228,6 +229,13 @@ PresShell* BrowserChild::GetTopLevelPresShell() const {
    }
    return nullptr;
@@ -16,15 +23,6 @@ index 028fc5185bfc..e6474e141833 100644
 +}
 +
  bool BrowserChild::UpdateFrame(const RepaintRequest& aRequest) {
-
-@@ -11,6 +11,7 @@
- 
- #include "BrowserParent.h"
- #include "ContentChild.h"
-+#include "ContentEventHandler.h"
- #include "EventStateManager.h"
- #include "MMPrinter.h"
- #include "PuppetWidget.h"
 @@ -2445,6 +2455,12 @@ void BrowserChild::UpdateRepeatedKeyEventEndTime(
  
  mozilla::ipc::IPCResult BrowserChild::RecvRealKeyEvent(
