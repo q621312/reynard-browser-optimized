@@ -19,27 +19,8 @@ index 028fc5185bfc..772cee950ead 100644
  
    RefPtr<Document> document = GetTopLevelDocument();
    if (!document) {
-@@ -1238,20 +1248,20 @@ mozilla::ipc::IPCResult BrowserChild::RecvDynamicToolbarMaxHeightChanged(
-   }
- 
+@@ -1251,3 +1261,3 @@
    if (RefPtr<nsPresContext> presContext = document->GetPresContext()) {
 -    presContext->SetDynamicToolbarMaxHeight(aHeight);
 +    presContext->SetDynamicToolbarMaxHeight(aHeight, aMinHeight);
    }
-   return IPC_OK();
- }
- 
- mozilla::ipc::IPCResult BrowserChild::RecvDynamicToolbarOffsetChanged(
--    const ScreenIntCoord& aOffset) {
-+    const ScreenIntCoord& aOffset, const bool& aIsAnimating) {
-   RefPtr<Document> document = GetTopLevelDocument();
-   if (!document) {
-     return IPC_OK();
-   }
- 
-   if (nsPresContext* presContext = document->GetPresContext()) {
--    presContext->UpdateDynamicToolbarOffset(aOffset);
-+    presContext->UpdateDynamicToolbarOffset(aOffset, aIsAnimating);
-   }
-   return IPC_OK();
- }
