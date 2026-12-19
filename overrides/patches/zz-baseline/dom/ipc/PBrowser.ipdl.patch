@@ -1,0 +1,18 @@
+diff --git a/dom/ipc/PBrowser.ipdl b/dom/ipc/PBrowser.ipdl
+--- a/dom/ipc/PBrowser.ipdl
++++ b/dom/ipc/PBrowser.ipdl
+@@ -41,6 +41,7 @@ include "mozilla/ipc/URIUtils.h";
+ 
+ using struct nsID from "nsID.h";
++using nscolor from "nsColor.h";
+@@ -386,6 +387,7 @@ parent:
+                     float resolutionX, float resolutionY,
+                     uint32_t hotspotX, uint32_t hotspotY, bool force);
++    async UpdateBackgroundColor(nscolor color);
+@@ -694,7 +696,8 @@ child:
+ 
+     async UpdateRemoteStyle(StyleImageRendering aImageRendering);
+ 
+-    async DynamicToolbarMaxHeightChanged(ScreenIntCoord height);
++    async DynamicToolbarMaxHeightChanged(ScreenIntCoord height,
++                                         ScreenIntCoord minHeight);
