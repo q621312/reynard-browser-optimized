@@ -253,9 +253,9 @@ index 000000000000..451b77273f8b
 +- (void)_transpose;
 +@end
 +
-+@interface ChildView (DragDrop)
-+- (void)setupDragDropInteractions;
-+- (void)teardownDragDropInteractions;
++@interface ChildView (TextDrag)
++- (void)setupTextDragInteractions;
++- (void)teardownTextDragInteractions;
 +@end
 +
 +@interface ChildView (PasswordAutofill)
@@ -1782,7 +1782,7 @@ index 000000000000..451b77273f8b
 +  mEditable.mReadOnlyTextInteraction.textInput = self;
 +  mEditable.mReadOnlyTextInteraction.delegate = self;
 +
-+  [self setupDragDropInteractions];
++  [self setupTextDragInteractions];
 +  [self updateTextInteractions];
 +
 +  if (NSString* name = KeyboardDismissalNotificationName()) {
@@ -1804,7 +1804,7 @@ index 000000000000..451b77273f8b
 +  [self teardownAutofill];
 +  [self textStyleMenuDidHide:nil];
 +  [self cancelAutoscroll];
-+  [self teardownDragDropInteractions];
++  [self teardownTextDragInteractions];
 +  [NSObject cancelPreviousPerformRequestsWithTarget:self];
 +  [mEditable.mTextInteractionAssistantDelegate detach];
 +
