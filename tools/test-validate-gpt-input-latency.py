@@ -69,8 +69,8 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
          "const bool waitingForReply_REMOVED = aEvent.IsWaitingReplyFromRemoteProcess();",
          "synchronous-key-event gating"),
         ("dom/ipc/BrowserChild.cpp",
-         "AppendNativeTextInputLineBoundaries",
-         "AppendNativeTextInputLineBoundaries_REMOVED",
+         "state.mSequence = ++mNativeTextInputSequence;",
+         "AppendNativeTextInputLineBoundaries(state);\\n  state.mSequence = ++mNativeTextInputSequence;",
          "per-update line-boundary hot-path prohibition"),
     ]
     for rel, old, new, label in cases:
