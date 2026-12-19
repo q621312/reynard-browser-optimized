@@ -20,7 +20,7 @@ index 33f755071c52..cf21ff5f6ccd 100644
  
    mozilla::ipc::IPCResult RecvDynamicToolbarOffsetChanged(
        const mozilla::ScreenIntCoord& aOffset);
-@@ -346,6 +348,6 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
+@@ -346,6 +348,10 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
    mozilla::ipc::IPCResult RecvNormalPriorityRealKeyEvent(
        const mozilla::WidgetKeyboardEvent& aEvent, const nsID& aUUID);
  
@@ -31,7 +31,7 @@ index 33f755071c52..cf21ff5f6ccd 100644
    MOZ_CAN_RUN_SCRIPT_BOUNDARY
    mozilla::ipc::IPCResult RecvMouseWheelEvent(
        const mozilla::WidgetWheelEvent& aEvent, const ScrollableLayerGuid& aGuid,
-@@ -399,13 +410,34 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
+@@ -399,13 +405,34 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
    mozilla::ipc::IPCResult RecvNormalPriorityCompositionEvent(
        const mozilla::WidgetCompositionEvent& aEvent);
  
@@ -66,7 +66,7 @@ index 33f755071c52..cf21ff5f6ccd 100644
    MOZ_CAN_RUN_SCRIPT_BOUNDARY
    mozilla::ipc::IPCResult RecvSimpleContentCommandEvent(
        const mozilla::EventMessage& aMessage);
-@@ -413,6 +445,9 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
+@@ -413,6 +426,9 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
    mozilla::ipc::IPCResult RecvNormalPrioritySimpleContentCommandEvent(
        const mozilla::EventMessage& aMessage);
  
@@ -76,7 +76,7 @@ index 33f755071c52..cf21ff5f6ccd 100644
    MOZ_CAN_RUN_SCRIPT_BOUNDARY
    mozilla::ipc::IPCResult RecvInsertText(const nsAString& aStringToInsert);
  
-@@ -422,6 +457,9 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
+@@ -422,6 +438,9 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
    mozilla::ipc::IPCResult RecvNormalPriorityInsertText(
        const nsAString& aStringToInsert);
  
@@ -86,7 +86,7 @@ index 33f755071c52..cf21ff5f6ccd 100644
    MOZ_CAN_RUN_SCRIPT_BOUNDARY
    mozilla::ipc::IPCResult RecvReplaceText(
        const nsString& aReplaceSrcString, const nsString& aStringToInsert,
-@@ -459,7 +497,7 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
+@@ -459,7 +484,7 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
  
    const EffectsInfo& GetEffectsInfo() const { return mEffectsInfo; }
  
@@ -95,7 +95,7 @@ index 33f755071c52..cf21ff5f6ccd 100644
  
    MOZ_CAN_RUN_SCRIPT_BOUNDARY virtual mozilla::ipc::IPCResult RecvUpdateEffects(
        const EffectsInfo& aEffects);
-@@ -564,6 +602,9 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
+@@ -564,6 +589,9 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
    ScreenIntCoord GetDynamicToolbarMaxHeight() const {
      return mDynamicToolbarMaxHeight;
    };
@@ -105,7 +105,7 @@ index 33f755071c52..cf21ff5f6ccd 100644
    mozilla::ScreenIntCoord GetKeyboardHeight() const { return mKeyboardHeight; }
  
    bool InAndroidPipMode() const { return mInAndroidPipMode; }
-@@ -816,6 +847,11 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
+@@ -816,4 +841,9 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
  
    void UpdateRepeatedKeyEventEndTime(const WidgetKeyboardEvent& aEvent);
  
@@ -115,8 +115,7 @@ index 33f755071c52..cf21ff5f6ccd 100644
 +      bool* aDefaultPreventedByContent = nullptr);
 +
    MOZ_CAN_RUN_SCRIPT void DispatchCoalescedWheelEvent();
-
-@@ -882,6 +927,7 @@
+@@ -882,6 +886,7 @@
    uint32_t mMaxTouchPoints;
    // The number of windows which may have ePointerRawUpdate event listener.
    uint32_t mPointerRawUpdateWindowCount = 0;
@@ -124,7 +123,7 @@ index 33f755071c52..cf21ff5f6ccd 100644
    layers::LayersId mLayersId;
    CSSRect mUnscaledOuterRect;
    Maybe<bool> mLayersConnected;
-@@ -896,6 +938,7 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
+@@ -896,6 +902,7 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
    // NOTE: This value is valuable only for the top level browser.
    LayoutDeviceIntPoint mChromeOffset;
    ScreenIntCoord mDynamicToolbarMaxHeight;
