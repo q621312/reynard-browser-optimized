@@ -43,7 +43,7 @@ index 1ceb22abecee..000000000000 100644
 +        widget ? widget->GetDynamicToolbarMinHeight() : ScreenIntCoord(0));
    }
  }
-@@ -2407,3 +2418,21 @@ mozilla::ipc::IPCResult BrowserParent::RecvSetCursor(
+@@ -2407,6 +2448,25 @@ mozilla::ipc::IPCResult BrowserParent::RecvSetCursor(
    return IPC_OK();
  }
  
@@ -65,3 +65,8 @@ index 1ceb22abecee..000000000000 100644
 +  }
 +}
 +#endif
++
++mozilla::ipc::IPCResult BrowserParent::RecvSetLinkStatus(
++    const nsString& aStatus) {
++  nsCOMPtr<nsIXULBrowserWindow> xulBrowserWindow = GetXULBrowserWindow();
++
