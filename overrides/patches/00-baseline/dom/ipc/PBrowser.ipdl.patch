@@ -26,3 +26,4 @@ diff --git a/dom/ipc/PBrowser.ipdl b/dom/ipc/PBrowser.ipdl
 +                                         ScreenIntCoord minHeight);
  
      async DynamicToolbarOffsetChanged(ScreenIntCoord offset);
+ 
