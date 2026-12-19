@@ -17,6 +17,9 @@ jobs:
       - name: Check out Run 40 optimization branch
         uses: actions/checkout@v4
 
+      - name: Preflight private Gecko patch syntax
+        run: python3 tools/validate-patch-series.py
+
       - name: Install zsh
         run: |
           if ! command -v zsh >/dev/null 2>&1; then
