@@ -1985,7 +1985,7 @@ index 000000000000..451b77273f8b
 +
 +- (void)updateSelectionActivation {
 +  id<GeckoTextInteractionAssistant> assistant = [self interactionAssistant];
-+  BOOL dragging = mEditable.mTextDragSession || mEditable.mDropSession;
++  BOOL dragging = mEditable.mTextDragSession || mEditable.mTextDropSession;
 +  BOOL shouldActivate = !dragging && [self isTextSelectable];
 +  if (shouldActivate) {
 +    shouldActivate = [self isFirstResponder] && self.selectedTextRange;
@@ -3877,7 +3877,7 @@ index 000000000000..451b77273f8b
 +
 +- (void)updateEditMenu {
 +  if (![self isFirstResponder] || mEditable.mTextDragSession ||
-+      mEditable.mDropSession) {
++      mEditable.mTextDropSession) {
 +    [[self selectionCommandController] hideSelectionCommands];
 +  }
 +
