@@ -42,6 +42,18 @@ require("child", r"void BrowserChild::NotifyNativeTextInputStateChanged\(bool aH
 if "AppendNativeTextInputLineBoundaries" in src["child"] or "AppendNativeTextInputLineBoundaries" in src["child_h"]:
     errors.append("Per-update line-boundary precomputation remains in the input hot path")
 
+# The out-of-line shared key handler must have a matching in-class declaration.
+child_header = src["child_h"]
+child_class_start = child_header.find("class BrowserChild final")
+child_class_end = child_header.find("\\n};", child_class_start)
+if child_class_start < 0 or child_class_end < 0:
+    errors.append("BrowserChild class boundary could not be identified")
+else:
+    child_class = child_header[child_class_start:child_class_end]
+    handler_decl = "HandleRealKeyEvent(\\n      const mozilla::WidgetKeyboardEvent& aEvent, const nsID& aUUID,"
+    if child_class.count(handler_decl) != 1 or child_header.count(handler_decl) != 1:
+        errors.append("BrowserChild must declare HandleRealKeyEvent exactly once inside the class")
+
 # Normal key events must stay on the asynchronous priority-aware route. Only
 # events explicitly waiting for a remote reply may use the synchronous route.
 require("parent", "const bool waitingForReply = aEvent.IsWaitingReplyFromRemoteProcess();",
