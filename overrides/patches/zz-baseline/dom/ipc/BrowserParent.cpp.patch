@@ -1,14 +1,14 @@
 diff --git a/dom/ipc/BrowserParent.cpp b/dom/ipc/BrowserParent.cpp
 --- a/dom/ipc/BrowserParent.cpp
 +++ b/dom/ipc/BrowserParent.cpp
-@@ -140,6 +140,10 @@
+@@ -140,3 +140,6 @@
  #include "nsSubDocumentFrame.h"
  #include "nsThreadUtils.h"
  
 +#ifdef XP_IOS
 +#  include "mozilla/widget/BackgroundColor.h"
 +#endif
-@@ -1063,13 +1082,18 @@ void BrowserParent::InitRendering()
+@@ -1063,8 +1082,12 @@ void BrowserParent::InitRendering()
  #if defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT)
    MOZ_ASSERT(widget);
  
@@ -22,7 +22,7 @@ diff --git a/dom/ipc/BrowserParent.cpp b/dom/ipc/BrowserParent.cpp
 +  DispatchBackgroundColor();
 +#  endif
  #endif
-@@ -1236,7 +1260,10 @@ void BrowserParent::DynamicToolbarMaxHeightChanged(ScreenIntCoord aHeight) {
+@@ -1236,4 +1260,7 @@ void BrowserParent::DynamicToolbarMaxHeightChanged(ScreenIntCoord aHeight) {
    if (!mIsDestroyed) {
 -    (void)SendDynamicToolbarMaxHeightChanged(aHeight);
 +    nsCOMPtr<nsIWidget> widget = GetWidget();
@@ -31,7 +31,7 @@ diff --git a/dom/ipc/BrowserParent.cpp b/dom/ipc/BrowserParent.cpp
 +        widget ? widget->GetDynamicToolbarMinHeight() : ScreenIntCoord(0));
    }
  }
-@@ -2407,6 +2418,25 @@ mozilla::ipc::IPCResult BrowserParent::RecvSetCursor(
+@@ -2407,3 +2418,21 @@ mozilla::ipc::IPCResult BrowserParent::RecvSetCursor(
    return IPC_OK();
  }
  
