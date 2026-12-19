@@ -13,8 +13,12 @@ index 1ceb22abecee..000000000000 100644
  #if defined(XP_WIN) && defined(ACCESSIBILITY)
  #  include "mozilla/a11y/AccessibleWrap.h"
  #  include "mozilla/a11y/Compatibility.h"
-@@ -1063,8 +1082,12 @@ void BrowserParent::InitRendering()
- #if defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT)
+@@ -1063,13 +1082,18 @@ void BrowserParent::InitRendering() {
+         widget->SupportsUnadjustedMovement());
+   }
+ 
+-#if defined(MOZ_WIDGET_ANDROID)
++#if defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT)
    MOZ_ASSERT(widget);
  
    if (GetBrowsingContext()->IsTopContent()) {
@@ -23,11 +27,14 @@ index 1ceb22abecee..000000000000 100644
 +        widget->GetDynamicToolbarMaxHeight(),
 +        widget->GetDynamicToolbarMinHeight());
    }
++
 +#  ifdef XP_IOS
 +  DispatchBackgroundColor();
 +#  endif
  #endif
-@@ -1236,4 +1260,7 @@ void BrowserParent::DynamicToolbarMaxHeightChanged(ScreenIntCoord aHeight) {
+@@ -1236,7 +1260,10 @@ void BrowserParent::SizeModeChanged(const nsSizeMode& aSizeMode) {
+ 
+ void BrowserParent::DynamicToolbarMaxHeightChanged(ScreenIntCoord aHeight) {
    if (!mIsDestroyed) {
 -    (void)SendDynamicToolbarMaxHeightChanged(aHeight);
 +    nsCOMPtr<nsIWidget> widget = GetWidget();
