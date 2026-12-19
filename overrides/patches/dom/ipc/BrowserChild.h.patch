@@ -20,15 +20,10 @@ index 33f755071c52..cf21ff5f6ccd 100644
  
    mozilla::ipc::IPCResult RecvDynamicToolbarOffsetChanged(
        const mozilla::ScreenIntCoord& aOffset);
-@@ -346,6 +348,15 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
+@@ -346,6 +348,6 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
    mozilla::ipc::IPCResult RecvNormalPriorityRealKeyEvent(
        const mozilla::WidgetKeyboardEvent& aEvent, const nsID& aUUID);
  
-+  MOZ_CAN_RUN_SCRIPT_BOUNDARY
-+  mozilla::ipc::IPCResult HandleRealKeyEvent(
-+      const mozilla::WidgetKeyboardEvent& aEvent, const nsID& aUUID,
-+      bool* aDefaultPrevented, bool* aDefaultPreventedByContent);
-+
 +  mozilla::ipc::IPCResult RecvNativeKeyEvent(
 +      const mozilla::WidgetKeyboardEvent& aEvent, const nsID& aUUID,
 +      bool* aDefaultPrevented, bool* aDefaultPreventedByContent);
@@ -110,14 +105,25 @@ index 33f755071c52..cf21ff5f6ccd 100644
    mozilla::ScreenIntCoord GetKeyboardHeight() const { return mKeyboardHeight; }
  
    bool InAndroidPipMode() const { return mInAndroidPipMode; }
-@@ -886,6 +927,7 @@
-  uint32_t mMaxTouchPoints;
-  // The number of windows which may have ePointerRawUpdate event listener.
-  uint32_t mPointerRawUpdateWindowCount = 0;
+@@ -816,6 +847,11 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
+ 
+   void UpdateRepeatedKeyEventEndTime(const WidgetKeyboardEvent& aEvent);
+ 
++  mozilla::ipc::IPCResult HandleRealKeyEvent(
++      const mozilla::WidgetKeyboardEvent& aEvent, const nsID& aUUID,
++      bool* aDefaultPrevented = nullptr,
++      bool* aDefaultPreventedByContent = nullptr);
++
+   MOZ_CAN_RUN_SCRIPT void DispatchCoalescedWheelEvent();
+
+@@ -882,6 +927,7 @@
+   uint32_t mMaxTouchPoints;
+   // The number of windows which may have ePointerRawUpdate event listener.
+   uint32_t mPointerRawUpdateWindowCount = 0;
 +  uint64_t mNativeTextInputSequence = 0;
-  layers::LayersId mLayersId;
-  CSSRect mUnscaledOuterRect;
-  Maybe<bool> mLayersConnected;
+   layers::LayersId mLayersId;
+   CSSRect mUnscaledOuterRect;
+   Maybe<bool> mLayersConnected;
 @@ -896,6 +938,7 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
    // NOTE: This value is valuable only for the top level browser.
    LayoutDeviceIntPoint mChromeOffset;
