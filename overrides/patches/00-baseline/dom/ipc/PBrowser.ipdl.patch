@@ -1,11 +1,11 @@
 diff --git a/dom/ipc/PBrowser.ipdl b/dom/ipc/PBrowser.ipdl
 --- a/dom/ipc/PBrowser.ipdl
 +++ b/dom/ipc/PBrowser.ipdl
-@@ -41,2 +41,3 @@ include "mozilla/ipc/URIUtils.h";
+@@ -42,2 +42,3 @@ include "mozilla/ipc/URIUtils.h";
  
  using struct nsID from "nsID.h";
 +using nscolor from "nsColor.h";
-@@ -386,2 +387,3 @@ parent:
+@@ -387,2 +388,3 @@ parent:
                      float resolutionX, float resolutionY,
                      uint32_t hotspotX, uint32_t hotspotY, bool force);
 +    async UpdateBackgroundColor(nscolor color);
