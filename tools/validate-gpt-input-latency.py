@@ -18,6 +18,7 @@ paths = {
     "puppet": root / "widget/PuppetWidget.cpp",
     "handler_h": root / "widget/uikit/TextInputHandler.h",
     "editable": root / "widget/uikit/GeckoEditableSupport.mm",
+    "editable_h": root / "widget/uikit/GeckoEditableSupport.h",
     "native": root / "widget/NativeTextInput.h",
 }
 missing = [f"{name}: {path}" for name, path in paths.items() if not path.is_file()]
@@ -119,6 +120,14 @@ require("editable", "if (!hasCachedReply)",
         "Cache-miss fallback is missing")
 require("editable", "browser->QueryNativeTextInput(aRequest, aReply)",
         "Synchronous query fallback is missing")
+
+# Keep UIKit text drag/drop state references aligned with the upstream state struct.
+require("editable_h", "id<UIDropSession> mTextDropSession;",
+        "GeckoEditableState text-drop session member is missing")
+require("editable", "mEditable.mTextDropSession",
+        "GeckoEditableSupport does not use the declared text-drop session member")
+if "mEditable.mDropSession" in src["editable"]:
+    errors.append("GeckoEditableSupport references nonexistent mDropSession instead of mTextDropSession")
 require("editable", "pushed.mSequence <= mNativeTextInputState->mSequence",
         "Stale snapshots are not rejected")
 require("handler_h", "bool UsesPushedTextInputState();",
