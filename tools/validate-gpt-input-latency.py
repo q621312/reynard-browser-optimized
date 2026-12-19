@@ -19,6 +19,7 @@ paths = {
     "handler_h": root / "widget/uikit/TextInputHandler.h",
     "editable": root / "widget/uikit/GeckoEditableSupport.mm",
     "editable_h": root / "widget/uikit/GeckoEditableSupport.h",
+    "text_drag": root / "widget/uikit/GeckoTextDragSupport.mm",
     "native": root / "widget/NativeTextInput.h",
 }
 missing = [f"{name}: {path}" for name, path in paths.items() if not path.is_file()]
@@ -128,6 +129,24 @@ require("editable", "mEditable.mTextDropSession",
         "GeckoEditableSupport does not use the declared text-drop session member")
 if "mEditable.mDropSession" in src["editable"]:
     errors.append("GeckoEditableSupport references nonexistent mDropSession instead of mTextDropSession")
+
+# The editable support patch must call the exact setup/teardown selectors
+# implemented by the upstream GeckoTextDragSupport category. A mismatch here
+# compiles successfully but throws an unrecognized-selector exception during
+# ChildView startup.
+require("editable", "[self setupTextDragInteractions];",
+        "ChildView startup does not call the implemented text-drag setup selector")
+require("editable", "[self teardownTextDragInteractions];",
+        "ChildView teardown does not call the implemented text-drag teardown selector")
+require("text_drag", "@implementation ChildView (TextDrag)",
+        "Upstream text-drag category implementation is missing")
+require("text_drag", "- (void)setupTextDragInteractions {",
+        "Implemented text-drag setup selector is missing")
+require("text_drag", "- (void)teardownTextDragInteractions {",
+        "Implemented text-drag teardown selector is missing")
+for obsolete in ("setupDragDropInteractions", "teardownDragDropInteractions"):
+    if obsolete in src["editable"]:
+        errors.append(f"GeckoEditableSupport calls obsolete, unimplemented selector {obsolete}")
 require("editable", "pushed.mSequence <= mNativeTextInputState->mSequence",
         "Stale snapshots are not rejected")
 require("handler_h", "bool UsesPushedTextInputState();",
