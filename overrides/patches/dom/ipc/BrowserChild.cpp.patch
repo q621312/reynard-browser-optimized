@@ -14,7 +14,7 @@ index 028fc5185bfc..e6474e141833 100644
  
  mozilla::ipc::IPCResult BrowserChild::RecvRealKeyEvent(
      const WidgetKeyboardEvent& aEvent, const nsID& aUUID) {
-+  return HandleRealKeyEvent(aEvent, aUUID);
++  return HandleRealKeyEvent(aEvent, aUUID, nullptr, nullptr);
 +}
 +
 +mozilla::ipc::IPCResult BrowserChild::HandleRealKeyEvent(
