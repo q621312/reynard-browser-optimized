@@ -177,3 +177,17 @@ index 028fc5185bfc..e6474e141833 100644
  mozilla::ipc::IPCResult BrowserChild::RecvReplaceText(
      const nsString& aReplaceSrcString, const nsString& aStringToInsert,
      uint32_t aOffset, PreventSetSelection aPreventSetSelection) {
+
+@@ -228,6 +229,13 @@ PresShell* BrowserChild::GetTopLevelPresShell() const {
+   }
+   return nullptr;
+ }
+ 
++void BrowserChild::UpdateBackgroundColor(const nscolor& aColor) {
++  if (!IPCOpen() || mDestroyed) {
++    return;
++  }
++  SendUpdateBackgroundColor(aColor);
++}
++
+ bool BrowserChild::UpdateFrame(const RepaintRequest& aRequest) {
