@@ -89,3 +89,7 @@ index 1d870477a7b8..15bf3b9759cb 100644
    layers::LayersId mLayersId;
    CSSRect mUnscaledOuterRect;
    Maybe<bool> mLayersConnected;
+
+@@ -462,1 +499,1 @@
+-  void SetBackgroundColor(const nscolor& aColor);
++  void UpdateBackgroundColor(const nscolor& aColor);
