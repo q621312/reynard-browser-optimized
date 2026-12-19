@@ -1,0 +1,23 @@
+diff --git a/dom/ipc/BrowserParent.h b/dom/ipc/BrowserParent.h
+--- a/dom/ipc/BrowserParent.h
++++ b/dom/ipc/BrowserParent.h
+@@ -270,6 +270,10 @@ class BrowserParent final : public PBrowserParent,
+ 
+   void AddWindowListeners();
+ 
++#ifdef XP_IOS
++  void DispatchBackgroundColor();
++#endif
++
+@@ -394,6 +398,7 @@ class BrowserParent final : public PBrowserParent,
+       const float& aResolutionX, const float& aResolutionY,
+       const uint32_t& aHotspotX, const uint32_t& aHotspotY, const bool& aForce);
++  mozilla::ipc::IPCResult RecvUpdateBackgroundColor(const nscolor& aColor);
+@@ -971,6 +976,10 @@ class BrowserParent final : public PBrowserParent,
+   // tab, it should take this appearance.
+   nsIWidget::Cursor mCursor;
+ 
++#ifdef XP_IOS
++  Maybe<nscolor> mBackgroundColor;
++#endif
++
