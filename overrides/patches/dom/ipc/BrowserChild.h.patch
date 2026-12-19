@@ -10,7 +10,7 @@ index 1d870477a7b8..15bf3b9759cb 100644
  #include "mozilla/dom/CoalescedMouseData.h"
  #include "mozilla/dom/CoalescedTouchData.h"
  #include "mozilla/dom/CoalescedWheelData.h"
-@@ -348,6 +350,10 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
+@@ -348,6 +350,15 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
    mozilla::ipc::IPCResult RecvNormalPriorityRealKeyEvent(
        const mozilla::WidgetKeyboardEvent& aEvent, const nsID& aUUID);
  
@@ -26,7 +26,7 @@ index 1d870477a7b8..15bf3b9759cb 100644
    MOZ_CAN_RUN_SCRIPT_BOUNDARY
    mozilla::ipc::IPCResult RecvMouseWheelEvent(
        const mozilla::WidgetWheelEvent& aEvent, const ScrollableLayerGuid& aGuid,
-@@ -401,13 +407,34 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
+@@ -401,13 +412,34 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
    mozilla::ipc::IPCResult RecvNormalPriorityCompositionEvent(
        const mozilla::WidgetCompositionEvent& aEvent);
  
@@ -61,7 +61,7 @@ index 1d870477a7b8..15bf3b9759cb 100644
    MOZ_CAN_RUN_SCRIPT_BOUNDARY
    mozilla::ipc::IPCResult RecvSimpleContentCommandEvent(
        const mozilla::EventMessage& aMessage);
-@@ -415,6 +442,9 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
+@@ -415,6 +447,9 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
    mozilla::ipc::IPCResult RecvNormalPrioritySimpleContentCommandEvent(
        const mozilla::EventMessage& aMessage);
  
@@ -71,7 +71,7 @@ index 1d870477a7b8..15bf3b9759cb 100644
    MOZ_CAN_RUN_SCRIPT_BOUNDARY
    mozilla::ipc::IPCResult RecvInsertText(const nsAString& aStringToInsert);
  
-@@ -424,6 +454,9 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
+@@ -424,6 +459,9 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
    mozilla::ipc::IPCResult RecvNormalPriorityInsertText(
        const nsAString& aStringToInsert);
  
@@ -81,7 +81,7 @@ index 1d870477a7b8..15bf3b9759cb 100644
    MOZ_CAN_RUN_SCRIPT_BOUNDARY
    mozilla::ipc::IPCResult RecvReplaceText(
        const nsString& aReplaceSrcString, const nsString& aStringToInsert,
-@@ -886,6 +929,7 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
+@@ -886,6 +934,7 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
    uint32_t mMaxTouchPoints;
    // The number of windows which may have ePointerRawUpdate event listener.
    uint32_t mPointerRawUpdateWindowCount = 0;
