@@ -126,6 +126,43 @@ require("handler_h", "bool UsesPushedTextInputState();",
 require("native", "uint64_t mSequence = 0;",
         "Native text-input snapshot sequence field is missing")
 
+# Preserve Reynard 0.24.3 iOS integration that shares the touched IPC files.
+# These checks guard against a patch overlay silently dropping upstream
+# declarations while retaining their out-of-line C++ definitions.
+require("child_h", "void UpdateBackgroundColor(const nscolor& aColor);",
+        "BrowserChild header is missing the UpdateBackgroundColor declaration")
+require("child", "void BrowserChild::UpdateBackgroundColor(const nscolor& aColor)",
+        "BrowserChild implementation of UpdateBackgroundColor is missing")
+require("child", "SendUpdateBackgroundColor(aColor);",
+        "BrowserChild does not send the background-color IPC message")
+require("parent_h", "mozilla::ipc::IPCResult RecvUpdateBackgroundColor(const nscolor& aColor);",
+        "BrowserParent header is missing the background-color IPC receiver declaration")
+require("parent", "BrowserParent::RecvUpdateBackgroundColor(",
+        "BrowserParent background-color IPC receiver implementation is missing")
+require("parent_h", "void DispatchBackgroundColor();",
+        "BrowserParent iOS background-color redispatch declaration is missing")
+require("parent_h", "Maybe<nscolor> mBackgroundColor;",
+        "BrowserParent iOS background-color cache is missing")
+require("parent", 'include "mozilla/widget/BackgroundColor.h"',
+        "BrowserParent iOS background-color integration include is missing")
+require("ipdl", "async UpdateBackgroundColor(nscolor color);",
+        "Background-color IPC contract is missing")
+
+# Dynamic-toolbar min-height is part of the 0.24.3 iOS baseline and must
+# survive the Run 40 patch overlay in both IPC directions.
+require("child_h", "const mozilla::ScreenIntCoord& aMinHeight);",
+        "BrowserChild dynamic-toolbar receiver lacks the min-height argument")
+require("child", "mDynamicToolbarMinHeight(0)",
+        "BrowserChild dynamic-toolbar minimum-height field is not initialized")
+require("child", "mDynamicToolbarMinHeight = aMinHeight;",
+        "BrowserChild does not retain the dynamic-toolbar minimum height")
+require("child_h", "ScreenIntCoord GetDynamicToolbarMinHeight() const",
+        "BrowserChild dynamic-toolbar minimum-height accessor is missing")
+require("parent", "widget->GetDynamicToolbarMinHeight()",
+        "BrowserParent does not forward the dynamic-toolbar minimum height")
+require("ipdl", "ScreenIntCoord minHeight);",
+        "Dynamic-toolbar IPC contract lacks the minimum-height argument")
+
 # IPC contracts and editing correctness.
 for token, message in [
     ("async NativeTextInputStateChanged(NativeTextInputReply state)", "State updates are not asynchronous"),
