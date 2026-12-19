@@ -2,13 +2,17 @@ diff --git a/dom/ipc/BrowserParent.cpp b/dom/ipc/BrowserParent.cpp
 index 1ceb22abecee..000000000000 100644
 --- a/dom/ipc/BrowserParent.cpp
 +++ b/dom/ipc/BrowserParent.cpp
-@@ -140,3 +140,6 @@
+@@ -140,6 +140,10 @@
  #include "nsSubDocumentFrame.h"
  #include "nsThreadUtils.h"
  
 +#ifdef XP_IOS
 +#  include "mozilla/widget/BackgroundColor.h"
 +#endif
++
+ #if defined(XP_WIN) && defined(ACCESSIBILITY)
+ #  include "mozilla/a11y/AccessibleWrap.h"
+ #  include "mozilla/a11y/Compatibility.h"
 @@ -1063,8 +1082,12 @@ void BrowserParent::InitRendering()
  #if defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT)
    MOZ_ASSERT(widget);
