@@ -18,6 +18,7 @@ relative = [
     "widget/PuppetWidget.cpp",
     "widget/uikit/TextInputHandler.h",
     "widget/uikit/GeckoEditableSupport.mm",
+    "widget/uikit/GeckoEditableSupport.h",
     "widget/NativeTextInput.h",
 ]
 
@@ -72,6 +73,10 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
          "state.mSequence = ++mNativeTextInputSequence;",
          "AppendNativeTextInputLineBoundaries(state);\n  state.mSequence = ++mNativeTextInputSequence;",
          "per-update line-boundary hot-path prohibition"),
+        ("widget/uikit/GeckoEditableSupport.mm",
+         "mEditable.mTextDropSession) {",
+         "mEditable.mDropSession) {",
+         "UIKit text-drop state member contract"),
     ]
     for rel, old, new, label in cases:
         case_dir = temp / ("case-" + str(cases.index((rel, old, new, label))))
