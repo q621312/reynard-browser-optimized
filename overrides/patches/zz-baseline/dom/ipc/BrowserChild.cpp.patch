@@ -9,7 +9,7 @@ diff --git a/dom/ipc/BrowserChild.cpp b/dom/ipc/BrowserChild.cpp
        mKeyboardHeight(0),
        mUniqueId(aTabId),
        mDidFakeShow(false),
-@@ -1240,8 +1249,9 @@
+@@ -1240,7 +1249,8 @@
  }
  
  mozilla::ipc::IPCResult BrowserChild::RecvDynamicToolbarMaxHeightChanged(
@@ -19,7 +19,7 @@ diff --git a/dom/ipc/BrowserChild.cpp b/dom/ipc/BrowserChild.cpp
  
    RefPtr<Document> document = GetTopLevelDocument();
    if (!document) {
-@@ -1249,7 +1259,7 @@
+@@ -1249,5 +1259,5 @@
    }
  
    if (RefPtr<nsPresContext> presContext = document->GetPresContext()) {
