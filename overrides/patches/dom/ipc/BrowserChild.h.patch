@@ -81,11 +81,9 @@ index 1d870477a7b8..15bf3b9759cb 100644
    MOZ_CAN_RUN_SCRIPT_BOUNDARY
    mozilla::ipc::IPCResult RecvReplaceText(
        const nsString& aReplaceSrcString, const nsString& aStringToInsert,
-
 @@ -462,1 +499,1 @@
 -  void SetBackgroundColor(const nscolor& aColor);
 +  void UpdateBackgroundColor(const nscolor& aColor);
-
 @@ -886,6 +934,7 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
    uint32_t mMaxTouchPoints;
    // The number of windows which may have ePointerRawUpdate event listener.
