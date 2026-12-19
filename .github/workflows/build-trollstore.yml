@@ -1,8 +1,6 @@
 name: Build Optimized Reynard TIPA
 
 on:
-  push:
-    branches: [optimization/gpt-input-latency-run40]
   workflow_dispatch:
 
 concurrency:
