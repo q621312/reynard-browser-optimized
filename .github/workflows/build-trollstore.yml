@@ -25,6 +25,9 @@ jobs:
       - name: Check out private optimization overlay
         uses: actions/checkout@v4
 
+      - name: Preflight private Gecko patch syntax
+        run: python3 tools/validate-patch-series.py
+
       - name: Set up Xcode
         uses: maxim-lobanov/setup-xcode@v1
         with:
