@@ -70,7 +70,7 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
          "synchronous-key-event gating"),
         ("dom/ipc/BrowserChild.cpp",
          "state.mSequence = ++mNativeTextInputSequence;",
-         "AppendNativeTextInputLineBoundaries(state);\\n  state.mSequence = ++mNativeTextInputSequence;",
+         "AppendNativeTextInputLineBoundaries(state);\n  state.mSequence = ++mNativeTextInputSequence;",
          "per-update line-boundary hot-path prohibition"),
     ]
     for rel, old, new, label in cases:
