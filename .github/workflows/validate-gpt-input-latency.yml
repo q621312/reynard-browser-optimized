@@ -63,6 +63,10 @@ jobs:
           git -C upstream/engine/firefox diff --check
           git -C upstream diff --check -- . ':(exclude)patches/**'
 
+      - name: Mutation-test GPT input source validator
+        run: |
+          python3 tools/test-validate-gpt-input-latency.py "$GITHUB_WORKSPACE/upstream"
+
       - name: Report applied patch inventory
         working-directory: upstream/engine/firefox
         run: |
