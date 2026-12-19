@@ -118,7 +118,6 @@ index 33f755071c52..cf21ff5f6ccd 100644
   layers::LayersId mLayersId;
   CSSRect mUnscaledOuterRect;
   Maybe<bool> mLayersConnected;
-
 @@ -896,6 +938,7 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
    // NOTE: This value is valuable only for the top level browser.
    LayoutDeviceIntPoint mChromeOffset;
