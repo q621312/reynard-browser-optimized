@@ -1,6 +1,7 @@
 diff --git a/dom/ipc/BrowserChild.cpp b/dom/ipc/BrowserChild.cpp
-index 028fc5185bfc..772cee950ead 100644
-@@ -343,6 +351,7 @@ BrowserChild::BrowserChild(ContentChild* aManager, const TabId& aTabId,
+index a94376f24519..02a16cdae268 100644
+--- a/dom/ipc/BrowserChild.cpp
+@@ -344,6 +352,7 @@ BrowserChild::BrowserChild(ContentChild* aManager, const TabId& aTabId,
        mLayersId{0},
        mEffectsInfo{EffectsInfo::FullyHidden()},
        mDynamicToolbarMaxHeight(0),
@@ -8,7 +9,7 @@ index 028fc5185bfc..772cee950ead 100644
        mKeyboardHeight(0),
        mUniqueId(aTabId),
        mDidFakeShow(false),
-@@ -1229,8 +1238,9 @@ mozilla::ipc::IPCResult BrowserChild::RecvUpdateRemoteStyle(
+@@ -1240,8 +1249,9 @@ mozilla::ipc::IPCResult BrowserChild::RecvUpdateRemoteStyle(
  }
  
  mozilla::ipc::IPCResult BrowserChild::RecvDynamicToolbarMaxHeightChanged(
@@ -19,8 +20,12 @@ index 028fc5185bfc..772cee950ead 100644
  
    RefPtr<Document> document = GetTopLevelDocument();
    if (!document) {
-@@ -1251,3 +1261,3 @@
+@@ -1249,7 +1259,7 @@ mozilla::ipc::IPCResult BrowserChild::RecvDynamicToolbarMaxHeightChanged(
+   }
+ 
    if (RefPtr<nsPresContext> presContext = document->GetPresContext()) {
 -    presContext->SetDynamicToolbarMaxHeight(aHeight);
 +    presContext->SetDynamicToolbarMaxHeight(aHeight, aMinHeight);
    }
+   return IPC_OK();
+ }
