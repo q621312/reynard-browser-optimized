@@ -1,13 +1,13 @@
 diff --git a/dom/ipc/BrowserParent.cpp b/dom/ipc/BrowserParent.cpp
 --- a/dom/ipc/BrowserParent.cpp
 +++ b/dom/ipc/BrowserParent.cpp
-@@ -70,6 +70,9 @@
+@@ -140,6 +140,10 @@
  #include "mozilla/widget/IMEData.h"
  #include "mozilla/widget/WidgetEventImpl.h"
 +#ifdef XP_IOS
 +#  include "mozilla/widget/BackgroundColor.h"
 +#endif
-@@ -1000,10 +1003,15 @@ void BrowserParent::InitRenderingState()
+@@ -1063,13 +1082,18 @@ void BrowserParent::InitRendering()
  #if defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT)
    MOZ_ASSERT(widget);
  
@@ -21,7 +21,7 @@ diff --git a/dom/ipc/BrowserParent.cpp b/dom/ipc/BrowserParent.cpp
 +  DispatchBackgroundColor();
 +#  endif
  #endif
-@@ -1236,7 +1244,10 @@ void BrowserParent::DynamicToolbarMaxHeightChanged(ScreenIntCoord aHeight) {
+@@ -1236,7 +1260,10 @@ void BrowserParent::DynamicToolbarMaxHeightChanged(ScreenIntCoord aHeight) {
    if (!mIsDestroyed) {
 -    (void)SendDynamicToolbarMaxHeightChanged(aHeight);
 +    nsCOMPtr<nsIWidget> widget = GetWidget();
