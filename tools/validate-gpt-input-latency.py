@@ -42,6 +42,13 @@ require("child", r"void BrowserChild::NotifyNativeTextInputStateChanged\(bool aH
 if "AppendNativeTextInputLineBoundaries" in src["child"] or "AppendNativeTextInputLineBoundaries" in src["child_h"]:
     errors.append("Per-update line-boundary precomputation remains in the input hot path")
 
+# The legacy RecvRealKeyEvent path has no synchronous out-parameters;
+# only the native synchronous IPC path supplies the reply-state pointers.
+require("child", "return HandleRealKeyEvent(aEvent, aUUID, nullptr, nullptr);",
+        "Legacy key-event wrapper must call the shared handler with null reply outputs")
+require("child", "return HandleRealKeyEvent(aEvent, aUUID, aDefaultPrevented,\n                            aDefaultPreventedByContent);",
+        "Native key-event IPC must pass both reply-state outputs to the shared handler")
+
 # The out-of-line shared key handler must have a matching in-class declaration.
 child_header = src["child_h"]
 child_class_start = child_header.find("class BrowserChild final")
