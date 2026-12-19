@@ -24,6 +24,10 @@ for path in files:
     previous_old = previous_new = -1
     i = 0
     while i < len(lines):
+        if lines[i].startswith("diff --git "):
+            previous_old = previous_new = -1
+            i += 1
+            continue
         if not lines[i].startswith("@@ "):
             i += 1
             continue
