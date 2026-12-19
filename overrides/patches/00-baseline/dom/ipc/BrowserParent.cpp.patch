@@ -1,0 +1,71 @@
+diff --git a/dom/ipc/BrowserParent.cpp b/dom/ipc/BrowserParent.cpp
+index 1ceb22abecee..000000000000 100644
+--- a/dom/ipc/BrowserParent.cpp
++++ b/dom/ipc/BrowserParent.cpp
+@@ -140,6 +140,10 @@
+ #include "nsSubDocumentFrame.h"
+ #include "nsThreadUtils.h"
+ 
++#ifdef XP_IOS
++#  include "mozilla/widget/BackgroundColor.h"
++#endif
++
+ #if defined(XP_WIN) && defined(ACCESSIBILITY)
+ #  include "mozilla/a11y/AccessibleWrap.h"
+ #  include "mozilla/a11y/Compatibility.h"
+@@ -1063,11 +1082,16 @@ void BrowserParent::InitRendering() {
+         widget->SupportsUnadjustedMovement());
+   }
+ 
+-#if defined(MOZ_WIDGET_ANDROID)
++#if defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_UIKIT)
+   MOZ_ASSERT(widget);
+ 
+   if (GetBrowsingContext()->IsTopContent()) {
+     (void)SendDynamicToolbarMaxHeightChanged(
+-        widget->GetDynamicToolbarMaxHeight());
++        widget->GetDynamicToolbarMaxHeight(),
++        widget->GetDynamicToolbarMinHeight());
+   }
++
++#  ifdef XP_IOS
++  DispatchBackgroundColor();
++#  endif
+ #endif
+@@ -1236,6 +1260,9 @@ void BrowserParent::SizeModeChanged(const nsSizeMode& aSizeMode) {
+ 
+ void BrowserParent::DynamicToolbarMaxHeightChanged(ScreenIntCoord aHeight) {
+   if (!mIsDestroyed) {
+-    (void)SendDynamicToolbarMaxHeightChanged(aHeight);
++    nsCOMPtr<nsIWidget> widget = GetWidget();
++    (void)SendDynamicToolbarMaxHeightChanged(
++        aHeight,
++        widget ? widget->GetDynamicToolbarMinHeight() : ScreenIntCoord(0));
+   }
+ }
+@@ -2407,6 +2448,25 @@ mozilla::ipc::IPCResult BrowserParent::RecvSetCursor(
+   return IPC_OK();
+ }
+ 
++mozilla::ipc::IPCResult BrowserParent::RecvUpdateBackgroundColor(
++    const nscolor& aColor) {
++#ifdef XP_IOS
++  mBackgroundColor = Some(aColor);
++  nsCOMPtr<nsIWidget> widget = GetWidget();
++  mozilla::widget::DispatchBackgroundColor(widget, aColor);
++#endif
++  return IPC_OK();
++}
++
++#ifdef XP_IOS
++void BrowserParent::DispatchBackgroundColor() {
++  if (mBackgroundColor) {
++    nsCOMPtr<nsIWidget> widget = GetWidget();
++    mozilla::widget::DispatchBackgroundColor(widget, *mBackgroundColor);
++  }
++}
++#endif
++
+ mozilla::ipc::IPCResult BrowserParent::RecvSetLinkStatus(
+     const nsString& aStatus) {
+   nsCOMPtr<nsIXULBrowserWindow> xulBrowserWindow = GetXULBrowserWindow();
