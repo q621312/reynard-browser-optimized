@@ -2,8 +2,9 @@ diff --git a/dom/ipc/BrowserParent.cpp b/dom/ipc/BrowserParent.cpp
 --- a/dom/ipc/BrowserParent.cpp
 +++ b/dom/ipc/BrowserParent.cpp
 @@ -140,6 +140,10 @@
- #include "mozilla/widget/IMEData.h"
- #include "mozilla/widget/WidgetEventImpl.h"
+ #include "nsSubDocumentFrame.h"
+ #include "nsThreadUtils.h"
+ 
 +#ifdef XP_IOS
 +#  include "mozilla/widget/BackgroundColor.h"
 +#endif
