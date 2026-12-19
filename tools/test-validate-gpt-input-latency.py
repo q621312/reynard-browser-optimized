@@ -19,6 +19,7 @@ relative = [
     "widget/uikit/TextInputHandler.h",
     "widget/uikit/GeckoEditableSupport.mm",
     "widget/uikit/GeckoEditableSupport.h",
+    "widget/uikit/GeckoTextDragSupport.mm",
     "widget/NativeTextInput.h",
 ]
 
@@ -77,6 +78,14 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
          "mEditable.mTextDropSession) {",
          "mEditable.mDropSession) {",
          "UIKit text-drop state member contract"),
+        ("widget/uikit/GeckoEditableSupport.mm",
+         "[self setupTextDragInteractions];",
+         "[self setupDragDropInteractions];",
+         "startup text-drag selector linkage"),
+        ("widget/uikit/GeckoEditableSupport.mm",
+         "[self teardownTextDragInteractions];",
+         "[self teardownDragDropInteractions];",
+         "teardown text-drag selector linkage"),
     ]
     for rel, old, new, label in cases:
         case_dir = temp / ("case-" + str(cases.index((rel, old, new, label))))
