@@ -1,0 +1,31 @@
+diff --git a/dom/ipc/BrowserParent.h b/dom/ipc/BrowserParent.h
+--- a/dom/ipc/BrowserParent.h
++++ b/dom/ipc/BrowserParent.h
+@@ -270,6 +270,10 @@ class BrowserParent final : public PBrowserParent,
+ 
+   void AddWindowListeners();
+ 
++#ifdef XP_IOS
++  void DispatchBackgroundColor();
++#endif
++
+   mozilla::ipc::IPCResult RecvReadyToReplaceRetainedPaint();
+   mozilla::ipc::IPCResult RecvReadyToReplaceRetainedPaintNormalPriority();
+   mozilla::ipc::IPCResult RecvMoveFocus(const bool& aForward,
+@@ -394,6 +398,7 @@
+       const nsCursor& aValue, Maybe<IPCImage>&& aCustomCursor,
+       const float& aResolutionX, const float& aResolutionY,
+       const uint32_t& aHotspotX, const uint32_t& aHotspotY, const bool& aForce);
++  mozilla::ipc::IPCResult RecvUpdateBackgroundColor(const nscolor& aColor);
+ 
+   mozilla::ipc::IPCResult RecvSetLinkStatus(const nsString& aStatus);
+ 
+@@ -971,4 +976,8 @@
+   // tab, it should take this appearance.
+   nsIWidget::Cursor mCursor;
+ 
++#ifdef XP_IOS
++  Maybe<nscolor> mBackgroundColor;
++#endif
++
+   nsTArray<nsString> mVerifyDropLinks;
