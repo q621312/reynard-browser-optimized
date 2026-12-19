@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""Mutation tests proving the GPT input source validator rejects regressions."""
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+repo = Path(__file__).resolve().parents[1]
+source_root = Path(sys.argv[1]).resolve()
+validator = repo / "tools/validate-gpt-input-latency.py"
+relative = [
+    "dom/ipc/BrowserChild.cpp",
+    "dom/ipc/BrowserChild.h",
+    "dom/ipc/BrowserParent.cpp",
+    "dom/ipc/BrowserParent.h",
+    "dom/ipc/PBrowser.ipdl",
+    "widget/PuppetWidget.cpp",
+    "widget/uikit/TextInputHandler.h",
+    "widget/uikit/GeckoEditableSupport.mm",
+    "widget/NativeTextInput.h",
+]
+
+def run(root):
+    return subprocess.run(
+        [sys.executable, str(validator), str(root)],
+        text=True, capture_output=True
+    )
+
+def mutate_case(temp, rel, old, new, label):
+    target = temp / "engine/firefox" / rel
+    data = target.read_text()
+    count = data.count(old)
+    if count != 1:
+        raise SystemExit(f"Mutation test setup failed for {label}: expected one target, found {count}")
+    target.write_text(data.replace(old, new, 1))
+    result = run(temp)
+    if result.returncode == 0:
+        raise SystemExit(f"Validator failed to detect regression: {label}")
+    print(f"Mutation correctly rejected: {label}")
+
+with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
+    temp = Path(tmp)
+    for rel in relative:
+        dest = temp / "engine/firefox" / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source_root / "engine/firefox" / rel, dest)
+
+    baseline = run(temp)
+    if baseline.returncode:
+        raise SystemExit("Unmodified source fixture did not pass:\n" + baseline.stdout + baseline.stderr)
+    print("Unmodified source fixture passed.")
+
+    cases = [
+        ("dom/ipc/BrowserChild.h",
+         "void UpdateBackgroundColor(const nscolor& aColor);",
+         "void UpdateBackgroundColor_REMOVED(const nscolor& aColor);",
+         "BrowserChild background-color declaration"),
+        ("dom/ipc/PBrowser.ipdl",
+         "async UpdateBackgroundColor(nscolor color);",
+         "async UpdateBackgroundColor_REMOVED(nscolor color);",
+         "background-color IPC contract"),
+        ("dom/ipc/PBrowser.ipdl",
+         "ScreenIntCoord minHeight);",
+         "ScreenIntCoord removedMinHeight);",
+         "dynamic-toolbar minimum-height IPC contract"),
+        ("dom/ipc/BrowserParent.cpp",
+         "const bool waitingForReply = aEvent.IsWaitingReplyFromRemoteProcess();",
+         "const bool waitingForReply_REMOVED = aEvent.IsWaitingReplyFromRemoteProcess();",
+         "synchronous-key-event gating"),
+        ("dom/ipc/BrowserChild.cpp",
+         "AppendNativeTextInputLineBoundaries",
+         "AppendNativeTextInputLineBoundaries_REMOVED",
+         "per-update line-boundary hot-path prohibition"),
+    ]
+    for rel, old, new, label in cases:
+        case_dir = temp / ("case-" + str(cases.index((rel, old, new, label))))
+        shutil.copytree(temp / "engine", case_dir / "engine")
+        mutate_case(case_dir, rel, old, new, label)
+
+print("All GPT input validator mutation tests passed.")
