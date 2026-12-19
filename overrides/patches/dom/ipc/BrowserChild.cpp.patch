@@ -10,7 +10,7 @@ index 028fc5185bfc..e6474e141833 100644
  #include "EventStateManager.h"
  #include "MMPrinter.h"
  #include "PuppetWidget.h"
-@@ -228,6 +229,13 @@ PresShell* BrowserChild::GetTopLevelPresShell() const {
+@@ -228,5 +229,12 @@ PresShell* BrowserChild::GetTopLevelPresShell() const {
    }
    return nullptr;
  }
