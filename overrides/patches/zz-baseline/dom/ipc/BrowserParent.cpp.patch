@@ -66,7 +66,7 @@ index 1ceb22abecee..000000000000 100644
 +}
 +#endif
 +
-+mozilla::ipc::IPCResult BrowserParent::RecvSetLinkStatus(
-+    const nsString& aStatus) {
-+  nsCOMPtr<nsIXULBrowserWindow> xulBrowserWindow = GetXULBrowserWindow();
+ mozilla::ipc::IPCResult BrowserParent::RecvSetLinkStatus(
+     const nsString& aStatus) {
+   nsCOMPtr<nsIXULBrowserWindow> xulBrowserWindow = GetXULBrowserWindow();
 +
