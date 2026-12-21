@@ -134,6 +134,14 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
          "const LayoutDevicePoint offset =",
          "const CGPoint contentTranslation = [view contentTranslation];\n  const LayoutDevicePoint offset =",
          "pinned 0.24.3 selection-transform selector compatibility"),
+        ("widget/uikit/GeckoEditableSupport.mm",
+         "if (handler && handler->InsertText(aText)) {\n    handler->SynchronizeTextInputState();\n    [self scrollSelectionToVisible:NO];\n    [self selectionGeometryChanged];",
+         "if (handler && handler->InsertText(aText)) {\n    handler->SynchronizeTextInputState();\n    [self scrollSelectionToVisible:NO];\n    [self refreshSelectionUI];",
+         "per-keystroke committed-text selection refresh"),
+        ("widget/uikit/GeckoEditableSupport.mm",
+         "if (handler->SetMarkedText(aText.string, aRange, styles)) {\n    handler->SynchronizeTextInputState();\n    [self scrollSelectionToVisible:NO];\n    [self selectionGeometryChanged];",
+         "if (handler->SetMarkedText(aText.string, aRange, styles)) {\n    handler->SynchronizeTextInputState();\n    [self scrollSelectionToVisible:NO];\n    [self refreshSelectionUI];",
+         "per-keystroke IME composition selection refresh"),
     ]
     for rel, old, new, label in cases:
         case_dir = temp / ("case-" + str(cases.index((rel, old, new, label))))
