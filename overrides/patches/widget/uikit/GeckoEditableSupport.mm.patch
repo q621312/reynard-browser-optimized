@@ -1852,17 +1852,13 @@ index 000000000000..451b77273f8b
 +// Match the conversion used by ChildView touch and tap dispatch in nsWindow.mm.
 +- (mozilla::LayoutDeviceIntPoint)geckoPointForViewPoint:(CGPoint)aPoint {
 +  const CGFloat scale = [self contentScaleFactor];
-+  const double x = std::round(static_cast<double>(aPoint.x) * scale);
-+  const double y = std::round(static_cast<double>(aPoint.y) * scale);
-+  if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(scale) ||
-+      scale <= 0 || x < std::numeric_limits<int32_t>::min() ||
-+      x > std::numeric_limits<int32_t>::max() ||
-+      y < std::numeric_limits<int32_t>::min() ||
-+      y > std::numeric_limits<int32_t>::max()) {
++  if (!std::isfinite(aPoint.x) || !std::isfinite(aPoint.y) ||
++      !std::isfinite(scale) || scale <= 0) {
 +    return mozilla::LayoutDeviceIntPoint(0, 0);
 +  }
-+  return mozilla::LayoutDeviceIntPoint(static_cast<int32_t>(x),
-+                                       static_cast<int32_t>(y));
++  // Keep rounding identical to the native touch/tap dispatch in nsWindow.mm.
++  return mozilla::LayoutDeviceIntPoint(NSToIntRound(aPoint.x * scale),
++                                       NSToIntRound(aPoint.y * scale));
 +}
 +
 +- (BOOL)supportsImagePaste {
