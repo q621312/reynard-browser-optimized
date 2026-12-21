@@ -1014,14 +1014,11 @@ index 000000000000..451b77273f8b
 +    }
 +  }
 +
-+  ChildView* view =
-+      static_cast<ChildView*>(mWidget->GetNativeData(NS_NATIVE_WIDGET));
-+  const CGPoint contentTranslation = [view contentTranslation];
-+  const CGFloat scale = view.contentScaleFactor;
++  // The pinned Reynard 0.24.3 ChildView does not implement
++  // -contentTranslation. That selector exists only in newer upstream
++  // revisions, so do not message the 0.24.3 view for it.
 +  const LayoutDevicePoint offset =
-+      origin * (1.0f - zoom) + translation * zoom +
-+      LayoutDevicePoint(contentTranslation.x * scale,
-+                        contentTranslation.y * scale);
++      origin * (1.0f - zoom) + translation * zoom;
 +  return gfx::Matrix(zoom, 0, 0, zoom, offset.x, offset.y);
 +}
 +
