@@ -6,6 +6,10 @@ on:
     branches: [optimization/gpt-input-latency-run40, fix/run189-selection-scroll-transform-ios16]
   workflow_dispatch:
 
+concurrency:
+  group: validate-gpt-input-latency-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
