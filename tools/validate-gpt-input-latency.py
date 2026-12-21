@@ -220,6 +220,27 @@ assistant_delegate_guard = (
 if src["editable"].count(assistant_delegate_guard) != 2:
     errors.append("UITextInteraction assistantDelegate getter/setter must be runtime-guarded in attach and detach")
 
+# The interaction assistant's interactions and textSelectionView accessors
+# are private UIKit selectors. interactionShouldBegin: reaches attachToInteractions;
+# guard these getters so older UIKit variants cannot crash ChildView.
+interaction_getter_guard = (
+    "UITextInteraction* interaction = nil;\\n"
+    "  if ([mAssistant respondsToSelector:@selector(interactions)]) {\\n"
+    "    interaction = [mAssistant interactions];\\n"
+    "  }"
+)
+if src["editable"].count(interaction_getter_guard) != 2:
+    errors.append("UIKit interaction assistant interactions getter must be guarded in attach and detach")
+
+selection_view_getter_guard = (
+    "id<GeckoTextSelectionSource> view = nil;\\n"
+    "  if ([aAssistant respondsToSelector:@selector(textSelectionView)]) {\\n"
+    "    view = [aAssistant textSelectionView];\\n"
+    "  }"
+)
+if selection_view_getter_guard not in src["editable"]:
+    errors.append("UIKit interaction assistant textSelectionView getter must be runtime-guarded")
+
 require("editable", "pushed.mSequence <= mNativeTextInputState->mSequence",
         "Stale snapshots are not rejected")
 require("handler_h", "bool UsesPushedTextInputState();",
