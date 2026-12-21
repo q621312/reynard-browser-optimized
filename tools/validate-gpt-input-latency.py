@@ -187,14 +187,18 @@ elif re.search(r"\[\s*[A-Za-z_]\w*\s+contentTranslation\s*\]", selection_transfo
 # UITextInteraction.inGesture is private and not guaranteed on every UIKit
 # runtime. closestPositionToPoint: reaches this code while handling keyboard
 # hit-tests, so never send the getter unless the runtime exposes it.
-in_gesture_guard = (
-    "([mEditable.mEditableTextInteraction respondsToSelector:@selector(inGesture)] &&\\n"
-    "       mEditable.mEditableTextInteraction.inGesture) ||\\n"
-    "      ([mEditable.mReadOnlyTextInteraction respondsToSelector:@selector(inGesture)] &&\\n"
-    "       mEditable.mReadOnlyTextInteraction.inGesture)"
-)
-if src["editable"].count(in_gesture_guard) != 1:
-    errors.append("UITextInteraction inGesture getters must be runtime-guarded for editable and read-only interactions")
+for interaction_name in (
+    "mEditable.mEditableTextInteraction",
+    "mEditable.mReadOnlyTextInteraction",
+):
+    in_gesture_guard = (
+        rf"\\[{re.escape(interaction_name)}\\s+respondsToSelector:@selector\\(inGesture\\)\\]"
+        rf"\\s*&&\\s*{re.escape(interaction_name)}\\.inGesture"
+    )
+    if not re.search(in_gesture_guard, src["editable"]):
+        errors.append(
+            f"{interaction_name} inGesture getter must be runtime-guarded"
+        )
 
 # UITextInteraction's assistantDelegate is private and varies by UIKit version.
 # Both accessors must exist before attach/detach messages are sent.
