@@ -88,7 +88,7 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
          "teardown text-drag selector linkage"),
         ("widget/uikit/GeckoEditableSupport.mm",
          "const LayoutDevicePoint offset =",
-         "const CGPoint contentTranslation = [view contentTranslation];\\n  const LayoutDevicePoint offset =",
+         "const CGPoint contentTranslation = [view contentTranslation];\n  const LayoutDevicePoint offset =",
          "pinned 0.24.3 selection-transform selector compatibility"),
     ]
     for rel, old, new, label in cases:
