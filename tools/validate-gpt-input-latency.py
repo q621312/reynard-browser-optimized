@@ -148,6 +148,28 @@ for obsolete in ("setupDragDropInteractions", "teardownDragDropInteractions"):
     if obsolete in src["editable"]:
         errors.append(f"GeckoEditableSupport calls obsolete, unimplemented selector {obsolete}")
 
+# The private GeckoEditableSupport patch declares and calls this selector
+# from UIKit text-hit-testing paths. It must also provide a concrete method
+# implementation; otherwise iOS keyboard/gesture callbacks crash with
+# doesNotRecognizeSelector on ChildView. Coordinates must use the same
+# UIKit-points -> device-pixels scale as nsWindow.mm touch dispatch.
+geo_impl = re.search(
+    r"- \\(mozilla::LayoutDeviceIntPoint\\)geckoPointForViewPoint:\\(CGPoint\\)aPoint \\{(.*?)\\n\\+\\}",
+    src["editable"], re.S
+)
+if not geo_impl:
+    errors.append("ChildView geckoPointForViewPoint: is declared/called but has no implementation")
+else:
+    body = geo_impl.group(1)
+    for token, message in (
+        ("contentScaleFactor", "geckoPointForViewPoint must use the ChildView backing scale"),
+        ("std::round", "geckoPointForViewPoint must round UIKit points to device pixels"),
+        ("std::numeric_limits<int32_t>", "geckoPointForViewPoint must guard LayoutDeviceIntPoint conversion bounds"),
+        ("LayoutDeviceIntPoint(static_cast<int32_t>(x)", "geckoPointForViewPoint must return device-pixel coordinates"),
+    ):
+        if token not in body:
+            errors.append(message)
+
 # SelectionScrollTransform is built against the pinned Reynard 0.24.3 UIKit
 # implementation. That ChildView does not implement contentTranslation;
 # sending it from this function crashes during UIKit selection-rect updates.
