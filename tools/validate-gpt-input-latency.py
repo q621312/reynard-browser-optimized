@@ -233,15 +233,15 @@ if src["editable"].count(interaction_getter_guard) != 2:
     errors.append("UIKit interaction assistant interactions getter must be guarded in attach and detach")
 
 selection_view_getter_guard = (
-    "static id TextSelectionViewForAssistant(\\n"
-    "    id<GeckoTextInteractionAssistant> aAssistant) {\\n"
-    "  return [aAssistant respondsToSelector:@selector(textSelectionView)]\\n"
-    "             ? [aAssistant textSelectionView]\\n"
-    "             : nil;\\n"
+    "static id TextSelectionViewForAssistant(\n"
+    "    id<GeckoTextInteractionAssistant> aAssistant) {\n"
+    "  return [aAssistant respondsToSelector:@selector(textSelectionView)]\n"
+    "             ? [aAssistant textSelectionView]\n"
+    "             : nil;\n"
     "}"
 )
 if selection_view_getter_guard not in src["editable"] or re.search(
-    r"\\[(?:assistant|\\[self interactionAssistant\\])\\s+textSelectionView\\]",
+    r"\[(?:assistant|\[self interactionAssistant\])\s+textSelectionView\]",
     src["editable"],
 ):
     errors.append("UIKit textSelectionView access must use the guarded compatibility helper")
