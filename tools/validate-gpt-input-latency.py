@@ -157,7 +157,7 @@ selection_transform = re.search(
 )
 if not selection_transform:
     errors.append("SelectionScrollTransform implementation could not be located")
-elif re.search(r"\\[\\s*[A-Za-z_]\\w*\\s+contentTranslation\\s*\\]", selection_transform.group(0)):
+elif re.search(r"\[\s*[A-Za-z_]\w*\s+contentTranslation\s*\]", selection_transform.group(0)):
     errors.append(
         "SelectionScrollTransform calls contentTranslation, which is not "
         "implemented by the pinned Reynard 0.24.3 ChildView"
