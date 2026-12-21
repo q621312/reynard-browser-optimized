@@ -3,7 +3,7 @@ new file mode 100644
 index 000000000000..451b77273f8b
 --- /dev/null
 +++ b/widget/uikit/GeckoEditableSupport.mm
-@@ -0,0 +1,4514 @@
+@@ -0,0 +1,4512 @@
 +/* This Source Code Form is subject to the terms of the Mozilla Public
 + * License, v. 2.0. If a copy of the MPL was not distributed with this
 + * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
@@ -2919,7 +2919,6 @@ index 000000000000..451b77273f8b
 +  if (handler && handler->InsertText(aText)) {
 +    handler->SynchronizeTextInputState();
 +    [self scrollSelectionToVisible:NO];
-+    // Defer selection-view work to the existing coalesced geometry refresh.
 +    [self selectionGeometryChanged];
 +  }
 +}
@@ -3229,7 +3228,6 @@ index 000000000000..451b77273f8b
 +  if (handler->SetMarkedText(aText.string, aRange, styles)) {
 +    handler->SynchronizeTextInputState();
 +    [self scrollSelectionToVisible:NO];
-+    // Coalesce repeated Chinese IME composition updates into one UI refresh.
 +    [self selectionGeometryChanged];
 +  }
 +}
