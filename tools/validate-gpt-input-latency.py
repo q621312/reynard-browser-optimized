@@ -122,6 +122,25 @@ require("editable", "if (!hasCachedReply)",
 require("editable", "browser->QueryNativeTextInput(aRequest, aReply)",
         "Synchronous query fallback is missing")
 
+# IME composition and committed-text callbacks must not synchronously rebuild
+# UIKit selection views on every keystroke. They schedule the existing
+# run-loop-coalesced geometry refresh instead.
+for method, signature in (
+    ("insertText", r"- \(void\)insertText:\(NSString\*\)aText \{"),
+    ("markedText", r"- \(void\)setAttributedMarkedText:\(NSAttributedString\*\)aText"),
+):
+    match = re.search(signature + r"(?P<body>.*?)(?=\n\})", src["editable"], re.S)
+    if not match:
+        errors.append(f"{method} IME callback could not be located")
+        continue
+    body = match.group("body")
+    if "[self selectionGeometryChanged];" not in body or "[self refreshSelectionUI];" in body:
+        errors.append(f"{method} must use the coalesced selection-geometry refresh")
+require("editable", "mEditable.mPendingSelectionGeometryRefresh",
+        "Coalesced selection refresh state is missing")
+require("editable", "inModes:@[ NSRunLoopCommonModes ]",
+        "Selection refresh is not deferred to the common run loop")
+
 # Keep UIKit text drag/drop state references aligned with the upstream state struct.
 require("editable_h", "id<UIDropSession> mTextDropSession;",
         "GeckoEditableState text-drop session member is missing")
