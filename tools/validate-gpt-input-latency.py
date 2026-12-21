@@ -153,14 +153,14 @@ for obsolete in ("setupDragDropInteractions", "teardownDragDropInteractions"):
 # implementation; otherwise iOS keyboard/gesture callbacks crash with
 # doesNotRecognizeSelector on ChildView. Coordinates must use the same
 # UIKit-points -> device-pixels scale as nsWindow.mm touch dispatch.
-geo_impl = re.search(
-    r"- \\(mozilla::LayoutDeviceIntPoint\\)geckoPointForViewPoint:\\(CGPoint\\)aPoint \\{(.*?)\\n\\+\\}",
-    src["editable"], re.S
+geo_start = src["editable"].find(
+    "- (mozilla::LayoutDeviceIntPoint)geckoPointForViewPoint:(CGPoint)aPoint {"
 )
-if not geo_impl:
+geo_end = src["editable"].find("\\n+}", geo_start) if geo_start >= 0 else -1
+if geo_start < 0 or geo_end < 0:
     errors.append("ChildView geckoPointForViewPoint: is declared/called but has no implementation")
 else:
-    body = geo_impl.group(1)
+    body = src["editable"][geo_start:geo_end]
     for token, message in (
         ("contentScaleFactor", "geckoPointForViewPoint must use the ChildView backing scale"),
         ("std::round", "geckoPointForViewPoint must round UIKit points to device pixels"),
