@@ -156,7 +156,7 @@ for obsolete in ("setupDragDropInteractions", "teardownDragDropInteractions"):
 geo_start = src["editable"].find(
     "- (mozilla::LayoutDeviceIntPoint)geckoPointForViewPoint:(CGPoint)aPoint {"
 )
-geo_end = src["editable"].find("\\n+}", geo_start) if geo_start >= 0 else -1
+geo_end = src["editable"].find("\n+}", geo_start) if geo_start >= 0 else -1
 if geo_start < 0 or geo_end < 0:
     errors.append("ChildView geckoPointForViewPoint: is declared/called but has no implementation")
 else:
