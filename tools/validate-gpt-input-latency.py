@@ -245,11 +245,11 @@ if selection_view_getter_guard not in src["editable"]:
 # that actually implements it. Returning an arbitrary target can merely move
 # doesNotRecognizeSelector to the target object.
 forwarding_target_guard = (
-    "- (id)forwardingTargetForSelector:(SEL)aSelector {\\n"
-    "  if ([mAssistant respondsToSelector:aSelector]) {\\n"
-    "    return mAssistant;\\n"
-    "  }\\n"
-    "  return [super forwardingTargetForSelector:aSelector];\\n"
+    "- (id)forwardingTargetForSelector:(SEL)aSelector {\n"
+    "  if ([mAssistant respondsToSelector:aSelector]) {\n"
+    "    return mAssistant;\n"
+    "  }\n"
+    "  return [super forwardingTargetForSelector:aSelector];\n"
     "}"
 )
 if forwarding_target_guard not in src["editable"]:
