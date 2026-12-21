@@ -2919,7 +2919,8 @@ index 000000000000..451b77273f8b
 +  if (handler && handler->InsertText(aText)) {
 +    handler->SynchronizeTextInputState();
 +    [self scrollSelectionToVisible:NO];
-+    [self refreshSelectionUI];
++    // Defer selection-view work to the existing coalesced geometry refresh.
++    [self selectionGeometryChanged];
 +  }
 +}
 +
@@ -3228,7 +3229,8 @@ index 000000000000..451b77273f8b
 +  if (handler->SetMarkedText(aText.string, aRange, styles)) {
 +    handler->SynchronizeTextInputState();
 +    [self scrollSelectionToVisible:NO];
-+    [self refreshSelectionUI];
++    // Coalesce repeated Chinese IME composition updates into one UI refresh.
++    [self selectionGeometryChanged];
 +  }
 +}
 +
