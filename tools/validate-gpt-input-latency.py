@@ -241,6 +241,20 @@ selection_view_getter_guard = (
 if selection_view_getter_guard not in src["editable"]:
     errors.append("UIKit interaction assistant textSelectionView getter must be runtime-guarded")
 
+# The assistant delegate must only forward an unknown selector to an assistant
+# that actually implements it. Returning an arbitrary target can merely move
+# doesNotRecognizeSelector to the target object.
+forwarding_target_guard = (
+    "- (id)forwardingTargetForSelector:(SEL)aSelector {\\n"
+    "  if ([mAssistant respondsToSelector:aSelector]) {\\n"
+    "    return mAssistant;\\n"
+    "  }\\n"
+    "  return [super forwardingTargetForSelector:aSelector];\\n"
+    "}"
+)
+if forwarding_target_guard not in src["editable"]:
+    errors.append("UIKit assistant forwarding target must be checked before forwarding")
+
 require("editable", "pushed.mSequence <= mNativeTextInputState->mSequence",
         "Stale snapshots are not rejected")
 require("handler_h", "bool UsesPushedTextInputState();",
