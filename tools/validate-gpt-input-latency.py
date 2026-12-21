@@ -183,6 +183,15 @@ elif re.search(r"\[\s*[A-Za-z_]\w*\s+contentTranslation\s*\]", selection_transfo
         "SelectionScrollTransform calls contentTranslation, which is not "
         "implemented by the pinned Reynard 0.24.3 ChildView"
     )
+# UITextInteraction's assistantDelegate is private and varies by UIKit version.
+# Both accessors must exist before attach/detach messages are sent.
+assistant_delegate_guard = (
+    "if ([interaction respondsToSelector:@selector(assistantDelegate)] &&\n"
+    "      [interaction respondsToSelector:@selector(setAssistantDelegate:)]) {"
+)
+if src["editable"].count(assistant_delegate_guard) != 2:
+    errors.append("UITextInteraction assistantDelegate getter/setter must be runtime-guarded in attach and detach")
+
 require("editable", "pushed.mSequence <= mNativeTextInputState->mSequence",
         "Stale snapshots are not rejected")
 require("handler_h", "bool UsesPushedTextInputState();",
