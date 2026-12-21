@@ -3,7 +3,7 @@ new file mode 100644
 index 000000000000..451b77273f8b
 --- /dev/null
 +++ b/widget/uikit/GeckoEditableSupport.mm
-@@ -0,0 +1,4495 @@
+@@ -0,0 +1,4501 @@
 +/* This Source Code Form is subject to the terms of the Mozilla Public
 + * License, v. 2.0. If a copy of the MPL was not distributed with this
 + * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
@@ -1590,7 +1590,10 @@ index 000000000000..451b77273f8b
 +    }
 +  }
 +
-+  id<GeckoTextSelectionSource> view = [aAssistant textSelectionView];
++  id<GeckoTextSelectionSource> view = nil;
++  if ([aAssistant respondsToSelector:@selector(textSelectionView)]) {
++    view = [aAssistant textSelectionView];
++  }
 +  return [view respondsToSelector:@selector(selection)] ? view.selection : nil;
 +}
 +
@@ -1640,7 +1643,10 @@ index 000000000000..451b77273f8b
 +}
 +
 +- (void)attachToInteractions {
-+  UITextInteraction* interaction = [mAssistant interactions];
++  UITextInteraction* interaction = nil;
++  if ([mAssistant respondsToSelector:@selector(interactions)]) {
++    interaction = [mAssistant interactions];
++  }
 +  if ([interaction respondsToSelector:@selector(assistantDelegate)] &&
 +      [interaction respondsToSelector:@selector(setAssistantDelegate:)]) {
 +    interaction.assistantDelegate = self;
