@@ -152,7 +152,7 @@ for obsolete in ("setupDragDropInteractions", "teardownDragDropInteractions"):
 # implementation. That ChildView does not implement contentTranslation;
 # sending it from this function crashes during UIKit selection-rect updates.
 selection_transform = re.search(
-    r"gfx::Matrix TextInputHandler::SelectionScrollTransform\\(.*?\\n\\}",
+    r"gfx::Matrix TextInputHandler::SelectionScrollTransform\(.*?\n\}",
     src["editable"], re.S
 )
 if not selection_transform:
