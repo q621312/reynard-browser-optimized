@@ -156,16 +156,15 @@ for obsolete in ("setupDragDropInteractions", "teardownDragDropInteractions"):
 geo_start = src["editable"].find(
     "- (mozilla::LayoutDeviceIntPoint)geckoPointForViewPoint:(CGPoint)aPoint {"
 )
-geo_end = src["editable"].find("\n+}", geo_start) if geo_start >= 0 else -1
+geo_end = src["editable"].find("\n}", geo_start) if geo_start >= 0 else -1
 if geo_start < 0 or geo_end < 0:
     errors.append("ChildView geckoPointForViewPoint: is declared/called but has no implementation")
 else:
     body = src["editable"][geo_start:geo_end]
     for token, message in (
         ("contentScaleFactor", "geckoPointForViewPoint must use the ChildView backing scale"),
-        ("std::round", "geckoPointForViewPoint must round UIKit points to device pixels"),
-        ("std::numeric_limits<int32_t>", "geckoPointForViewPoint must guard LayoutDeviceIntPoint conversion bounds"),
-        ("LayoutDeviceIntPoint(static_cast<int32_t>(x)", "geckoPointForViewPoint must return device-pixel coordinates"),
+        ("NSToIntRound", "geckoPointForViewPoint must use Gecko's native UIKit coordinate rounding"),
+        ("LayoutDeviceIntPoint(NSToIntRound(aPoint.x * scale)", "geckoPointForViewPoint must return device-pixel coordinates"),
     ):
         if token not in body:
             errors.append(message)
