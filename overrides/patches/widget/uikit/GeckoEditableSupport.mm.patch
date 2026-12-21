@@ -3,7 +3,7 @@ new file mode 100644
 index 000000000000..451b77273f8b
 --- /dev/null
 +++ b/widget/uikit/GeckoEditableSupport.mm
-@@ -0,0 +1,4507 @@
+@@ -0,0 +1,4512 @@
 +/* This Source Code Form is subject to the terms of the Mozilla Public
 + * License, v. 2.0. If a copy of the MPL was not distributed with this
 + * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
@@ -1579,6 +1579,13 @@ index 000000000000..451b77273f8b
 +
 +// MARK: - Text Interaction Delegate
 +
++static id TextSelectionViewForAssistant(
++    id<GeckoTextInteractionAssistant> aAssistant) {
++  return [aAssistant respondsToSelector:@selector(textSelectionView)]
++             ? [aAssistant textSelectionView]
++             : nil;
++}
++
 +static id<GeckoTextSelectionInteraction> TextSelectionForAssistant(
 +    id<GeckoTextInteractionAssistant> aAssistant) {
 +  // Newer UIKit keeps selection on its controller instead of the view.
@@ -1590,10 +1597,8 @@ index 000000000000..451b77273f8b
 +    }
 +  }
 +
-+  id<GeckoTextSelectionSource> view = nil;
-+  if ([aAssistant respondsToSelector:@selector(textSelectionView)]) {
-+    view = [aAssistant textSelectionView];
-+  }
++  id<GeckoTextSelectionSource> view =
++      TextSelectionViewForAssistant(aAssistant);
 +  return [view respondsToSelector:@selector(selection)] ? view.selection : nil;
 +}
 +
@@ -2048,7 +2053,7 @@ index 000000000000..451b77273f8b
 +    }
 +  } else if (shouldActivate && mEditable.mSelectionActivated) {
 +    // UIKit can deactivate selection after setting marked text.
-+    id selectionView = [assistant textSelectionView];
++    id selectionView = TextSelectionViewForAssistant(assistant);
 +    Ivar activated =
 +        class_getInstanceVariable([selectionView class], "m_activated");
 +    if (!activated) {
@@ -2097,7 +2102,7 @@ index 000000000000..451b77273f8b
 +    [(UITextSelectionDisplayInteraction*)[self _selectionDisplayInteraction]
 +        setNeedsSelectionUpdate];
 +  } else {
-+    [(id<GeckoTextSelectionView>)[[self interactionAssistant] textSelectionView]
++    [(id<GeckoTextSelectionView>)TextSelectionViewForAssistant([self interactionAssistant])
 +        updateSelectionRects];
 +  }
 +
@@ -2206,7 +2211,7 @@ index 000000000000..451b77273f8b
 +        [self _selectionDisplayInteraction];
 +    [display layoutManagedSubviews];
 +  } else {
-+    [(id<GeckoTextSelectionView>)[[self interactionAssistant] textSelectionView]
++    [(id<GeckoTextSelectionView>)TextSelectionViewForAssistant([self interactionAssistant])
 +        updateSelectionRects];
 +  }
 +}
@@ -2228,7 +2233,7 @@ index 000000000000..451b77273f8b
 +    display = [self _selectionDisplayInteraction];
 +    selector = NSSelectorFromString(@"_obtainGrabberSuppressionAssertion");
 +  } else {
-+    display = [[self interactionAssistant] textSelectionView];
++    display = TextSelectionViewForAssistant([self interactionAssistant]);
 +    selector = NSSelectorFromString(@"obtainGrabberSuppressionAssertion");
 +  }
 +
@@ -3907,7 +3912,7 @@ index 000000000000..451b77273f8b
 +  id<GeckoTextInteractionAssistant> assistant = [self interactionAssistant];
 +  return [assistant respondsToSelector:@selector(showSelectionCommands)]
 +             ? assistant
-+             : [assistant textSelectionView];
++             : TextSelectionViewForAssistant(assistant);
 +}
 +
 +- (void)updateEditMenu {

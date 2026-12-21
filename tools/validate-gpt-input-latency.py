@@ -233,13 +233,18 @@ if src["editable"].count(interaction_getter_guard) != 2:
     errors.append("UIKit interaction assistant interactions getter must be guarded in attach and detach")
 
 selection_view_getter_guard = (
-    "id<GeckoTextSelectionSource> view = nil;\n"
-    "  if ([aAssistant respondsToSelector:@selector(textSelectionView)]) {\n"
-    "    view = [aAssistant textSelectionView];\n"
-    "  }"
+    "static id TextSelectionViewForAssistant(\\n"
+    "    id<GeckoTextInteractionAssistant> aAssistant) {\\n"
+    "  return [aAssistant respondsToSelector:@selector(textSelectionView)]\\n"
+    "             ? [aAssistant textSelectionView]\\n"
+    "             : nil;\\n"
+    "}"
 )
-if selection_view_getter_guard not in src["editable"]:
-    errors.append("UIKit interaction assistant textSelectionView getter must be runtime-guarded")
+if selection_view_getter_guard not in src["editable"] or re.search(
+    r"\\[(?:assistant|\\[self interactionAssistant\\])\\s+textSelectionView\\]",
+    src["editable"],
+):
+    errors.append("UIKit textSelectionView access must use the guarded compatibility helper")
 
 # The assistant delegate must only forward an unknown selector to an assistant
 # that actually implements it. Returning an arbitrary target can merely move
