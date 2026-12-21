@@ -3,7 +3,7 @@ new file mode 100644
 index 000000000000..451b77273f8b
 --- /dev/null
 +++ b/widget/uikit/GeckoEditableSupport.mm
-@@ -0,0 +1,4491 @@
+@@ -0,0 +1,4492 @@
 +/* This Source Code Form is subject to the terms of the Mozilla Public
 + * License, v. 2.0. If a copy of the MPL was not distributed with this
 + * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
@@ -1656,7 +1656,7 @@ index 000000000000..451b77273f8b
 +      interaction.assistantDelegate = mAssistant;
 +    }
 +  }
-
++
 +  id<GeckoTextRangeAdjustmentInteraction> adjustment = [self rangeAdjustment];
 +  if (adjustment.adjustmentDelegate == self) {
 +    adjustment.adjustmentDelegate = mAssistant;
