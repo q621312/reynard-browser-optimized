@@ -147,6 +147,21 @@ require("text_drag", "- (void)teardownTextDragInteractions {",
 for obsolete in ("setupDragDropInteractions", "teardownDragDropInteractions"):
     if obsolete in src["editable"]:
         errors.append(f"GeckoEditableSupport calls obsolete, unimplemented selector {obsolete}")
+
+# SelectionScrollTransform is built against the pinned Reynard 0.24.3 UIKit
+# implementation. That ChildView does not implement contentTranslation;
+# sending it from this function crashes during UIKit selection-rect updates.
+selection_transform = re.search(
+    r"gfx::Matrix TextInputHandler::SelectionScrollTransform\\(.*?\\n\\}",
+    src["editable"], re.S
+)
+if not selection_transform:
+    errors.append("SelectionScrollTransform implementation could not be located")
+elif "contentTranslation" in selection_transform.group(0):
+    errors.append(
+        "SelectionScrollTransform calls contentTranslation, which is not "
+        "implemented by the pinned Reynard 0.24.3 ChildView"
+    )
 require("editable", "pushed.mSequence <= mNativeTextInputState->mSequence",
         "Stale snapshots are not rejected")
 require("handler_h", "bool UsesPushedTextInputState();",
