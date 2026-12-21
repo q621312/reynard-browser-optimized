@@ -224,18 +224,18 @@ if src["editable"].count(assistant_delegate_guard) != 2:
 # are private UIKit selectors. interactionShouldBegin: reaches attachToInteractions;
 # guard these getters so older UIKit variants cannot crash ChildView.
 interaction_getter_guard = (
-    "UITextInteraction* interaction = nil;\\n"
-    "  if ([mAssistant respondsToSelector:@selector(interactions)]) {\\n"
-    "    interaction = [mAssistant interactions];\\n"
+    "UITextInteraction* interaction = nil;\n"
+    "  if ([mAssistant respondsToSelector:@selector(interactions)]) {\n"
+    "    interaction = [mAssistant interactions];\n"
     "  }"
 )
 if src["editable"].count(interaction_getter_guard) != 2:
     errors.append("UIKit interaction assistant interactions getter must be guarded in attach and detach")
 
 selection_view_getter_guard = (
-    "id<GeckoTextSelectionSource> view = nil;\\n"
-    "  if ([aAssistant respondsToSelector:@selector(textSelectionView)]) {\\n"
-    "    view = [aAssistant textSelectionView];\\n"
+    "id<GeckoTextSelectionSource> view = nil;\n"
+    "  if ([aAssistant respondsToSelector:@selector(textSelectionView)]) {\n"
+    "    view = [aAssistant textSelectionView];\n"
     "  }"
 )
 if selection_view_getter_guard not in src["editable"]:
