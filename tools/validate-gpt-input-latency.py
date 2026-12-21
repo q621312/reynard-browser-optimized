@@ -192,8 +192,8 @@ for interaction_name in (
     "mEditable.mReadOnlyTextInteraction",
 ):
     in_gesture_guard = (
-        rf"\\[{re.escape(interaction_name)}\\s+respondsToSelector:@selector\\(inGesture\\)\\]"
-        rf"\\s*&&\\s*{re.escape(interaction_name)}\\.inGesture"
+        rf"\[{re.escape(interaction_name)}\s+respondsToSelector:@selector\(inGesture\)\]"
+        rf"\s*&&\s*{re.escape(interaction_name)}\.inGesture"
     )
     if not re.search(in_gesture_guard, src["editable"]):
         errors.append(
