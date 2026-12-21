@@ -2343,7 +2343,8 @@ index 000000000000..451b77273f8b
 +  if (mEditable.mFloatingCursorActive) {
 +    aPoint = mEditable.mFloatingCursorPoint;
 +  } else if ([adjustment respondsToSelector:@selector(hasActiveTouch)] &&
-+             adjustment.hasActiveTouch) {
++             adjustment.hasActiveTouch &&
++             [adjustment respondsToSelector:@selector(extentPoint)]) {
 +    // Don't let other hit tests change the dragged handle's position.
 +    aPoint = [assistant
 +        _rangeAdjustmentPointInTextInputCoordinateSpace:adjustment.extentPoint];

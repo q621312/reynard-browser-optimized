@@ -200,6 +200,17 @@ for interaction_name in (
             f"{interaction_name} inGesture getter must be runtime-guarded"
         )
 
+# UITextRangeAdjustmentInteraction.extentPoint is a private UIKit getter
+# and may be absent on a runtime that still exposes hasActiveTouch. Guard the
+# getter itself before reading the CGPoint property.
+extent_point_guard = (
+    r"\[adjustment respondsToSelector:@selector\(hasActiveTouch\)\]"
+    r"\s*&&\s*adjustment\.hasActiveTouch"
+    r"\s*&&\s*\[adjustment respondsToSelector:@selector\(extentPoint\)\]"
+)
+if not re.search(extent_point_guard, src["editable"]):
+    errors.append("range-adjustment extentPoint getter must be runtime-guarded")
+
 # UITextInteraction's assistantDelegate is private and varies by UIKit version.
 # Both accessors must exist before attach/detach messages are sent.
 assistant_delegate_guard = (
