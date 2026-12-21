@@ -183,6 +183,19 @@ elif re.search(r"\[\s*[A-Za-z_]\w*\s+contentTranslation\s*\]", selection_transfo
         "SelectionScrollTransform calls contentTranslation, which is not "
         "implemented by the pinned Reynard 0.24.3 ChildView"
     )
+
+# UITextInteraction.inGesture is private and not guaranteed on every UIKit
+# runtime. closestPositionToPoint: reaches this code while handling keyboard
+# hit-tests, so never send the getter unless the runtime exposes it.
+in_gesture_guard = (
+    "([mEditable.mEditableTextInteraction respondsToSelector:@selector(inGesture)] &&\\n"
+    "       mEditable.mEditableTextInteraction.inGesture) ||\\n"
+    "      ([mEditable.mReadOnlyTextInteraction respondsToSelector:@selector(inGesture)] &&\\n"
+    "       mEditable.mReadOnlyTextInteraction.inGesture)"
+)
+if src["editable"].count(in_gesture_guard) != 1:
+    errors.append("UITextInteraction inGesture getters must be runtime-guarded for editable and read-only interactions")
+
 # UITextInteraction's assistantDelegate is private and varies by UIKit version.
 # Both accessors must exist before attach/detach messages are sent.
 assistant_delegate_guard = (
