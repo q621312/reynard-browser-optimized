@@ -86,6 +86,10 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
          "[self teardownTextDragInteractions];",
          "[self teardownDragDropInteractions];",
          "teardown text-drag selector linkage"),
+        ("widget/uikit/GeckoEditableSupport.mm",
+         "const LayoutDevicePoint offset =",
+         "const CGPoint contentTranslation = [view contentTranslation];\\n  const LayoutDevicePoint offset =",
+         "pinned 0.24.3 selection-transform selector compatibility"),
     ]
     for rel, old, new, label in cases:
         case_dir = temp / ("case-" + str(cases.index((rel, old, new, label))))
