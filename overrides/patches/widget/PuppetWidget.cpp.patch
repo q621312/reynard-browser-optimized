@@ -17,7 +17,7 @@ index 9945348bd679..b781737fe2f2 100644
 +  return !!mBrowserChild;
 +}
 +#endif
-++
++
 +#ifdef MOZ_WIDGET_UIKIT
 +bool PuppetWidget::NotifyNativeTextInputPositionChanged() {
 +  RefPtr<BrowserChild> browserChild = mBrowserChild;
