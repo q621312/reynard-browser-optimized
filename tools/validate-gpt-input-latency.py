@@ -122,12 +122,12 @@ focus_invalidation = re.search(
 if not focus_invalidation or "mNativeTextInputState.reset();" not in focus_invalidation.group("body"):
     errors.append("Focus changes must discard the previous BrowserParent's cached text-input snapshot")
 
-if focus_invalidation and "mNativeTextInputStateBrowser = nullptr;" not in focus_invalidation.group("body"):
+if focus_invalidation and "mNativeTextInputStateBrowserTabId.reset();" not in focus_invalidation.group("body"):
     errors.append("Focus changes must release the weak owner of the cached BrowserParent snapshot")
 
 # Sequence counters are actor-local. Verify that the previous snapshot is
 # discarded when the exact BrowserParent owner changes, before comparing them.
-require("handler_h", "nsWeakPtr mNativeTextInputStateBrowser;",
+require("handler_h", "Maybe<dom::TabId> mNativeTextInputStateBrowserTabId;",
         "Text-input snapshot cache does not retain a weak BrowserParent owner")
 owner_match = re.search(
     r"const NativeTextInputReply\* TextInputHandler::LatestTextInputState\(\s*dom::BrowserParent& aBrowser\) \{(?P<body>.*?)\n\}",
@@ -137,9 +137,9 @@ if not owner_match:
     errors.append("LatestTextInputState owner-validation function could not be located")
 else:
     owner_body = owner_match.group("body")
-    owner_lookup = owner_body.find("do_QueryReferent(mNativeTextInputStateBrowser)")
+    owner_lookup = owner_body.find("const dom::TabId browserTabId = aBrowser.GetTabId()")
     owner_reset = owner_body.find("mNativeTextInputState.reset();")
-    owner_update = owner_body.find("mNativeTextInputStateBrowser = do_GetWeakReference(")
+    owner_update = owner_body.find("mNativeTextInputStateBrowserTabId = Some(browserTabId)")
     sequence_compare = owner_body.find("pushed.mSequence <= mNativeTextInputState->mSequence")
     if min(owner_lookup, owner_reset, owner_update, sequence_compare) < 0 or not (owner_lookup < owner_reset < owner_update < sequence_compare):
         errors.append("BrowserParent identity must be checked and stale cache discarded before comparing actor-local sequence numbers")
