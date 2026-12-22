@@ -330,10 +330,10 @@ if "cancelPreviousPerformRequestsWithTarget:self" not in src["editable"] or "@se
 # the synchronous query as a correctness fallback if the parent has not yet
 # received a newer sequence.
 require("handler_h",
-        "bool SynchronizeTextInputState(bool aNotifyInputDelegate = false,\\n                                 bool aUsePushedState = false,\\n                                 bool aFallbackToQuery = false);",
+        "bool SynchronizeTextInputState(bool aNotifyInputDelegate = false,\n                                 bool aUsePushedState = false,\n                                 bool aFallbackToQuery = false);",
         "TextInputHandler lacks the guarded pushed-state synchronization mode")
 sync_start = src["editable"].find("bool TextInputHandler::SynchronizeTextInputState(")
-sync_end = src["editable"].find("\\n}", sync_start) if sync_start >= 0 else -1
+sync_end = src["editable"].find("\n}", sync_start) if sync_start >= 0 else -1
 if sync_start < 0 or sync_end < 0:
     errors.append("TextInputHandler synchronization implementation could not be located")
 else:
