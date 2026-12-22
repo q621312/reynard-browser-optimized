@@ -552,8 +552,20 @@ else:
         pushed_body = src["editable"][pushed_branch_start:pushed_branch_end]
         if "SynchronizeTextInputState(true, true)" not in pushed_body:
             errors.append("Dirty pushed text state must synchronize before geometry refresh")
-        if "return " in pushed_body:
-            errors.append("Pushed-state synchronization must not return before geometry refresh")
+        # A failed text-state synchronization must stop: geometry offsets are
+        # only valid against a synchronized text/selection snapshot. On success,
+        # execution must continue into the Appearance-only geometry refresh.
+        failure_guard = (
+            "if (!SynchronizeTextInputState(true, true)) {\\n"
+            "      return nullptr;\\n"
+            "    }"
+        )
+        if failure_guard not in pushed_body:
+            errors.append("Failed pushed-state synchronization must stop before geometry refresh")
+        else:
+            outside_guard = pushed_body.replace(failure_guard, "", 1)
+            if "return " in outside_guard:
+                errors.append("Successful pushed-state synchronization must continue to geometry refresh")
 
 if errors:
     print("GPT input latency source validation FAILED:")
