@@ -1,7 +1,7 @@
 diff --git a/dom/events/ContentEventHandler.cpp b/dom/events/ContentEventHandler.cpp
 --- a/dom/events/ContentEventHandler.cpp
 +++ b/dom/events/ContentEventHandler.cpp
-@@ -616,5 +616,14 @@ nsresult ContentEventHandler::QueryNativeTextInput(
+@@ -616,4 +616,15 @@ nsresult ContentEventHandler::QueryNativeTextInput(
      const NativeTextInputRequest& aRequest, NativeTextInputReply& aReply) {
    aReply = NativeTextInputReply();
 +  // Blur only needs the focused window. Do not initialize selection state,
