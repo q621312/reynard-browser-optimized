@@ -352,8 +352,11 @@ else:
 
 # Blur does not consume geometry. Keep it off the widget-offset and
 # coordinate-transform path while preserving the synchronous Gecko dispatch.
-require("parent", r"bool BrowserParent::QueryNativeTextInput\\(const NativeTextInputRequest& aRequest,\\s*NativeTextInputReply& aReply\\) \\{\\s*// Blur requests carry no geometry\\..*?return SendQueryNativeTextInput\\(aRequest, &aReply\\) && aReply\\.mSucceeded;\\s*\\}\\s*const Maybe<LayoutDeviceIntPoint> offset = NativeTextInputOffset\\(\\);",
-        "BlurFocusedInput must bypass unused widget-offset and geometry transforms", regex=True)
+blur_fast_path = src["parent"].find("if (aRequest.mQuery == NativeTextInputQuery::BlurFocusedInput) {")
+blur_send = src["parent"].find("return SendQueryNativeTextInput(aRequest, &aReply) && aReply.mSucceeded;", blur_fast_path)
+offset_lookup = src["parent"].find("const Maybe<LayoutDeviceIntPoint> offset = NativeTextInputOffset();")
+if blur_fast_path < 0 or blur_send < blur_fast_path or offset_lookup < 0 or blur_send > offset_lookup:
+    errors.append("BlurFocusedInput must bypass unused widget-offset and geometry transforms")
 
 # IPC contracts and editing correctness.
 for token, message in [
