@@ -189,7 +189,7 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
          "    ++mNativeTextInputFocusGeneration;",
          "focus change cached snapshot reset"),
         ("widget/uikit/GeckoEditableSupport.mm",
-         "nsCOMPtr<nsIDOMEventListener> cachedBrowser =\n      do_QueryReferent(mNativeTextInputStateBrowser);\n  if (cachedBrowser != static_cast<nsIDOMEventListener*>(&aBrowser)) {\n    mNativeTextInputState.reset();\n    mNativeTextInputStateBrowser = do_GetWeakReference(\n        static_cast<nsIDOMEventListener*>(&aBrowser));\n  }",
+         "const dom::TabId browserTabId = aBrowser.GetTabId();\\n  if (!mNativeTextInputStateBrowserTabId ||\\n      mNativeTextInputStateBrowserTabId.ref() != browserTabId) {\\n    mNativeTextInputState.reset();\\n    mNativeTextInputStateBrowserTabId = Some(browserTabId);\\n  }",
          "",
          "actor-local sequence owner validation"),
         ("widget/uikit/GeckoEditableSupport.mm",
