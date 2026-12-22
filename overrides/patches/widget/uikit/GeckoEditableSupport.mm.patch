@@ -3,7 +3,7 @@ new file mode 100644
 index 000000000000..451b77273f8b
 --- /dev/null
 +++ b/widget/uikit/GeckoEditableSupport.mm
-@@ -0,0 +1,4533 @@
+@@ -0,0 +1,4541 @@
 +/* This Source Code Form is subject to the terms of the Mozilla Public
 + * License, v. 2.0. If a copy of the MPL was not distributed with this
 + * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
@@ -621,11 +621,13 @@ index 000000000000..451b77273f8b
 +  }
 +
 +  const NativeTextInputReply* latest = LatestTextInputState(*browser);
-+  if (mNativeTextInputState && latest == &mNativeTextInputState.ref()) {
++  if (!latest ||
++      (mNativeTextInputState &&
++       latest == &mNativeTextInputState.ref())) {
 +    return Nothing();
 +  }
 +
-+  return Some(latest ? *latest : NativeTextInputReply());
++  return Some(*latest);
 +}
 +
 +const NativeTextInputReply* TextInputHandler::LatestTextInputState(
