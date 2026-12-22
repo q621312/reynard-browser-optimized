@@ -3247,7 +3247,7 @@ index 000000000000..451b77273f8b
 +  RefPtr<TextRangeArray> styles =
 +      CompositionStyles(aText, self.markedTextStyle, self.traitCollection);
 +  if (handler->SetMarkedText(aText.string, aRange, styles)) {
-+    handler->SynchronizeTextInputState();
++    handler->SynchronizeTextInputState(false, true, true);
 +    [self scheduleSelectionScroll];
 +    [self selectionGeometryChanged];
 +  }
