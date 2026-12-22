@@ -34,9 +34,13 @@ def mutate_case(temp, rel, old, new, label):
     target = temp / "engine/firefox" / rel
     data = target.read_text()
     count = data.count(old)
-    if count != 1:
-        raise SystemExit(f"Mutation test setup failed for {label}: expected one target, found {count}")
-    target.write_text(data.replace(old, new, 1))
+    expected_count = 2 if label == "text input scroll request coalescing" else 1
+    if count != expected_count:
+        raise SystemExit(
+            f"Mutation test setup failed for {label}: "
+            f"expected {expected_count} target(s), found {count}"
+        )
+    target.write_text(data.replace(old, new, expected_count))
     result = run(temp)
     if result.returncode == 0:
         raise SystemExit(f"Validator failed to detect regression: {label}")
