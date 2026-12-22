@@ -2,7 +2,7 @@ diff --git a/widget/uikit/TextInputHandler.h b/widget/uikit/TextInputHandler.h
 index 5073da48f88c..5402db0d0acf 100644
 --- a/widget/uikit/TextInputHandler.h
 +++ b/widget/uikit/TextInputHandler.h
-@@ -8,13 +8,24 @@
+@@ -8,13 +8,25 @@
  #import <UIKit/UITextInput.h>
  
  #include "mozilla/EventForwards.h"
@@ -13,6 +13,7 @@ index 5073da48f88c..5402db0d0acf 100644
  #include "mozilla/widget/IMEData.h"
  #include "nsCOMPtr.h"
 +#include "nsTArray.h"
++#include "nsWeakReference.h"
  
  class nsWindow;
 +@class WebEvent;
@@ -27,7 +28,7 @@ index 5073da48f88c..5402db0d0acf 100644
  class TextEventDispatcher;
  
  // This is the temporary input class. When implementing UITextInpt protocol, we
-@@ -36,29 +47,113 @@ class TextInputHandler final : public TextEventDispatcherListener {
+@@ -36,29 +47,114 @@ class TextInputHandler final : public TextEventDispatcherListener {
                              WidgetKeyboardEvent& aKeyboardEvent,
                              uint32_t aIndexOfKeypress, void* aData) override;
  
@@ -134,6 +135,7 @@ index 5073da48f88c..5402db0d0acf 100644
 +  RefPtr<TextRangeArray> mMarkedTextStyles;
 +
 +  Maybe<NativeTextInputReply> mNativeTextInputState;
++  nsWeakPtr mNativeTextInputStateBrowser;
 +  uint64_t mNativeTextInputFocusGeneration = 0;
 +  bool mNativeTextInputStateDirty = true;
 +  bool mNativeTextInputGeometryDirty = true;
