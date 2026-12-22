@@ -122,6 +122,12 @@ index 5d54b2e78da4..719ad38d4482 100644
 +
 +bool BrowserParent::QueryNativeTextInput(const NativeTextInputRequest& aRequest,
 +                                         NativeTextInputReply& aReply) {
++  // Blur requests carry no geometry. Avoid widget-offset lookup and
++  // coordinate transforms on the keyboard-dismissal path.
++  if (aRequest.mQuery == NativeTextInputQuery::BlurFocusedInput) {
++    return SendQueryNativeTextInput(aRequest, &aReply) && aReply.mSucceeded;
++  }
++
 +  const Maybe<LayoutDeviceIntPoint> offset = NativeTextInputOffset();
 +  if (!offset) {
 +    return false;
