@@ -2938,7 +2938,7 @@ index 000000000000..451b77273f8b
 +- (void)insertText:(NSString*)aText {
 +  RefPtr<widget::TextInputHandler> handler = [self textHandler];
 +  if (handler && handler->InsertText(aText)) {
-+    handler->SynchronizeTextInputState();
++    handler->SynchronizeTextInputState(false, true, true);
 +    [self scheduleSelectionScroll];
 +    [self selectionGeometryChanged];
 +  }
