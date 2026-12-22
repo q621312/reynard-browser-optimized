@@ -328,7 +328,7 @@ marked_text_end = src["editable"].find("\n}", marked_text_start) if marked_text_
 pushed_start = src["editable"].find(
     "Maybe<NativeTextInputReply> TextInputHandler::NewerPushedTextInputState()"
 )
-pushed_end = src["editable"].find("\\n}", pushed_start) if pushed_start >= 0 else -1
+pushed_end = src["editable"].find("\n}", pushed_start) if pushed_start >= 0 else -1
 if pushed_start < 0 or pushed_end < 0:
     errors.append("Newer pushed text-input snapshot lookup could not be located")
 else:
