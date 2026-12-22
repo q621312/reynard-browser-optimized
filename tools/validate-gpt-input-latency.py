@@ -137,6 +137,15 @@ for method, signature in (
     body = match.group("body")
     if "[self selectionGeometryChanged];" not in body or "[self refreshSelectionUI];" in body:
         errors.append(f"{method} must use the coalesced selection-geometry refresh")
+    if "handler->SynchronizeTextInputState(false, true, true);" not in body:
+        errors.append(
+            f"{method} must prefer a fresh pushed IME snapshot and fall back "
+            "to a synchronous query only when no newer snapshot is available"
+        )
+require("editable", "if (!aFallbackToQuery)",
+        "Pushed-state synchronization must retain its no-fresh-snapshot fallback")
+require("editable", "aUsePushedState = false;",
+        "Pushed-state synchronization must fall back to the synchronous query when stale")
 require("editable", "mEditable.mPendingSelectionGeometryRefresh",
         "Coalesced selection refresh state is missing")
 require("editable", "inModes:@[ NSRunLoopCommonModes ]",
