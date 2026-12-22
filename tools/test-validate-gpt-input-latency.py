@@ -217,10 +217,6 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
          "if (SynchronizeTextInputState(true, true)) {",
          "failed pushed-state synchronization must stop before geometry refresh"),
         ("widget/uikit/GeckoEditableSupport.mm",
-         "if (!SynchronizeTextInputState(true, true)) {",
-         "if (SynchronizeTextInputState(true, true)) {",
-         "failed pushed-state synchronization must stop before geometry refresh"),
-        ("widget/uikit/GeckoEditableSupport.mm",
          "if (handler && handler->InsertText(aText)) {\n    handler->SynchronizeTextInputState(false, true, true);\n    [self scheduleSelectionScroll];\n    [self selectionGeometryChanged];",
          "if (handler && handler->InsertText(aText)) {\n    handler->SynchronizeTextInputState(false, true, true);\n    [self scheduleSelectionScroll];\n    [self refreshSelectionUI];",
          "per-keystroke committed-text selection refresh"),
@@ -229,8 +225,8 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
          "if (handler->SetMarkedText(aText.string, aRange, styles)) {\n    handler->SynchronizeTextInputState(false, true, true);\n    [self scheduleSelectionScroll];\n    [self refreshSelectionUI];",
          "per-keystroke IME composition selection refresh"),
     ]
-    for rel, old, new, label in cases:
-        case_dir = temp / ("case-" + str(cases.index((rel, old, new, label))))
+    for case_index, (rel, old, new, label) in enumerate(cases):
+        case_dir = temp / ("case-" + str(case_index))
         shutil.copytree(temp / "engine", case_dir / "engine")
         mutate_case(case_dir, rel, old, new, label)
 
