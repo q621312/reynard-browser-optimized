@@ -654,12 +654,16 @@ index 000000000000..451b77273f8b
 +  if (aUsePushedState) {
 +    Maybe<NativeTextInputReply> pushed = NewerPushedTextInputState();
 +    if (!pushed) {
-+      mNativeTextInputStateDirty = false;
-+      mNativeTextInputGeometryDirty = false;
-+      return mNativeTextInputState.isSome();
-+    }
++      if (!aFallbackToQuery) {
++        mNativeTextInputStateDirty = false;
++        mNativeTextInputGeometryDirty = false;
++        return mNativeTextInputState.isSome();
++      }
 +
-+    reply = pushed.extract();
++      aUsePushedState = false;
++    } else {
++      reply = pushed.extract();
++    }
 +  }
 +
 +  const bool succeeded =
