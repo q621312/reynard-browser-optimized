@@ -144,6 +144,12 @@ else:
     if min(owner_lookup, owner_reset, owner_update, sequence_compare) < 0 or not (owner_lookup < owner_reset < owner_update < sequence_compare):
         errors.append("BrowserParent identity must be checked and stale cache discarded before comparing actor-local sequence numbers")
 
+    invalid_state_guard = owner_body.find("if (!pushed.mSucceeded || !pushed.mSelectable)")
+    invalid_state_reset = owner_body.find("mNativeTextInputState.reset();", invalid_state_guard)
+    if (invalid_state_guard < 0 or invalid_state_reset < 0 or
+            not (sequence_compare < invalid_state_guard < invalid_state_reset)):
+        errors.append("A newer unsuccessful or non-selectable pushed snapshot must invalidate the cached editable state")
+
 # UIKit geometry should prefer the newest pushed snapshot and preserve a
 # synchronous Gecko query fallback on cache misses.
 require("editable", "cacheableQuery = geometryQuery || lineQuery",
