@@ -112,6 +112,16 @@ else:
                 f"occurrence(s) of {token!r}; found {parent_header.count(token)}"
             )
 
+# Focus changes must discard the previous BrowserParent's cached snapshot.
+# BrowserChild sequence counters are local to each content actor, so comparing
+# sequence values across tabs can otherwise resurrect an older tab's state.
+focus_invalidation = re.search(
+    r"void TextInputHandler::InvalidateTextInputState\\(bool aFocusChanged\\) \\{(?P<body>.*?)\\n\\+  \\}\\n\\+\\n\\+void TextInputHandler::InvalidateTextInputGeometry",
+    src["editable"], re.S
+)
+if not focus_invalidation or "mNativeTextInputState.reset();" not in focus_invalidation.group("body"):
+    errors.append("Focus changes must discard the previous BrowserParent's cached text-input snapshot")
+
 # UIKit geometry should prefer the newest pushed snapshot and preserve a
 # synchronous Gecko query fallback on cache misses.
 require("editable", "cacheableQuery = geometryQuery || lineQuery",
