@@ -326,6 +326,31 @@ for start, end, label in [(insert_text_start, insert_text_end, "committed text")
 if "cancelPreviousPerformRequestsWithTarget:self" not in src["editable"] or "@selector(applyPendingSelectionScroll)" not in src["editable"]:
     errors.append("Selection scrolling must cancel stale same-turn requests before scheduling the latest caret scroll")
 
+# Prefer the already-pushed IME snapshot after local text edits, but retain
+# the synchronous query as a correctness fallback if the parent has not yet
+# received a newer sequence.
+require("handler_h",
+        "bool SynchronizeTextInputState(bool aNotifyInputDelegate = false,\\n                                 bool aUsePushedState = false,\\n                                 bool aFallbackToQuery = false);",
+        "TextInputHandler lacks the guarded pushed-state synchronization mode")
+sync_start = src["editable"].find("bool TextInputHandler::SynchronizeTextInputState(")
+sync_end = src["editable"].find("\\n}", sync_start) if sync_start >= 0 else -1
+if sync_start < 0 or sync_end < 0:
+    errors.append("TextInputHandler synchronization implementation could not be located")
+else:
+    sync_body = src["editable"][sync_start:sync_end]
+    pushed_lookup = sync_body.find("NewerPushedTextInputState()")
+    fallback_guard = sync_body.find("if (!aFallbackToQuery)")
+    fallback_switch = sync_body.find("aUsePushedState = false;")
+    query_fallback = sync_body.find("QueryNativeTextInput(NativeTextInputRequest(), reply)")
+    if min(pushed_lookup, fallback_guard, fallback_switch, query_fallback) < 0 or not (pushed_lookup < fallback_guard < fallback_switch < query_fallback):
+        errors.append("Pushed-state synchronization must fall back to the synchronous query only when no newer snapshot exists")
+
+for start, end, label in [(insert_text_start, insert_text_end, "committed text"), (marked_text_start, marked_text_end, "IME marked text")]:
+    if start >= 0 and end >= 0:
+        body = src["editable"][start:end]
+        if "handler->SynchronizeTextInputState(false, true, true);" not in body:
+            errors.append(f"{label} updates must prefer a newer pushed state with synchronous fallback")
+
 # Dynamic-toolbar min-height is part of the 0.24.3 iOS baseline and must
 # survive the Run 40 patch overlay in both IPC directions.
 require("child_h", "const mozilla::ScreenIntCoord& aMinHeight);",
