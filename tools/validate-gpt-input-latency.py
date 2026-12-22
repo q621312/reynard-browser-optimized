@@ -189,6 +189,22 @@ require("editable", "mEditable.mPendingSelectionGeometryRefresh",
 require("editable", "inModes:@[ NSRunLoopCommonModes ]",
         "Selection refresh is not deferred to the common run loop")
 
+# Coalesced selection geometry refresh must release its pending latch before
+# checking focus or refreshing UI. Otherwise a transient focus change can leave
+# the latch stuck and suppress every later input/selection refresh.
+geometry_refresh_start = src["editable"].find(
+    "- (void)applySelectionGeometryChange {"
+)
+geometry_refresh_end = src["editable"].find("\n}", geometry_refresh_start) if geometry_refresh_start >= 0 else -1
+if geometry_refresh_start < 0 or geometry_refresh_end < 0:
+    errors.append("Coalesced selection geometry refresh implementation is missing")
+else:
+    geometry_refresh_body = src["editable"][geometry_refresh_start:geometry_refresh_end]
+    latch_reset = geometry_refresh_body.find("mEditable.mPendingSelectionGeometryRefresh = NO;")
+    focus_guard = geometry_refresh_body.find("if (![self isTextSelectable] || ![self isFirstResponder])")
+    if latch_reset < 0 or focus_guard < 0 or latch_reset > focus_guard:
+        errors.append("Selection geometry refresh must clear its pending latch before any early-return focus/selectability guard")
+
 # Keep UIKit text drag/drop state references aligned with the upstream state struct.
 require("editable_h", "id<UIDropSession> mTextDropSession;",
         "GeckoEditableState text-drop session member is missing")
