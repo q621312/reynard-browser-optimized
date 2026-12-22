@@ -351,6 +351,25 @@ else:
     if "if ([self isEditable] && widget == mGeckoChild) {\n    mGeckoChild->DismissSoftwareKeyboard();" not in dismissal_body:
         errors.append("Keyboard dismissal must be restricted to the editable, currently focused Gecko widget")
 
+# Resolve the actual focused descendant before querying its PresShell.
+# The blur fast path operates on ContentEventHandler::mDocument, so this
+# routing must continue to target an iframe's document rather than the top-level
+# document when focus is inside a descendant browsing context.
+recv_query_start = src["child"].find(
+    "mozilla::ipc::IPCResult BrowserChild::RecvQueryNativeTextInput("
+)
+recv_query_end = src["child"].find("\\n}", recv_query_start) if recv_query_start >= 0 else -1
+if recv_query_start < 0 or recv_query_end < 0:
+    errors.append("BrowserChild native text-input query receiver could not be located")
+else:
+    recv_query_body = src["child"][recv_query_start:recv_query_end]
+    focused_descendant = recv_query_body.find("nsFocusManager::GetFocusedDescendant(")
+    include_descendants = recv_query_body.find("nsFocusManager::eIncludeAllDescendants", focused_descendant)
+    focused_document = recv_query_body.find("document = focusedWindow->GetDoc();", focused_descendant)
+    pres_shell = recv_query_body.find("document ? document->GetPresShell() : nullptr;")
+    if min(focused_descendant, include_descendants, focused_document, pres_shell) < 0 or not (focused_descendant < include_descendants < focused_document < pres_shell):
+        errors.append("Native text-input queries must resolve the focused iframe document before obtaining its PresShell")
+
 # Blur does not consume text selection or geometry. Dispatch it before
 # InitCommon: that path flushes layout and resolves selection roots, neither of
 # which is needed to clear the focused window.
