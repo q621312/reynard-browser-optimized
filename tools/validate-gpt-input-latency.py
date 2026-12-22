@@ -325,6 +325,20 @@ insert_text_start = src["editable"].find("- (void)insertText:(NSString*)aText {"
 insert_text_end = src["editable"].find("\n}", insert_text_start) if insert_text_start >= 0 else -1
 marked_text_start = src["editable"].find("- (void)setAttributedMarkedText:(NSAttributedString*)aText")
 marked_text_end = src["editable"].find("\n}", marked_text_start) if marked_text_start >= 0 else -1
+pushed_start = src["editable"].find(
+    "Maybe<NativeTextInputReply> TextInputHandler::NewerPushedTextInputState()"
+)
+pushed_end = src["editable"].find("\\n}", pushed_start) if pushed_start >= 0 else -1
+if pushed_start < 0 or pushed_end < 0:
+    errors.append("Newer pushed text-input snapshot lookup could not be located")
+else:
+    pushed_body = src["editable"][pushed_start:pushed_end]
+    missing_snapshot = pushed_body.find("if (!latest ||")
+    empty_result = pushed_body.find("return Nothing();")
+    valid_snapshot = pushed_body.find("return Some(*latest);")
+    if min(missing_snapshot, empty_result, valid_snapshot) < 0 or not (missing_snapshot < empty_result < valid_snapshot):
+        errors.append("Missing or stale pushed snapshots must trigger the synchronous query fallback")
+
 for start, end, label in [(insert_text_start, insert_text_end, "committed text"), (marked_text_start, marked_text_end, "IME marked text")]:
     if start < 0 or end < 0:
         errors.append(f"{label} update method could not be located")
