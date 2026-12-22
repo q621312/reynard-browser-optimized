@@ -1,28 +1,13 @@
 diff --git a/widget/uikit/GeckoEditableSupport.mm b/widget/uikit/GeckoEditableSupport.mm
 --- a/widget/uikit/GeckoEditableSupport.mm
 +++ b/widget/uikit/GeckoEditableSupport.mm
-@@ -2931,8 +2931,8 @@
- - (void)insertText:(NSString*)aText {
-   RefPtr<widget::TextInputHandler> handler = [self textHandler];
+@@ -2933,3 +2933,3 @@
    if (handler && handler->InsertText(aText)) {
 -    handler->SynchronizeTextInputState();
 +    handler->SynchronizeTextInputState(false, true, true);
      [self scheduleSelectionScroll];
-     [self selectionGeometryChanged];
-   }
-@@ -3239,15 +3239,15 @@
- - (void)setAttributedMarkedText:(NSAttributedString*)aText
-                   selectedRange:(NSRange)aRange {
-   RefPtr<widget::TextInputHandler> handler = [self textHandler];
-   if (!handler) {
-     return;
-   }
-
-   RefPtr<TextRangeArray> styles =
-       CompositionStyles(aText, self.markedTextStyle, self.traitCollection);
+@@ -3248,3 +3248,3 @@
    if (handler->SetMarkedText(aText.string, aRange, styles)) {
 -    handler->SynchronizeTextInputState();
 +    handler->SynchronizeTextInputState(false, true, true);
      [self scheduleSelectionScroll];
-     [self selectionGeometryChanged];
-   }
