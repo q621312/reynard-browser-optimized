@@ -34,7 +34,7 @@ def mutate_case(temp, rel, old, new, label):
     target = temp / "engine/firefox" / rel
     data = target.read_text()
     count = data.count(old)
-    expected_count = 2 if label == "text input scroll request coalescing" else 1
+    expected_count = 2 if label in ("text input scroll request coalescing", "post-edit pushed-state synchronization") else 1
     if count != expected_count:
         raise SystemExit(
             f"Mutation test setup failed for {label}: "
@@ -155,6 +155,14 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
          "handler->SynchronizeTextInputState();\n    [self scheduleSelectionScroll];\n    [self selectionGeometryChanged];",
          "handler->SynchronizeTextInputState();\n    [self scrollSelectionToVisible:NO];\n    [self selectionGeometryChanged];",
          "text input scroll request coalescing"),
+        ("widget/uikit/GeckoEditableSupport.mm",
+         "handler->SynchronizeTextInputState(false, true, true);",
+         "handler->SynchronizeTextInputState();",
+         "post-edit pushed-state synchronization"),
+        ("widget/uikit/GeckoEditableSupport.mm",
+         "aUsePushedState = false;",
+         "aUsePushedState = true;",
+         "pushed-state synchronous fallback"),
         ("widget/uikit/GeckoEditableSupport.mm",
          "if ([self isEditable] && widget == mGeckoChild) {\n    mGeckoChild->DismissSoftwareKeyboard();",
          "if ([self isEditable]) {\n    mGeckoChild->DismissSoftwareKeyboard();",
