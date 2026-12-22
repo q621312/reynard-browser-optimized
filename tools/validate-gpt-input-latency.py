@@ -536,7 +536,7 @@ else:
         errors.append("Position changes must not push a full text-input snapshot")
 
 pushed_branch_start = src["editable"].find(
-    "if (UsesPushedTextInputState() && !mSynchronizingNativeTextInputState &&\\n"
+    "if (UsesPushedTextInputState() && !mSynchronizingNativeTextInputState &&\n"
     "      mNativeTextInputStateDirty) {"
 )
 if pushed_branch_start < 0:
@@ -545,7 +545,7 @@ if pushed_branch_start < 0:
         "and leave dirty geometry for the Appearance-only refresh"
     )
 else:
-    pushed_branch_end = src["editable"].find("\\n  }", pushed_branch_start)
+    pushed_branch_end = src["editable"].find("\n  }", pushed_branch_start)
     if pushed_branch_end < 0:
         errors.append("Pushed-state synchronization block is unterminated")
     else:
