@@ -535,21 +535,23 @@ else:
     if "NotifyNativeTextInputStateChanged(true)" in position_body:
         errors.append("Position changes must not push a full text-input snapshot")
 
-pushed_branch = src["editable"].find(
-    "if (UsesPushedTextInputState() && !mSynchronizingNativeTextInputState"
+pushed_branch = re.search(
+    r"if \\(UsesPushedTextInputState\\(\\) && "
+    r"!mSynchronizingNativeTextInputState &&\\s*"
+    r"mNativeTextInputStateDirty\\) \\{(?P<body>.*?)\\n  \\}",
+    src["editable"], re.S
 )
-generic_geometry = src["editable"].find(
-    "if (mNativeTextInputState && mNativeTextInputGeometryDirty &&",
-    pushed_branch
-)
-if pushed_branch < 0 or generic_geometry < 0:
-    errors.append("Pushed-state path must fall through to the Appearance-only geometry refresh")
+if not pushed_branch:
+    errors.append(
+        "Pushed-state path must gate full synchronization on dirty text state "
+        "and leave dirty geometry for the Appearance-only refresh"
+    )
 else:
-    pushed_body = src["editable"][pushed_branch:generic_geometry]
-    if "return mNativeTextInputState.isSome()" in pushed_body:
-        errors.append("Pushed-state path must not return before refreshing dirty geometry")
-    if "mNativeTextInputStateDirty" not in pushed_body:
-        errors.append("Pushed-state path must synchronize newer text snapshots before geometry refresh")
+    pushed_body = pushed_branch.group("body")
+    if "SynchronizeTextInputState(true, true)" not in pushed_body:
+        errors.append("Dirty pushed text state must synchronize before geometry refresh")
+    if "return " in pushed_body:
+        errors.append("Pushed-state synchronization must not return before geometry refresh")
 
 if errors:
     print("GPT input latency source validation FAILED:")
