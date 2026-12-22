@@ -556,8 +556,8 @@ else:
         # only valid against a synchronized text/selection snapshot. On success,
         # execution must continue into the Appearance-only geometry refresh.
         failure_guard = (
-            "if (!SynchronizeTextInputState(true, true)) {\\n"
-            "      return nullptr;\\n"
+            "if (!SynchronizeTextInputState(true, true)) {\n"
+            "      return nullptr;\n"
             "    }"
         )
         if failure_guard not in pushed_body:
