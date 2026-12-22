@@ -125,6 +125,8 @@ index 000000000000..451b77273f8b
 +- (void)startAutoscroll:(CGPoint)aPoint;
 +- (void)cancelAutoscroll;
 +- (void)scrollSelectionToVisible:(BOOL)aAnimated;
++- (void)scheduleSelectionScroll;
++- (void)applyPendingSelectionScroll;
 +@end
 +
 +@protocol GeckoTextInteractionCommands <NSObject>
@@ -2457,6 +2459,20 @@ index 000000000000..451b77273f8b
 +  [self refreshSelectionUI];
 +}
 +
++- (void)scheduleSelectionScroll {
++  [NSObject cancelPreviousPerformRequestsWithTarget:self
++                                           selector:@selector(applyPendingSelectionScroll)
++                                             object:nil];
++  [self performSelector:@selector(applyPendingSelectionScroll)
++             withObject:nil
++             afterDelay:0
++                inModes:@[ NSRunLoopCommonModes ]];
++}
++
++- (void)applyPendingSelectionScroll {
++  [self scrollSelectionToVisible:NO];
++}
++
 +- (void)scrollSelectionToVisible:(BOOL)aAnimated {
 +  RefPtr<widget::TextInputHandler> handler = [self textHandler];
 +  if (!handler || [self isInteractingWithText]) {
@@ -2918,7 +2934,7 @@ index 000000000000..451b77273f8b
 +  RefPtr<widget::TextInputHandler> handler = [self textHandler];
 +  if (handler && handler->InsertText(aText)) {
 +    handler->SynchronizeTextInputState();
-+    [self scrollSelectionToVisible:NO];
++    [self scheduleSelectionScroll];
 +    [self selectionGeometryChanged];
 +  }
 +}
@@ -3227,7 +3243,7 @@ index 000000000000..451b77273f8b
 +      CompositionStyles(aText, self.markedTextStyle, self.traitCollection);
 +  if (handler->SetMarkedText(aText.string, aRange, styles)) {
 +    handler->SynchronizeTextInputState();
-+    [self scrollSelectionToVisible:NO];
++    [self scheduleSelectionScroll];
 +    [self selectionGeometryChanged];
 +  }
 +}

@@ -309,6 +309,23 @@ require("parent", 'include "mozilla/widget/BackgroundColor.h"',
 require("ipdl", "async UpdateBackgroundColor(nscolor color);",
         "Background-color IPC contract is missing")
 
+# Coalesce selection-scroll IPC with the already coalesced geometry refresh.
+# Committed text and IME marked-text updates can arrive several times in one
+# run-loop turn; only the latest caret position needs a scroll request.
+insert_text_start = src["editable"].find("- (void)insertText:(NSString*)aText {")
+insert_text_end = src["editable"].find("\\n}", insert_text_start) if insert_text_start >= 0 else -1
+marked_text_start = src["editable"].find("- (void)setAttributedMarkedText:(NSAttributedString*)aText")
+marked_text_end = src["editable"].find("\\n}", marked_text_start) if marked_text_start >= 0 else -1
+for start, end, label in [(insert_text_start, insert_text_end, "committed text"), (marked_text_start, marked_text_end, "IME marked text")]:
+    if start < 0 or end < 0:
+        errors.append(f"{label} update method could not be located")
+        continue
+    body = src["editable"][start:end]
+    if "[self scheduleSelectionScroll];" not in body or "[self scrollSelectionToVisible:NO];" in body:
+        errors.append(f"{label} updates must defer and coalesce selection scrolling")
+if "cancelPreviousPerformRequestsWithTarget:self" not in src["editable"] or "@selector(applyPendingSelectionScroll)" not in src["editable"]:
+    errors.append("Selection scrolling must cancel stale same-turn requests before scheduling the latest caret scroll")
+
 # Dynamic-toolbar min-height is part of the 0.24.3 iOS baseline and must
 # survive the Run 40 patch overlay in both IPC directions.
 require("child_h", "const mozilla::ScreenIntCoord& aMinHeight);",
