@@ -21,6 +21,7 @@ relative = [
     "widget/uikit/GeckoEditableSupport.h",
     "widget/uikit/GeckoTextDragSupport.mm",
     "widget/NativeTextInput.h",
+    "dom/events/ContentEventHandler.cpp",
 ]
 
 def run(root):
@@ -70,6 +71,10 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
          "if (aRequest.mQuery == NativeTextInputQuery::BlurFocusedInput) {\n    return SendQueryNativeTextInput(aRequest, &aReply) && aReply.mSucceeded;\n  }",
          "if (false) {\n    return SendQueryNativeTextInput(aRequest, &aReply) && aReply.mSucceeded;\n  }",
          "blur query geometry fast path"),
+        ("dom/events/ContentEventHandler.cpp",
+         "focusManager->ClearFocus(window);\\n    aReply.mSucceeded = true;\\n    return NS_OK;",
+         "focusManager->ClearFocus(window);\\n    aReply.mSucceeded = true;\\n    return NS_ERROR_FAILURE;",
+         "blur query must complete before selection initialization"),
         ("dom/ipc/BrowserParent.cpp",
          "const bool waitingForReply = aEvent.IsWaitingReplyFromRemoteProcess();",
          "const bool waitingForReply_REMOVED = aEvent.IsWaitingReplyFromRemoteProcess();",
