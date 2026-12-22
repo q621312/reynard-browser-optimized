@@ -649,7 +649,14 @@ index 000000000000..451b77273f8b
 +    return &mNativeTextInputState.ref();
 +  }
 +
-+  return pushed.mSucceeded && pushed.mSelectable ? &pushed : nullptr;
++  // A newer unsuccessful or non-selectable snapshot invalidates the cached
++  // editable state; it is not equivalent to having no newer snapshot.
++  if (!pushed.mSucceeded || !pushed.mSelectable) {
++    mNativeTextInputState.reset();
++    return nullptr;
++  }
++
++  return &pushed;
 +}
 +
 +bool TextInputHandler::SynchronizeTextInputState(bool aNotifyInputDelegate,
