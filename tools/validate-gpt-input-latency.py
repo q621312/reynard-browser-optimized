@@ -507,6 +507,50 @@ require("puppet", "NotifyNativeTextInputStateChanged",
 require("child_h", "void NotifyNativeTextInputStateChanged(bool aHasFocus);",
         "BrowserChild IME notification declaration is missing")
 
+# Position-only changes use the existing geometry notification rather than
+# rebuilding and pushing the complete text/selection snapshot.
+position_start = src["child"].find(
+    "void BrowserChild::NotifyNativeTextInputPositionChanged()"
+)
+position_end = src["child"].find("\n}", position_start) if position_start >= 0 else -1
+if position_start < 0 or position_end < 0:
+    errors.append("BrowserChild position-only notification method is missing")
+else:
+    position_body = src["child"][position_start:position_end]
+    if "SendNativeTextInputPositionChanged();" not in position_body:
+        errors.append("Position-only notification must use the existing position IPC")
+    if "IsEditable()" in position_body:
+        errors.append("Position-only notification must also be available for editable inputs")
+
+puppet_position_start = src["puppet"].find(
+    "nsresult PuppetWidget::NotifyIMEOfPositionChange("
+)
+puppet_position_end = src["puppet"].find("\n}", puppet_position_start) if puppet_position_start >= 0 else -1
+if puppet_position_start < 0 or puppet_position_end < 0:
+    errors.append("PuppetWidget position-change handler could not be located")
+else:
+    position_body = src["puppet"][puppet_position_start:puppet_position_end]
+    if "NotifyNativeTextInputPositionChanged()" not in position_body:
+        errors.append("Position changes must use the geometry-only notification path")
+    if "NotifyNativeTextInputStateChanged(true)" in position_body:
+        errors.append("Position changes must not push a full text-input snapshot")
+
+pushed_branch = src["editable"].find(
+    "if (UsesPushedTextInputState() && !mSynchronizingNativeTextInputState"
+)
+generic_geometry = src["editable"].find(
+    "if (mNativeTextInputState && mNativeTextInputGeometryDirty &&",
+    pushed_branch
+)
+if pushed_branch < 0 or generic_geometry < 0:
+    errors.append("Pushed-state path must fall through to the Appearance-only geometry refresh")
+else:
+    pushed_body = src["editable"][pushed_branch:generic_geometry]
+    if "return mNativeTextInputState.isSome()" in pushed_body:
+        errors.append("Pushed-state path must not return before refreshing dirty geometry")
+    if "mNativeTextInputStateDirty" not in pushed_body:
+        errors.append("Pushed-state path must synchronize newer text snapshots before geometry refresh")
+
 if errors:
     print("GPT input latency source validation FAILED:")
     for error in errors:

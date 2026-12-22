@@ -86,7 +86,7 @@ index 028fc5185bfc..e6474e141833 100644
    (void)SendOnEventNeedingAckHandled(aEvent.mMessage, 0u);
    return IPC_OK();
  }
-@@ -2643,6 +2683,79 @@ mozilla::ipc::IPCResult BrowserChild::RecvNormalPrioritySelectionEvent(
+@@ -2643,6 +2683,78 @@ mozilla::ipc::IPCResult BrowserChild::RecvNormalPrioritySelectionEvent(
    return RecvSelectionEvent(aEvent);
  }
  
@@ -100,8 +100,7 @@ index 028fc5185bfc..e6474e141833 100644
 +
 +void BrowserChild::NotifyNativeTextInputPositionChanged() {
 +#ifdef MOZ_WIDGET_UIKIT
-+  if (IPCOpen() && mPuppetWidget &&
-+      !mPuppetWidget->GetInputContext().mIMEState.IsEditable()) {
++  if (IPCOpen() && mPuppetWidget) {
 +    SendNativeTextInputPositionChanged();
 +  }
 +#endif

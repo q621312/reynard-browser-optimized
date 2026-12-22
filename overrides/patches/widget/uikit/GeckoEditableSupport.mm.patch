@@ -3,7 +3,7 @@ new file mode 100644
 index 000000000000..451b77273f8b
 --- /dev/null
 +++ b/widget/uikit/GeckoEditableSupport.mm
-@@ -0,0 +1,4553 @@
+@@ -0,0 +1,4546 @@
 +/* This Source Code Form is subject to the terms of the Mozilla Public
 + * License, v. 2.0. If a copy of the MPL was not distributed with this
 + * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
@@ -544,18 +544,11 @@ index 000000000000..451b77273f8b
 +                                          : nullptr;
 +  }
 +
-+  if (UsesPushedTextInputState() && !mSynchronizingNativeTextInputState) {
-+    const bool asyncScrolling =
-+        mNativeTextInputState &&
-+        mWidget->IsAsyncScrolling(mNativeTextInputState->mSelectionScrollers);
-+    const bool geometryDirty = mNativeTextInputGeometryDirty && !asyncScrolling;
-+    if ((mNativeTextInputStateDirty || geometryDirty) &&
-+        !SynchronizeTextInputState(true, true)) {
++  if (UsesPushedTextInputState() && !mSynchronizingNativeTextInputState &&
++      mNativeTextInputStateDirty) {
++    if (!SynchronizeTextInputState(true, true)) {
 +      return nullptr;
 +    }
-+
-+    return mNativeTextInputState.isSome() ? &mNativeTextInputState.ref()
-+                                          : nullptr;
 +  }
 +
 +  if (mNativeTextInputStateDirty && !mSynchronizingNativeTextInputState) {

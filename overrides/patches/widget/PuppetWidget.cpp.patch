@@ -2,7 +2,7 @@ diff --git a/widget/PuppetWidget.cpp b/widget/PuppetWidget.cpp
 index 9945348bd679..b781737fe2f2 100644
 --- a/widget/PuppetWidget.cpp
 +++ b/widget/PuppetWidget.cpp
-@@ -665,6 +665,18 @@ NativeIMEContext PuppetWidget::GetNativeIMEContext() {
+@@ -665,6 +665,30 @@ NativeIMEContext PuppetWidget::GetNativeIMEContext() {
    return mNativeIMEContext;
  }
  
@@ -14,6 +14,18 @@ index 9945348bd679..b781737fe2f2 100644
 +  }
 +
 +  browserChild->NotifyNativeTextInputStateChanged(aHasFocus);
++  return !!mBrowserChild;
++}
++#endif
+++
++#ifdef MOZ_WIDGET_UIKIT
++bool PuppetWidget::NotifyNativeTextInputPositionChanged() {
++  RefPtr<BrowserChild> browserChild = mBrowserChild;
++  if (!browserChild) {
++    return false;
++  }
++
++  browserChild->NotifyNativeTextInputPositionChanged();
 +  return !!mBrowserChild;
 +}
 +#endif
@@ -66,7 +78,7 @@ index 9945348bd679..b781737fe2f2 100644
    }
 +
 +#ifdef MOZ_WIDGET_UIKIT
-+  if (!NotifyNativeTextInputStateChanged(true)) {
++  if (!NotifyNativeTextInputPositionChanged()) {
 +    return NS_ERROR_FAILURE;
 +  }
 +#endif
