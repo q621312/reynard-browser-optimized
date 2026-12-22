@@ -50,7 +50,7 @@ index 5d54b2e78da4..719ad38d4482 100644
      // Although mAlternativeCharCodes contains only 3 items at most and each
      // item is small, but let's assign it only when we actually store the data
      // for avoiding unnecessary allocation.
-@@ -3300,6 +3360,101 @@ bool BrowserParent::HandleQueryContentEvent(WidgetQueryContentEvent& aEvent) {
+@@ -3300,6 +3366,107 @@ bool BrowserParent::HandleQueryContentEvent(WidgetQueryContentEvent& aEvent) {
    return true;
  }
  
@@ -158,7 +158,7 @@ index 5d54b2e78da4..719ad38d4482 100644
  bool BrowserParent::SendCompositionEvent(WidgetCompositionEvent& aEvent,
                                           uint32_t aCompositionId) {
    if (mIsDestroyed) {
-@@ -3317,9 +3472,15 @@ bool BrowserParent::SendCompositionEvent(WidgetCompositionEvent& aEvent,
+@@ -3317,9 +3478,15 @@ bool BrowserParent::SendCompositionEvent(WidgetCompositionEvent& aEvent,
      return true;
    }
  
@@ -174,7 +174,7 @@ index 5d54b2e78da4..719ad38d4482 100644
    if (NS_WARN_IF(!ret)) {
      return false;
    }
-@@ -3336,14 +3497,20 @@ bool BrowserParent::SendSelectionEvent(WidgetSelectionEvent& aEvent) {
+@@ -3336,14 +3503,20 @@ bool BrowserParent::SendSelectionEvent(WidgetSelectionEvent& aEvent) {
      return true;
    }
    mContentCache.OnSelectionEvent(aEvent);
@@ -196,7 +196,7 @@ index 5d54b2e78da4..719ad38d4482 100644
    return true;
  }
  
-@@ -3359,6 +3526,14 @@ bool BrowserParent::SendSimpleContentCommandEvent(
+@@ -3359,6 +3532,14 @@ bool BrowserParent::SendSimpleContentCommandEvent(
      return false;
    }
    mContentCache.OnContentCommandEvent(aEvent);
@@ -211,7 +211,7 @@ index 5d54b2e78da4..719ad38d4482 100644
    return Manager()->IsInputPriorityEventEnabled()
               ? PBrowserParent::SendSimpleContentCommandEvent(aEvent.mMessage)
               : PBrowserParent::SendNormalPrioritySimpleContentCommandEvent(
-@@ -3370,10 +3545,15 @@ bool BrowserParent::SendInsertText(const WidgetContentCommandEvent& aEvent) {
+@@ -3370,10 +3551,15 @@ bool BrowserParent::SendInsertText(const WidgetContentCommandEvent& aEvent) {
      return false;
    }
    mContentCache.OnContentCommandEvent(aEvent);
@@ -227,7 +227,7 @@ index 5d54b2e78da4..719ad38d4482 100644
  }
  
  bool BrowserParent::SendReplaceText(const WidgetContentCommandEvent& aEvent) {
-@@ -3534,7 +3714,20 @@ mozilla::ipc::IPCResult BrowserParent::RecvGetInputContext(
+@@ -3534,7 +3720,20 @@ mozilla::ipc::IPCResult BrowserParent::RecvGetInputContext(
  
  mozilla::ipc::IPCResult BrowserParent::RecvSetInputContext(
      const InputContext& aContext, const InputContextAction& aAction) {
