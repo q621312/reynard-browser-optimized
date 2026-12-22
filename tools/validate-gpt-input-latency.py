@@ -350,6 +350,11 @@ else:
     if "if ([self isEditable] && widget == mGeckoChild) {\n    mGeckoChild->DismissSoftwareKeyboard();" not in dismissal_body:
         errors.append("Keyboard dismissal must be restricted to the editable, currently focused Gecko widget")
 
+# Blur does not consume geometry. Keep it off the widget-offset and
+# coordinate-transform path while preserving the synchronous Gecko dispatch.
+require("parent", r"bool BrowserParent::QueryNativeTextInput\\(const NativeTextInputRequest& aRequest,\\s*NativeTextInputReply& aReply\\) \\{\\s*// Blur requests carry no geometry\\..*?return SendQueryNativeTextInput\\(aRequest, &aReply\\) && aReply\\.mSucceeded;\\s*\\}\\s*const Maybe<LayoutDeviceIntPoint> offset = NativeTextInputOffset\\(\\);",
+        "BlurFocusedInput must bypass unused widget-offset and geometry transforms", regex=True)
+
 # IPC contracts and editing correctness.
 for token, message in [
     ("async NativeTextInputStateChanged(NativeTextInputReply state)", "State updates are not asynchronous"),
