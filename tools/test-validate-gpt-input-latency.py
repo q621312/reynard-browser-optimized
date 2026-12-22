@@ -164,12 +164,12 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
          "NativeTextInputRequest request;\n    request.mQuery = NativeTextInputQuery::BlurFocusedInput;",
          "keyboard dismissal must finalize active IME composition"),
         ("widget/uikit/GeckoEditableSupport.mm",
-         "if (handler && handler->InsertText(aText)) {\n    handler->SynchronizeTextInputState();\n    [self scrollSelectionToVisible:NO];\n    [self selectionGeometryChanged];",
-         "if (handler && handler->InsertText(aText)) {\n    handler->SynchronizeTextInputState();\n    [self scrollSelectionToVisible:NO];\n    [self refreshSelectionUI];",
+         "if (handler && handler->InsertText(aText)) {\n    handler->SynchronizeTextInputState();\n    [self scheduleSelectionScroll];\n    [self selectionGeometryChanged];",
+         "if (handler && handler->InsertText(aText)) {\n    handler->SynchronizeTextInputState();\n    [self scheduleSelectionScroll];\n    [self refreshSelectionUI];",
          "per-keystroke committed-text selection refresh"),
         ("widget/uikit/GeckoEditableSupport.mm",
-         "if (handler->SetMarkedText(aText.string, aRange, styles)) {\n    handler->SynchronizeTextInputState();\n    [self scrollSelectionToVisible:NO];\n    [self selectionGeometryChanged];",
-         "if (handler->SetMarkedText(aText.string, aRange, styles)) {\n    handler->SynchronizeTextInputState();\n    [self scrollSelectionToVisible:NO];\n    [self refreshSelectionUI];",
+         "if (handler->SetMarkedText(aText.string, aRange, styles)) {\n    handler->SynchronizeTextInputState();\n    [self scheduleSelectionScroll];\n    [self selectionGeometryChanged];",
+         "if (handler->SetMarkedText(aText.string, aRange, styles)) {\n    handler->SynchronizeTextInputState();\n    [self scheduleSelectionScroll];\n    [self refreshSelectionUI];",
          "per-keystroke IME composition selection refresh"),
     ]
     for rel, old, new, label in cases:
