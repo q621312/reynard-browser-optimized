@@ -116,7 +116,7 @@ else:
 # BrowserChild sequence counters are local to each content actor, so comparing
 # sequence values across tabs can otherwise resurrect an older tab's state.
 focus_invalidation = re.search(
-    r"void TextInputHandler::InvalidateTextInputState\(bool aFocusChanged\) \{(?P<body>.*?)\n  \}\n\nvoid TextInputHandler::InvalidateTextInputGeometry",
+    r"void TextInputHandler::InvalidateTextInputState\(bool aFocusChanged\) \{(?P<body>.*?)\n\}\n\nvoid TextInputHandler::InvalidateTextInputGeometry",
     src["editable"], re.S
 )
 if not focus_invalidation or "mNativeTextInputState.reset();" not in focus_invalidation.group("body"):
