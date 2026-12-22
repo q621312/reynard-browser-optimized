@@ -326,14 +326,12 @@ require("ipdl", "ScreenIntCoord minHeight);",
 # Keyboard dismissal must target the currently focused Gecko widget. Keep the
 # composition-finalization and blur ordering explicit: dismissing a software
 # keyboard while an IME composition is active must not strand marked text.
-dismiss = re.search(
-    r"- \\(void\\)dismissSoftwareKeyboard \\{.*?\\n\\+\\}",
-    src["editable"], re.S
-)
-if not dismiss:
+dismiss_start = src["editable"].find("- (void)dismissSoftwareKeyboard {")
+dismiss_end = src["editable"].find("\n}", dismiss_start) if dismiss_start >= 0 else -1
+if dismiss_start < 0 or dismiss_end < 0:
     errors.append("ChildView dismissSoftwareKeyboard implementation is missing")
 else:
-    dismiss_body = dismiss.group(0)
+    dismiss_body = src["editable"][dismiss_start:dismiss_end]
     unmark = dismiss_body.find("[self unmarkText];")
     blur = dismiss_body.find("request.mQuery = NativeTextInputQuery::BlurFocusedInput;")
     cancel = dismiss_body.find("[self cancelResponderBlur];")
@@ -341,17 +339,15 @@ else:
     if min(unmark, blur, cancel, resign) < 0 or not (unmark < blur < cancel < resign):
         errors.append("Keyboard dismissal must finalize marked text, dispatch Gecko blur, cancel pending blur, then resign first responder")
 
-keyboard_dismissal = re.search(
-    r"- \\(void\\)keyboardDidRequestDismissal:\\(NSNotification\\*\\)aNotification \\{.*?\\n\\+\\}",
-    src["editable"], re.S
-)
-if not keyboard_dismissal:
+keyboard_dismissal_start = src["editable"].find("- (void)keyboardDidRequestDismissal:(NSNotification*)aNotification {")
+keyboard_dismissal_end = src["editable"].find("\n}", keyboard_dismissal_start) if keyboard_dismissal_start >= 0 else -1
+if keyboard_dismissal_start < 0 or keyboard_dismissal_end < 0:
     errors.append("ChildView keyboardDidRequestDismissal implementation is missing")
 else:
-    dismissal_body = keyboard_dismissal.group(0)
+    dismissal_body = src["editable"][keyboard_dismissal_start:keyboard_dismissal_end]
     if "dom::BrowserParent::GetFocused()" not in dismissal_body or "browser->GetTextInputHandlingWidget()" not in dismissal_body:
         errors.append("Keyboard dismissal must resolve the focused BrowserParent widget")
-    if not re.search(r"if \\(\\[self isEditable\\] && widget == mGeckoChild\\) \\{\\s*mGeckoChild->DismissSoftwareKeyboard\\(\\);", dismissal_body):
+    if "if ([self isEditable] && widget == mGeckoChild) {\n    mGeckoChild->DismissSoftwareKeyboard();" not in dismissal_body:
         errors.append("Keyboard dismissal must be restricted to the editable, currently focused Gecko widget")
 
 # IPC contracts and editing correctness.
