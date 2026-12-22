@@ -1,0 +1,19 @@
+diff --git a/dom/events/ContentEventHandler.cpp b/dom/events/ContentEventHandler.cpp
+--- a/dom/events/ContentEventHandler.cpp
++++ b/dom/events/ContentEventHandler.cpp
+@@ -616,5 +616,14 @@ nsresult ContentEventHandler::QueryNativeTextInput(
+     const NativeTextInputRequest& aRequest, NativeTextInputReply& aReply) {
+   aReply = NativeTextInputReply();
++  // Blur only needs the focused window. Do not initialize selection state,
++  // flush layout, or prepare text geometry for a request with no geometry.
++  if (aRequest.mQuery == NativeTextInputQuery::BlurFocusedInput) {
++    RefPtr<nsFocusManager> focusManager = nsFocusManager::GetFocusManager();
++    nsCOMPtr<nsPIDOMWindowOuter> window =
++        mDocument ? mDocument->GetWindow() : nullptr;
++    NS_ENSURE_TRUE(focusManager && window, NS_ERROR_NOT_AVAILABLE);
++    focusManager->ClearFocus(window);
++    aReply.mSucceeded = true;
++    return NS_OK;
++  }
+   nsresult rv = InitCommon(eQuerySelectedText);
+   NS_ENSURE_SUCCESS(rv, rv);
