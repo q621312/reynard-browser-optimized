@@ -313,9 +313,9 @@ require("ipdl", "async UpdateBackgroundColor(nscolor color);",
 # Committed text and IME marked-text updates can arrive several times in one
 # run-loop turn; only the latest caret position needs a scroll request.
 insert_text_start = src["editable"].find("- (void)insertText:(NSString*)aText {")
-insert_text_end = src["editable"].find("\\n}", insert_text_start) if insert_text_start >= 0 else -1
+insert_text_end = src["editable"].find("\n}", insert_text_start) if insert_text_start >= 0 else -1
 marked_text_start = src["editable"].find("- (void)setAttributedMarkedText:(NSAttributedString*)aText")
-marked_text_end = src["editable"].find("\\n}", marked_text_start) if marked_text_start >= 0 else -1
+marked_text_end = src["editable"].find("\n}", marked_text_start) if marked_text_start >= 0 else -1
 for start, end, label in [(insert_text_start, insert_text_end, "committed text"), (marked_text_start, marked_text_end, "IME marked text")]:
     if start < 0 or end < 0:
         errors.append(f"{label} update method could not be located")
