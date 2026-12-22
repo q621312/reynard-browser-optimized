@@ -323,6 +323,37 @@ require("parent", "widget->GetDynamicToolbarMinHeight()",
 require("ipdl", "ScreenIntCoord minHeight);",
         "Dynamic-toolbar IPC contract lacks the minimum-height argument")
 
+# Keyboard dismissal must target the currently focused Gecko widget. Keep the
+# composition-finalization and blur ordering explicit: dismissing a software
+# keyboard while an IME composition is active must not strand marked text.
+dismiss = re.search(
+    r"- \\(void\\)dismissSoftwareKeyboard \\{.*?\\n\\+\\}",
+    src["editable"], re.S
+)
+if not dismiss:
+    errors.append("ChildView dismissSoftwareKeyboard implementation is missing")
+else:
+    dismiss_body = dismiss.group(0)
+    unmark = dismiss_body.find("[self unmarkText];")
+    blur = dismiss_body.find("request.mQuery = NativeTextInputQuery::BlurFocusedInput;")
+    cancel = dismiss_body.find("[self cancelResponderBlur];")
+    resign = dismiss_body.find("[self resignFirstResponder];")
+    if min(unmark, blur, cancel, resign) < 0 or not (unmark < blur < cancel < resign):
+        errors.append("Keyboard dismissal must finalize marked text, dispatch Gecko blur, cancel pending blur, then resign first responder")
+
+keyboard_dismissal = re.search(
+    r"- \\(void\\)keyboardDidRequestDismissal:\\(NSNotification\\*\\)aNotification \\{.*?\\n\\+\\}",
+    src["editable"], re.S
+)
+if not keyboard_dismissal:
+    errors.append("ChildView keyboardDidRequestDismissal implementation is missing")
+else:
+    dismissal_body = keyboard_dismissal.group(0)
+    if "dom::BrowserParent::GetFocused()" not in dismissal_body or "browser->GetTextInputHandlingWidget()" not in dismissal_body:
+        errors.append("Keyboard dismissal must resolve the focused BrowserParent widget")
+    if not re.search(r"if \\(\\[self isEditable\\] && widget == mGeckoChild\\) \\{\\s*mGeckoChild->DismissSoftwareKeyboard\\(\\);", dismissal_body):
+        errors.append("Keyboard dismissal must be restricted to the editable, currently focused Gecko widget")
+
 # IPC contracts and editing correctness.
 for token, message in [
     ("async NativeTextInputStateChanged(NativeTextInputReply state)", "State updates are not asynchronous"),
