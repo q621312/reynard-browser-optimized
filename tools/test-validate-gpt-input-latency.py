@@ -167,6 +167,10 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
          "if (!latest ||\n      (mNativeTextInputState &&\n       latest == &mNativeTextInputState.ref())) {\n    return Nothing();",
          "if (latest ||\n      (mNativeTextInputState &&\n       latest == &mNativeTextInputState.ref())) {\n    return Nothing();",
          "missing pushed snapshot must trigger synchronous fallback"),
+        ("widget/uikit/GeckoEditableSupport.mm",
+         "if (!pushed.mSucceeded || !pushed.mSelectable) {\n    mNativeTextInputState.reset();\n    return nullptr;\n  }",
+         "if (!pushed.mSucceeded || !pushed.mSelectable) {\n    return nullptr;\n  }",
+         "newer invalid pushed snapshot cache invalidation"),
 
         ("widget/uikit/GeckoEditableSupport.mm",
          "if ([self isEditable] && widget == mGeckoChild) {\n    mGeckoChild->DismissSoftwareKeyboard();",
