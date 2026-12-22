@@ -63,7 +63,8 @@ index 5073da48f88c..5402db0d0acf 100644
 +  void InvalidateTextInputGeometry();
 +  const NativeTextInputReply* NativeTextInputState();
 +  bool SynchronizeTextInputState(bool aNotifyInputDelegate = false,
-+                                 bool aUsePushedState = false);
++                                 bool aUsePushedState = false,
++                                 bool aFallbackToQuery = false);
 +
 +  bool TextLength(uint32_t& aLength);
 +  bool TextInRange(const NSRange& aRange, nsString& aText);
