@@ -13,7 +13,7 @@ index 5073da48f88c..5402db0d0acf 100644
  #include "mozilla/widget/IMEData.h"
  #include "nsCOMPtr.h"
 +#include "nsTArray.h"
-+#include "nsWeakReference.h"
++#include "mozilla/dom/ipc/IdType.h"
  
  class nsWindow;
 +@class WebEvent;
@@ -135,7 +135,7 @@ index 5073da48f88c..5402db0d0acf 100644
 +  RefPtr<TextRangeArray> mMarkedTextStyles;
 +
 +  Maybe<NativeTextInputReply> mNativeTextInputState;
-+  nsWeakPtr mNativeTextInputStateBrowser;
++  Maybe<dom::TabId> mNativeTextInputStateBrowserTabId;
 +  uint64_t mNativeTextInputFocusGeneration = 0;
 +  bool mNativeTextInputStateDirty = true;
 +  bool mNativeTextInputGeometryDirty = true;
