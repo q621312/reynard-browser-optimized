@@ -224,6 +224,10 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
          "if (handler->SetMarkedText(aText.string, aRange, styles)) {\n    handler->SynchronizeTextInputState(false, true, true);\n    [self scheduleSelectionScroll];\n    [self selectionGeometryChanged];",
          "if (handler->SetMarkedText(aText.string, aRange, styles)) {\n    handler->SynchronizeTextInputState(false, true, true);\n    [self scheduleSelectionScroll];\n    [self refreshSelectionUI];",
          "per-keystroke IME composition selection refresh"),
+        ("widget/uikit/GeckoEditableSupport.mm",
+         "- (void)applySelectionGeometryChange {\n  mEditable.mPendingSelectionGeometryRefresh = NO;",
+         "- (void)applySelectionGeometryChange {\n  mEditable.mPendingSelectionGeometryRefresh = YES;",
+         "coalesced geometry refresh must release its pending latch"),
     ]
     for case_index, (rel, old, new, label) in enumerate(cases):
         case_dir = temp / ("case-" + str(case_index))
