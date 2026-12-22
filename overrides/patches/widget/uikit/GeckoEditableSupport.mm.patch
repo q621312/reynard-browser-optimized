@@ -640,7 +640,8 @@ index 000000000000..451b77273f8b
 +}
 +
 +bool TextInputHandler::SynchronizeTextInputState(bool aNotifyInputDelegate,
-+                                                 bool aUsePushedState) {
++                                                 bool aUsePushedState,
++                                                 bool aFallbackToQuery) {
 +  if (mSynchronizingNativeTextInputState) {
 +    mNativeTextInputStateDirty = true;
 +    return false;
