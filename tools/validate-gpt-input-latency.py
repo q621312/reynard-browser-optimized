@@ -358,7 +358,7 @@ else:
 recv_query_start = src["child"].find(
     "mozilla::ipc::IPCResult BrowserChild::RecvQueryNativeTextInput("
 )
-recv_query_end = src["child"].find("\\n}", recv_query_start) if recv_query_start >= 0 else -1
+recv_query_end = src["child"].find("\n}", recv_query_start) if recv_query_start >= 0 else -1
 if recv_query_start < 0 or recv_query_end < 0:
     errors.append("BrowserChild native text-input query receiver could not be located")
 else:
