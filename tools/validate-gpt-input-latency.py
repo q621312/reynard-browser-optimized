@@ -21,6 +21,7 @@ paths = {
     "editable_h": root / "widget/uikit/GeckoEditableSupport.h",
     "text_drag": root / "widget/uikit/GeckoTextDragSupport.mm",
     "native": root / "widget/NativeTextInput.h",
+    "content_event": root / "dom/events/ContentEventHandler.cpp",
 }
 missing = [f"{name}: {path}" for name, path in paths.items() if not path.is_file()]
 if missing:
@@ -349,6 +350,18 @@ else:
         errors.append("Keyboard dismissal must resolve the focused BrowserParent widget")
     if "if ([self isEditable] && widget == mGeckoChild) {\n    mGeckoChild->DismissSoftwareKeyboard();" not in dismissal_body:
         errors.append("Keyboard dismissal must be restricted to the editable, currently focused Gecko widget")
+
+# Blur does not consume text selection or geometry. Dispatch it before
+# InitCommon: that path flushes layout and resolves selection roots, neither of
+# which is needed to clear the focused window.
+blur_handler_start = src["content_event"].find("nsresult ContentEventHandler::QueryNativeTextInput(")
+blur_handler_fast = src["content_event"].find("if (aRequest.mQuery == NativeTextInputQuery::BlurFocusedInput) {", blur_handler_start)
+blur_handler_clear = src["content_event"].find("focusManager->ClearFocus(window);", blur_handler_fast)
+blur_handler_success = src["content_event"].find("aReply.mSucceeded = true;", blur_handler_fast)
+blur_handler_return = src["content_event"].find("return NS_OK;", blur_handler_fast)
+blur_handler_init = src["content_event"].find("nsresult rv = InitCommon(eQuerySelectedText);", blur_handler_start)
+if min(blur_handler_start, blur_handler_fast, blur_handler_clear, blur_handler_success, blur_handler_return, blur_handler_init) < 0 or not (blur_handler_start < blur_handler_fast < blur_handler_clear < blur_handler_success < blur_handler_return < blur_handler_init):
+    errors.append("BlurFocusedInput must clear the focused window and return before selection initialization/layout flush")
 
 # Blur does not consume geometry. Keep it off the widget-offset and
 # coordinate-transform path while preserving the synchronous Gecko dispatch.
