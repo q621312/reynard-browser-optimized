@@ -516,7 +516,7 @@ index 000000000000..451b77273f8b
 +  if (aFocusChanged) {
 +    ++mNativeTextInputFocusGeneration;
 +    mNativeTextInputState.reset();
-+    mNativeTextInputStateBrowser = nullptr;
++    mNativeTextInputStateBrowserTabId.reset();
 +    ChildView* view =
 +        static_cast<ChildView*>(mWidget->GetNativeData(NS_NATIVE_WIDGET));
 +    if (view) {
@@ -634,14 +634,13 @@ index 000000000000..451b77273f8b
 +
 +const NativeTextInputReply* TextInputHandler::LatestTextInputState(
 +    dom::BrowserParent& aBrowser) {
-+  // Sequence numbers are local to a BrowserChild. Never compare snapshots
-+  // until the cache is known to belong to this exact BrowserParent actor.
-+  nsCOMPtr<nsIDOMEventListener> cachedBrowser =
-+      do_QueryReferent(mNativeTextInputStateBrowser);
-+  if (cachedBrowser != static_cast<nsIDOMEventListener*>(&aBrowser)) {
++  // Sequence numbers are local to a BrowserChild, so compare them only
++  // after confirming that the cached snapshot belongs to this BrowserParent.
++  const dom::TabId browserTabId = aBrowser.GetTabId();
++  if (!mNativeTextInputStateBrowserTabId ||
++      mNativeTextInputStateBrowserTabId.ref() != browserTabId) {
 +    mNativeTextInputState.reset();
-+    mNativeTextInputStateBrowser = do_GetWeakReference(
-+        static_cast<nsIDOMEventListener*>(&aBrowser));
++    mNativeTextInputStateBrowserTabId = Some(browserTabId);
 +  }
 +
 +  const NativeTextInputReply& pushed = aBrowser.NativeTextInputState();
