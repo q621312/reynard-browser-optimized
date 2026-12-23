@@ -43,8 +43,6 @@ require("child", "SendNativeTextInputStateChanged(state);",
         "Content process does not publish text-input state")
 require("ipdl", "[Nested=inside_cpow] async NativeTextInputStateChanged(NativeTextInputReply state);",
         "Async text-input snapshots must be nestable inside synchronous native edit IPC")
-require("child_h", "void PublishNativeTextInputStateAfterSynchronousEdit();",
-        "BrowserChild does not declare the post-sync-edit snapshot publisher")
 require("child", "mPuppetWidget->PublishNativeTextInputStateAfterSynchronousEdit();",
         "Post-edit publisher does not cancel the deferred task and publish immediately")
 
@@ -168,6 +166,8 @@ require("puppet", "if (GetInputContext().mIMEState.IsEditable()) {",
         "PuppetWidget edit-state publisher must only run for editable input")
 require("puppet", "(void)NotifyNativeTextInputStateChanged(true);",
         "PuppetWidget synchronous-edit publisher must cancel the queued task and publish a fresh snapshot")
+require("puppet", "if (GetInputContext().mIMEState.IsEditable()) {",
+        "PuppetWidget edit-state publisher must only run for editable input")
 require("puppet", "(void)NotifyNativeTextInputStateChanged(true);",
         "PuppetWidget synchronous-edit publisher must cancel the queued task and publish a fresh snapshot")
 puppet_header = src["puppet_h"]
