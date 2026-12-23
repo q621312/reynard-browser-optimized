@@ -170,6 +170,8 @@ require("puppet_h", "void PublishNativeTextInputStateAfterSynchronousEdit();",
         "PuppetWidget does not expose a public synchronous-edit snapshot publisher")
 require("puppet", "void PuppetWidget::PublishNativeTextInputStateAfterSynchronousEdit()",
         "PuppetWidget synchronous-edit snapshot publisher implementation is missing")
+require("puppet", "(void)NotifyNativeTextInputStateChanged(true);",
+        "PuppetWidget synchronous-edit publisher must cancel the queued task and publish a fresh snapshot")
 puppet_header = src["puppet_h"]
 puppet_class_start = puppet_header.find("class PuppetWidget")
 puppet_private = puppet_header.find("\n private:", puppet_class_start)
