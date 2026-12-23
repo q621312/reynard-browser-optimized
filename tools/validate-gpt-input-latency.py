@@ -604,7 +604,7 @@ if errors:
 # Keep the cleanup call for blur/drag states, but skip resolving the interaction
 # assistant on every coalesced caret refresh in the common typing state.
 selection_refresh = re.search(
-    r"- \\(void\\)refreshSelectionUI \\{(?P<body>.*?)\\n\\}",
+    r"- \(void\)refreshSelectionUI \{(?P<body>.*?)\n\}",
     src["editable"], re.S
 )
 expected_menu_guard = """if (@available(iOS 16.0, *)) {
