@@ -595,11 +595,6 @@ if (not selection_scroll or
         "afterDelay:0.15" not in selection_scroll.group("body")):
     errors.append("Input-driven selection scrolling must use a 150ms trailing-edge debounce")
  
-if errors:
-    print("GPT input latency source validation FAILED:")
-    for error in errors:
-        print(" - " + error)
-    raise SystemExit(1)
 # On iOS 16+, updateEditMenu returns immediately during normal focused editing.
 # Keep the cleanup call for blur/drag states, but skip resolving the interaction
 # assistant on every coalesced caret refresh in the common typing state.
@@ -618,4 +613,10 @@ expected_menu_guard = """if (@available(iOS 16.0, *)) {
 if not selection_refresh or expected_menu_guard not in selection_refresh.group("body"):
     errors.append("Selection refresh must skip the iOS 16+ edit-menu no-op while preserving blur/drag cleanup")
 
+
+if errors:
+    print("GPT input latency source validation FAILED:")
+    for error in errors:
+        print(" - " + error)
+    raise SystemExit(1)
 print("GPT input latency source invariants passed.")
