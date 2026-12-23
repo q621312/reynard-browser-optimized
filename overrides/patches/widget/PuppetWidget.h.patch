@@ -2,7 +2,7 @@ diff --git a/widget/PuppetWidget.h b/widget/PuppetWidget.h
 index 262239666123..2b532ebe0d7e 100644
 --- a/widget/PuppetWidget.h
 +++ b/widget/PuppetWidget.h
-@@ -324,6 +324,11 @@ class PuppetWidget final : public nsIWidget,
+@@ -324,6 +324,13 @@ class PuppetWidget final : public nsIWidget,
    void Paint();
  
    nsresult RequestIMEToCommitComposition(bool aCancel);
@@ -10,14 +10,9 @@ index 262239666123..2b532ebe0d7e 100644
 +  bool NotifyNativeTextInputStateChanged(bool aHasFocus);
 +  bool ScheduleNativeTextInputStateChanged();
 +  bool NotifyNativeTextInputPositionChanged();
++  uint64_t mNativeTextInputStateUpdateGeneration = 0;
++  bool mNativeTextInputStateUpdatePending = false;
 +#endif
    nsresult NotifyIMEOfFocusChange(const IMENotification& aIMENotification);
    nsresult NotifyIMEOfSelectionChange(const IMENotification& aIMENotification);
    nsresult NotifyIMEOfCompositionUpdate(
-@@ -385,2 +390,6 @@
-   LayoutDeviceIntMargin mSafeAreaInsets;
-   RefPtr<TextEventDispatcherListener> mNativeTextEventDispatcherListener;
-+#ifdef MOZ_WIDGET_UIKIT
-+  uint64_t mNativeTextInputStateUpdateGeneration = 0;
-+  bool mNativeTextInputStateUpdatePending = false;
-+#endif
