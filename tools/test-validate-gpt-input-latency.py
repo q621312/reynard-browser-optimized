@@ -106,7 +106,7 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
          "const bool waitingForReply_REMOVED = aEvent.IsWaitingReplyFromRemoteProcess();",
          "synchronous-key-event gating"),
         ("dom/ipc/BrowserChild.cpp",
-         "mozilla::ipc::IPCResult BrowserChild::RecvNativeInsertText(\n    const nsAString& aStringToInsert) {\n  mozilla::ipc::IPCResult rv = RecvInsertText(aStringToInsert);\n  PublishNativeTextInputStateAfterSynchronousEdit();\n  return rv;\n}",
+         "mozilla::ipc::IPCResult BrowserChild::RecvNativeInsertText(\n    const nsAString& aStringToInsert) {\n  mozilla::ipc::IPCResult rv = RecvInsertText(aStringToInsert);\n  if (mPuppetWidget) {\n    mPuppetWidget->PublishNativeTextInputStateAfterSynchronousEdit();\n  }\n  return rv;\n}",
          "mozilla::ipc::IPCResult BrowserChild::RecvNativeInsertText(\n    const nsAString& aStringToInsert) {\n  mozilla::ipc::IPCResult rv = RecvInsertText(aStringToInsert);\n  return rv;\n}",
          "native insert IPC must publish nested state before its synchronous reply"),
         ("widget/PuppetWidget.h",

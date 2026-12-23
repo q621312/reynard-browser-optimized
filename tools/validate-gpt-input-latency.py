@@ -52,11 +52,11 @@ require("child", "mPuppetWidget->PublishNativeTextInputStateAfterSynchronousEdit
 # IPC handler returns. The existing inside_cpow async message is nested above
 # the inside_sync native edit request and can be dispatched by the waiting parent.
 native_edit_handlers = (
-    ("RecvNativeKeyEvent", "HandleRealKeyEvent", "PublishNativeTextInputStateAfterSynchronousEdit"),
-    ("RecvNativeCompositionEvent", "RecvCompositionEvent", "PublishNativeTextInputStateAfterSynchronousEdit"),
-    ("RecvNativeSelectionEvent", "DispatchWidgetEventViaAPZ", "PublishNativeTextInputStateAfterSynchronousEdit"),
-    ("RecvNativeSimpleContentCommandEvent", "RecvSimpleContentCommandEvent", "PublishNativeTextInputStateAfterSynchronousEdit"),
-    ("RecvNativeInsertText", "RecvInsertText", "PublishNativeTextInputStateAfterSynchronousEdit"),
+    ("RecvNativeKeyEvent", "HandleRealKeyEvent", "mPuppetWidget->PublishNativeTextInputStateAfterSynchronousEdit"),
+    ("RecvNativeCompositionEvent", "RecvCompositionEvent", "mPuppetWidget->PublishNativeTextInputStateAfterSynchronousEdit"),
+    ("RecvNativeSelectionEvent", "DispatchWidgetEventViaAPZ", "mPuppetWidget->PublishNativeTextInputStateAfterSynchronousEdit"),
+    ("RecvNativeSimpleContentCommandEvent", "RecvSimpleContentCommandEvent", "mPuppetWidget->PublishNativeTextInputStateAfterSynchronousEdit"),
+    ("RecvNativeInsertText", "RecvInsertText", "mPuppetWidget->PublishNativeTextInputStateAfterSynchronousEdit"),
 )
 for method, dispatch_token, publish_token in native_edit_handlers:
     match = re.search(
@@ -83,12 +83,6 @@ if key_handler and not (
     "KEY_NAME_INDEX_Backspace" in key_handler.group("body")
 ):
     errors.append("Native key snapshot publishing must be limited to committed text and backward deletion")
-publisher = re.search(
-    r"void BrowserChild::PublishNativeTextInputStateAfterSynchronousEdit\(\) \{(?P<body>.*?)\n\}",
-    src["child"], re.S
-)
-if not publisher or "mIMEState.IsEditable()" not in publisher.group("body"):
-    errors.append("Post-sync-edit snapshot publisher must be restricted to editable input contexts")
 require("child", r"void BrowserChild::NotifyNativeTextInputStateChanged\(bool aHasFocus\).*?state\.mSequence = \+\+mNativeTextInputSequence;",
         "Text-input state update function is missing or malformed", regex=True)
 if "AppendNativeTextInputLineBoundaries" in src["child"] or "AppendNativeTextInputLineBoundaries" in src["child_h"]:
@@ -170,6 +164,10 @@ require("puppet_h", "void PublishNativeTextInputStateAfterSynchronousEdit();",
         "PuppetWidget does not expose a public synchronous-edit snapshot publisher")
 require("puppet", "void PuppetWidget::PublishNativeTextInputStateAfterSynchronousEdit()",
         "PuppetWidget synchronous-edit snapshot publisher implementation is missing")
+require("puppet", "if (GetInputContext().mIMEState.IsEditable()) {",
+        "PuppetWidget edit-state publisher must only run for editable input")
+require("puppet", "(void)NotifyNativeTextInputStateChanged(true);",
+        "PuppetWidget synchronous-edit publisher must cancel the queued task and publish a fresh snapshot")
 require("puppet", "(void)NotifyNativeTextInputStateChanged(true);",
         "PuppetWidget synchronous-edit publisher must cancel the queued task and publish a fresh snapshot")
 puppet_header = src["puppet_h"]

@@ -1,7 +1,7 @@
 diff --git a/dom/ipc/BrowserChild.cpp b/dom/ipc/BrowserChild.cpp
 --- a/dom/ipc/BrowserChild.cpp
 +++ b/dom/ipc/BrowserChild.cpp
-@@ -2635,6 +2635,12 @@
+@@ -2635,6 +2635,14 @@
  mozilla::ipc::IPCResult BrowserChild::RecvNativeKeyEvent(
      const WidgetKeyboardEvent& aEvent, const nsID& aUUID,
      bool* aDefaultPrevented, bool* aDefaultPreventedByContent) {
@@ -12,16 +12,20 @@ diff --git a/dom/ipc/BrowserChild.cpp b/dom/ipc/BrowserChild.cpp
 +                         aDefaultPreventedByContent);
 +  if (aEvent.mMessage == eKeyPress ||
 +      aEvent.mKeyNameIndex == KEY_NAME_INDEX_Backspace) {
-+    PublishNativeTextInputStateAfterSynchronousEdit();
++    if (mPuppetWidget) {
++      mPuppetWidget->PublishNativeTextInputStateAfterSynchronousEdit();
++    }
 +  }
 +  return rv;
  }
-@@ -2657,4 +2657,6 @@
+@@ -2657,4 +2657,8 @@
  mozilla::ipc::IPCResult BrowserChild::RecvNativeCompositionEvent(
      const WidgetCompositionEvent& aEvent) {
 -  return RecvCompositionEvent(aEvent);
 +  mozilla::ipc::IPCResult rv = RecvCompositionEvent(aEvent);
-+  PublishNativeTextInputStateAfterSynchronousEdit();
++  if (mPuppetWidget) {
++    mPuppetWidget->PublishNativeTextInputStateAfterSynchronousEdit();
++  }
 +  return rv;
  }
 @@ -2670,6 +2670,9 @@
@@ -34,19 +38,7 @@ diff --git a/dom/ipc/BrowserChild.cpp b/dom/ipc/BrowserChild.cpp
    (void)SendOnEventNeedingAckHandled(aEvent.mMessage, 0u);
    return IPC_OK();
  }
-@@ -2707,2 +2707,11 @@
-   SendNativeTextInputStateChanged(state);
- }
-+
-+void BrowserChild::PublishNativeTextInputStateAfterSynchronousEdit() {
-+#ifdef MOZ_WIDGET_UIKIT
-+  if (mPuppetWidget &&
-+      mPuppetWidget->GetInputContext().mIMEState.IsEditable()) {
-+    mPuppetWidget->PublishNativeTextInputStateAfterSynchronousEdit();
-+  }
-+#endif
-+}
-@@ -2810,4 +2815,6 @@
+@@ -2810,4 +2815,8 @@
  mozilla::ipc::IPCResult BrowserChild::RecvNativeSimpleContentCommandEvent(
      const EventMessage& aMessage) {
 -  return RecvSimpleContentCommandEvent(aMessage);
@@ -54,7 +46,7 @@ diff --git a/dom/ipc/BrowserChild.cpp b/dom/ipc/BrowserChild.cpp
 +  PublishNativeTextInputStateAfterSynchronousEdit();
 +  return rv;
  }
-@@ -2832,4 +2839,6 @@
+@@ -2832,4 +2839,8 @@
  mozilla::ipc::IPCResult BrowserChild::RecvNativeInsertText(
      const nsAString& aStringToInsert) {
 -  return RecvInsertText(aStringToInsert);
@@ -62,10 +54,3 @@ diff --git a/dom/ipc/BrowserChild.cpp b/dom/ipc/BrowserChild.cpp
 +  PublishNativeTextInputStateAfterSynchronousEdit();
 +  return rv;
  }
-diff --git a/dom/ipc/BrowserChild.h b/dom/ipc/BrowserChild.h
---- a/dom/ipc/BrowserChild.h
-+++ b/dom/ipc/BrowserChild.h
-@@ -426,2 +426,3 @@
-   void NotifyNativeTextInputPositionChanged();
-   void NotifyNativeTextInputStateChanged(bool aHasFocus);
-+  void PublishNativeTextInputStateAfterSynchronousEdit();
