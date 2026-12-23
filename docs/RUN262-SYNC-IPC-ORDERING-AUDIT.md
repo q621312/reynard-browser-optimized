@@ -60,6 +60,30 @@ This is only a design candidate. Before implementation, verify:
 
 Do not remove the synchronous fallback until all paths have an ordering-safe returned snapshot and device tests confirm text, caret, selection, marked text, Chinese candidate composition, and focus transitions.
 
+## Additional path: backward deletion
+
+Ordinary backward deletion is also relevant to the per-keystroke path:
+
+1. `ChildView::deleteBackward:` calls `HandleCommand(Command::DeleteCharBackward)` after the marked-text special case.
+2. With no active native key-event state and no selected range, `TextInputHandler::HandleCommand` routes deletion through `EmulateKeyboardEvent(NS_VK_BACK, ...)`, which uses the synchronous native key-event path when a reply is required.
+3. After the command succeeds, `deleteBackward:` calls `SynchronizeTextInputState()` with the default arguments. That path does not request a pushed snapshot and performs a direct synchronous query.
+
+This is a separate deterministic extra-query candidate for backspace. Any future optimization must cover deletion without changing the semantics of marked-text deletion, selected-range deletion, or undo/redo. The synchronous `NativeSimpleContentCommandEvent` route for delete/undo/redo is another candidate if those commands are included in the returned-snapshot design.
+
+## Sequence and pending-runnable requirements for a returned snapshot
+
+A simple local call to `RecvQueryNativeTextInput` is not sufficient by itself. That function currently stamps the reply with the current `mNativeTextInputSequence`; the sequence is advanced by `NotifyNativeTextInputStateChanged` after its query. A post-edit synchronous reply must have a sequence newer than the parent's cached state, or `LatestTextInputState` can classify it as stale.
+
+A prototype therefore needs an explicit publication contract:
+
+1. Query the post-dispatch state only after the edit handler has completed.
+2. Advance and assign the sequence exactly once for that published snapshot.
+3. Make the parent transform and cache the returned snapshot before the UIKit synchronization call resumes.
+4. Invalidate the already queued `PuppetWidget` runnable (generation + pending latch) or otherwise prove that it cannot publish a redundant or older state afterward.
+5. Preserve monotonic sequence ordering across focus changes, async notifications, sync replies, and actor teardown.
+
+The existing scheduler's generation/pending mechanism can invalidate a queued runnable, but the sync reply path must use a narrowly scoped API with explicit ownership; do not mutate the latch ad hoc from unrelated IPC handlers. If a later async notification is intentionally retained, it must carry a strictly newer sequence and represent a valid subsequent state.
+
 ## Measurement implications
 
 The structural ordering indicates that counting fallback calls is still valuable, but the source path already identifies a deterministic reason for misses on these synchronous edit routes. Instrumentation should now focus on:
