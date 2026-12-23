@@ -234,12 +234,24 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
          "input scroll debounce"),
         ("widget/uikit/GeckoEditableSupport.mm",
          """[self updateSelectionActivation];
+
+  // On iOS 16+, updateEditMenu is a no-op during normal focused editing.
+  // Avoid resolving the interaction assistant on every coalesced caret refresh;
+  // retain the cleanup path when focus is lost or a drag session is active.
+  if (@available(iOS 16.0, *)) {
+    if (![self isFirstResponder] || mEditable.mTextDragSession ||
+        mEditable.mTextDropSession) {
+      [self updateEditMenu];
+    }
+  } else {
+    [self updateEditMenu];
+  }
+
+  if (@available(iOS 16.0, *)) {""",
+         """[self updateSelectionActivation];
   [self updateEditMenu];
 
-  if (@available(iOS 17.0, *)) {""",
-         """[self updateSelectionActivation];
-
-  // On iOS 16+, updateEditMenu is a no-op during normal focused editing.""",
+  if (@available(iOS 16.0, *)) {""",
          "iOS 16 focused-editing edit-menu fast path"),
     ]
     for case_index, (rel, old, new, label) in enumerate(cases):
