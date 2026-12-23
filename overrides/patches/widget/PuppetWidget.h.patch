@@ -14,7 +14,6 @@ index 262239666123..2b532ebe0d7e 100644
    nsresult NotifyIMEOfFocusChange(const IMENotification& aIMENotification);
    nsresult NotifyIMEOfSelectionChange(const IMENotification& aIMENotification);
    nsresult NotifyIMEOfCompositionUpdate(
-
 @@ -385,2 +390,6 @@
    LayoutDeviceIntMargin mSafeAreaInsets;
    RefPtr<TextEventDispatcherListener> mNativeTextEventDispatcherListener;
