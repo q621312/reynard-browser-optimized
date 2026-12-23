@@ -608,10 +608,25 @@ expected_menu_guard = """if (@available(iOS 16.0, *)) {
       [self updateEditMenu];
     }
   } else {
-    [self updateEditMenu];
+    if (![self isFirstResponder] || mEditable.mTextDragSession ||
+        mEditable.mTextDropSession ||
+        (mEditable.mShowingTextStyleOptions && ![self hasSelection])) {
+      [self updateEditMenu];
+    }
   }"""
 if not selection_refresh or expected_menu_guard not in selection_refresh.group("body"):
     errors.append("Selection refresh must skip the iOS 16+ edit-menu no-op while preserving blur/drag cleanup")
+
+# On iOS 15, updateEditMenu is also a no-op during ordinary focused typing
+# unless text-style options are active without a selection. Preserve cleanup
+# for blur and drag/drop, but avoid the method call in the common case.
+expected_ios15_menu_guard = """if (![self isFirstResponder] || mEditable.mTextDragSession ||
+      mEditable.mTextDropSession ||
+      (mEditable.mShowingTextStyleOptions && ![self hasSelection])) {
+    [self updateEditMenu];
+  }"""
+if not selection_refresh or expected_ios15_menu_guard not in selection_refresh.group("body"):
+    errors.append("Selection refresh must skip the iOS 15 edit-menu no-op while preserving blur/drag/style cleanup")
 
 
 if errors:
