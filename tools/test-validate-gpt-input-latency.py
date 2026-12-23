@@ -34,7 +34,7 @@ def mutate_case(temp, rel, old, new, label):
     target = temp / "engine/firefox" / rel
     data = target.read_text()
     count = data.count(old)
-    expected_count = 2 if label in ("text input scroll request coalescing", "post-edit pushed-state synchronization") else 1
+    expected_count = 2 if label in ("text input scroll request coalescing", "post-edit pushed-state synchronization", "UIKit text-drop state member contract") else 1
     if count != expected_count:
         raise SystemExit(
             f"Mutation test setup failed for {label}: "
