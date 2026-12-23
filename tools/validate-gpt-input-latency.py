@@ -583,6 +583,18 @@ else:
             if "return " in outside_guard:
                 errors.append("Successful pushed-state synchronization must continue to geometry refresh")
 
+# Input-driven scroll requests must be trailing-edge debounced. A zero-delay
+# selector only coalesces within one run-loop turn and still issues a query for
+# nearly every keyboard event during sustained typing.
+selection_scroll = re.search(
+    r"- \\(void\\)scheduleSelectionScroll \\{(?P<body>.*?)\\n\\}",
+    src["editable"], re.S
+)
+if (not selection_scroll or
+        "cancelPreviousPerformRequestsWithTarget:self" not in selection_scroll.group("body") or
+        "afterDelay:0.15" not in selection_scroll.group("body")):
+    errors.append("Input-driven selection scrolling must use a 150ms trailing-edge debounce")
+ 
 if errors:
     print("GPT input latency source validation FAILED:")
     for error in errors:
