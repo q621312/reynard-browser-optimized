@@ -24,7 +24,7 @@ diff --git a/dom/ipc/BrowserChild.cpp b/dom/ipc/BrowserChild.cpp
 +  PublishNativeTextInputStateAfterSynchronousEdit();
 +  return rv;
  }
-@@ -2670,10 +2672,13 @@
+@@ -2670,6 +2670,9 @@
    localEvent.mWidget = mPuppetWidget;
    DispatchWidgetEventViaAPZ(localEvent);
    *aSucceeded = localEvent.mSucceeded;
@@ -34,23 +34,7 @@ diff --git a/dom/ipc/BrowserChild.cpp b/dom/ipc/BrowserChild.cpp
    (void)SendOnEventNeedingAckHandled(aEvent.mMessage, 0u);
    return IPC_OK();
  }
-@@ -2810,5 +2815,7 @@
- mozilla::ipc::IPCResult BrowserChild::RecvNativeSimpleContentCommandEvent(
-     const EventMessage& aMessage) {
--  return RecvSimpleContentCommandEvent(aMessage);
-+  mozilla::ipc::IPCResult rv = RecvSimpleContentCommandEvent(aMessage);
-+  PublishNativeTextInputStateAfterSynchronousEdit();
-+  return rv;
- }
-@@ -2832,5 +2839,7 @@
- mozilla::ipc::IPCResult BrowserChild::RecvNativeInsertText(
-     const nsAString& aStringToInsert) {
--  return RecvInsertText(aStringToInsert);
-+  mozilla::ipc::IPCResult rv = RecvInsertText(aStringToInsert);
-+  PublishNativeTextInputStateAfterSynchronousEdit();
-+  return rv;
- }
-@@ -2720,9 +2728,18 @@
+@@ -2770,9 +2770,18 @@
  void BrowserChild::NotifyNativeTextInputStateChanged(bool aHasFocus) {
    NativeTextInputReply state;
    if (aHasFocus) {
@@ -69,6 +53,22 @@ diff --git a/dom/ipc/BrowserChild.cpp b/dom/ipc/BrowserChild.cpp
 +  }
 +#endif
 +}
+@@ -2810,5 +2815,7 @@
+ mozilla::ipc::IPCResult BrowserChild::RecvNativeSimpleContentCommandEvent(
+     const EventMessage& aMessage) {
+-  return RecvSimpleContentCommandEvent(aMessage);
++  mozilla::ipc::IPCResult rv = RecvSimpleContentCommandEvent(aMessage);
++  PublishNativeTextInputStateAfterSynchronousEdit();
++  return rv;
+ }
+@@ -2832,5 +2839,7 @@
+ mozilla::ipc::IPCResult BrowserChild::RecvNativeInsertText(
+     const nsAString& aStringToInsert) {
+-  return RecvInsertText(aStringToInsert);
++  mozilla::ipc::IPCResult rv = RecvInsertText(aStringToInsert);
++  PublishNativeTextInputStateAfterSynchronousEdit();
++  return rv;
+ }
 diff --git a/dom/ipc/BrowserChild.h b/dom/ipc/BrowserChild.h
 --- a/dom/ipc/BrowserChild.h
 +++ b/dom/ipc/BrowserChild.h
