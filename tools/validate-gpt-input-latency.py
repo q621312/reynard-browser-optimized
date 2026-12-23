@@ -43,6 +43,15 @@ require("child", "SendNativeTextInputStateChanged(state);",
         "Content process does not publish text-input state")
 require("ipdl", "[Nested=inside_cpow] async NativeTextInputStateChanged(NativeTextInputReply state);",
         "Async text-input snapshots must be nestable inside synchronous native edit IPC")
+for (const message of (
+    "NativeKeyEvent(",
+    "NativeCompositionEvent(",
+    "NativeSelectionEvent(",
+    "NativeSimpleContentCommandEvent(",
+    "NativeInsertText(",
+)):
+    require("ipdl", "[Nested=inside_sync] sync " + message,
+            f"{message[:-1]} must remain a synchronous nested native edit IPC")
 require("child", "mPuppetWidget->PublishNativeTextInputStateAfterSynchronousEdit();",
         "Post-edit publisher does not cancel the deferred task and publish immediately")
 
@@ -90,7 +99,7 @@ if "AppendNativeTextInputLineBoundaries" in src["child"] or "AppendNativeTextInp
 # only the native synchronous IPC path supplies the reply-state pointers.
 require("child", "return HandleRealKeyEvent(aEvent, aUUID, nullptr, nullptr);",
         "Legacy key-event wrapper must call the shared handler with null reply outputs")
-require("child", "return HandleRealKeyEvent(aEvent, aUUID, aDefaultPrevented,\n                            aDefaultPreventedByContent);",
+require("child", "HandleRealKeyEvent(aEvent, aUUID, aDefaultPrevented,\n                         aDefaultPreventedByContent);",
         "Native key-event IPC must pass both reply-state outputs to the shared handler")
 
 # The out-of-line shared key handler must have a matching in-class declaration.
