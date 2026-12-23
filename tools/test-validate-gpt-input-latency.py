@@ -232,6 +232,10 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
          "- (void)scheduleSelectionScroll {\n  [NSObject cancelPreviousPerformRequestsWithTarget:self\n                                           selector:@selector(applyPendingSelectionScroll)\n                                             object:nil];\n  [self performSelector:@selector(applyPendingSelectionScroll)\n             withObject:nil\n             afterDelay:0.15",
          "- (void)scheduleSelectionScroll {\n  [NSObject cancelPreviousPerformRequestsWithTarget:self\n                                           selector:@selector(applyPendingSelectionScroll)\n                                             object:nil];\n  [self performSelector:@selector(applyPendingSelectionScroll)\n             withObject:nil\n             afterDelay:0",
          "input scroll debounce"),
+        ("widget/uikit/GeckoEditableSupport.mm",
+         "[self updateSelectionActivation];\\n  [self updateEditMenu];\\n\\n  if (@available(iOS 17.0, *)) {",
+         "[self updateSelectionActivation];\\n\\n  // On iOS 16+, updateEditMenu is a no-op during normal focused editing.",
+         "iOS 16 focused-editing edit-menu fast path"),
     ]
     for case_index, (rel, old, new, label) in enumerate(cases):
         case_dir = temp / ("case-" + str(case_index))
