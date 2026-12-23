@@ -1,0 +1,78 @@
+diff --git a/dom/ipc/BrowserChild.cpp b/dom/ipc/BrowserChild.cpp
+--- a/dom/ipc/BrowserChild.cpp
++++ b/dom/ipc/BrowserChild.cpp
+@@ -2635,7 +2635,11 @@
+ mozilla::ipc::IPCResult BrowserChild::RecvNativeKeyEvent(
+     const WidgetKeyboardEvent& aEvent, const nsID& aUUID,
+     bool* aDefaultPrevented, bool* aDefaultPreventedByContent) {
+-  return HandleRealKeyEvent(aEvent, aUUID, aDefaultPrevented,
+-                            aDefaultPreventedByContent);
++  mozilla::ipc::IPCResult rv =
++      HandleRealKeyEvent(aEvent, aUUID, aDefaultPrevented,
++                         aDefaultPreventedByContent);
++  if (aEvent.mMessage == eKeyPress ||
++      aEvent.mKeyNameIndex == KEY_NAME_INDEX_Backspace) {
++    PublishNativeTextInputStateAfterSynchronousEdit();
++  }
++  return rv;
+ }
+@@ -2657,5 +2657,7 @@
+ mozilla::ipc::IPCResult BrowserChild::RecvNativeCompositionEvent(
+     const WidgetCompositionEvent& aEvent) {
+-  return RecvCompositionEvent(aEvent);
++  mozilla::ipc::IPCResult rv = RecvCompositionEvent(aEvent);
++  PublishNativeTextInputStateAfterSynchronousEdit();
++  return rv;
+ }
+@@ -2670,10 +2672,13 @@
+   localEvent.mWidget = mPuppetWidget;
+   DispatchWidgetEventViaAPZ(localEvent);
+   *aSucceeded = localEvent.mSucceeded;
++  if (*aSucceeded) {
++    PublishNativeTextInputStateAfterSynchronousEdit();
++  }
+   (void)SendOnEventNeedingAckHandled(aEvent.mMessage, 0u);
+   return IPC_OK();
+ }
+@@ -2810,5 +2815,7 @@
+ mozilla::ipc::IPCResult BrowserChild::RecvNativeSimpleContentCommandEvent(
+     const EventMessage& aMessage) {
+-  return RecvSimpleContentCommandEvent(aMessage);
++  mozilla::ipc::IPCResult rv = RecvSimpleContentCommandEvent(aMessage);
++  PublishNativeTextInputStateAfterSynchronousEdit();
++  return rv;
+ }
+@@ -2832,5 +2839,7 @@
+ mozilla::ipc::IPCResult BrowserChild::RecvNativeInsertText(
+     const nsAString& aStringToInsert) {
+-  return RecvInsertText(aStringToInsert);
++  mozilla::ipc::IPCResult rv = RecvInsertText(aStringToInsert);
++  PublishNativeTextInputStateAfterSynchronousEdit();
++  return rv;
+ }
+@@ -2720,9 +2728,18 @@
+ void BrowserChild::NotifyNativeTextInputStateChanged(bool aHasFocus) {
+   NativeTextInputReply state;
+   if (aHasFocus) {
+     RecvQueryNativeTextInput(NativeTextInputRequest(), &state);
+   }
+
+   state.mSequence = ++mNativeTextInputSequence;
+   SendNativeTextInputStateChanged(state);
+ }
++
++void BrowserChild::PublishNativeTextInputStateAfterSynchronousEdit() {
++#ifdef MOZ_WIDGET_UIKIT
++  if (mPuppetWidget &&
++      mPuppetWidget->GetInputContext().mIMEState.IsEditable()) {
++    mPuppetWidget->NotifyNativeTextInputStateChanged(true);
++  }
++#endif
++}
+diff --git a/dom/ipc/BrowserChild.h b/dom/ipc/BrowserChild.h
+--- a/dom/ipc/BrowserChild.h
++++ b/dom/ipc/BrowserChild.h
+@@ -405,2 +405,3 @@
+   void NotifyNativeTextInputPositionChanged();
+   void NotifyNativeTextInputStateChanged(bool aHasFocus);
++  void PublishNativeTextInputStateAfterSynchronousEdit();

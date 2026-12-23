@@ -41,6 +41,54 @@ require("child", "state.mSequence = ++mNativeTextInputSequence;",
         "Text-input snapshot sequence is not monotonically incremented")
 require("child", "SendNativeTextInputStateChanged(state);",
         "Content process does not publish text-input state")
+require("ipdl", "[Nested=inside_cpow] async NativeTextInputStateChanged(NativeTextInputReply state);",
+        "Async text-input snapshots must be nestable inside synchronous native edit IPC")
+require("child_h", "void PublishNativeTextInputStateAfterSynchronousEdit();",
+        "BrowserChild does not declare the post-sync-edit snapshot publisher")
+require("child", "mPuppetWidget->NotifyNativeTextInputStateChanged(true);",
+        "Post-edit publisher does not cancel the deferred task and publish immediately")
+
+# Native edit handlers must publish after dispatch but before their synchronous
+# IPC handler returns. The existing inside_cpow async message is nested above
+# the inside_sync native edit request and can be dispatched by the waiting parent.
+native_edit_handlers = (
+    ("RecvNativeKeyEvent", "HandleRealKeyEvent", "PublishNativeTextInputStateAfterSynchronousEdit"),
+    ("RecvNativeCompositionEvent", "RecvCompositionEvent", "PublishNativeTextInputStateAfterSynchronousEdit"),
+    ("RecvNativeSelectionEvent", "DispatchWidgetEventViaAPZ", "PublishNativeTextInputStateAfterSynchronousEdit"),
+    ("RecvNativeSimpleContentCommandEvent", "RecvSimpleContentCommandEvent", "PublishNativeTextInputStateAfterSynchronousEdit"),
+    ("RecvNativeInsertText", "RecvInsertText", "PublishNativeTextInputStateAfterSynchronousEdit"),
+)
+for method, dispatch_token, publish_token in native_edit_handlers:
+    match = re.search(
+        r"mozilla::ipc::IPCResult BrowserChild::" + method +
+        r"\\([^)]*\\) \\{(?P<body>.*?)\\n\\}",
+        src["child"], re.S
+    )
+    if not match:
+        errors.append(f"{method} synchronous edit handler could not be located")
+        continue
+    body = match.group("body")
+    if dispatch_token not in body or publish_token not in body or not (
+        body.find(dispatch_token) < body.find(publish_token)
+    ):
+        errors.append(
+            f"{method} must publish a fresh native text-input snapshot after dispatch"
+        )
+key_handler = re.search(
+    r"mozilla::ipc::IPCResult BrowserChild::RecvNativeKeyEvent\\([^)]*\\) \\{(?P<body>.*?)\\n\\}",
+    src["child"], re.S
+)
+if key_handler and not (
+    "aEvent.mMessage == eKeyPress" in key_handler.group("body") and
+    "KEY_NAME_INDEX_Backspace" in key_handler.group("body")
+):
+    errors.append("Native key snapshot publishing must be limited to committed text and backward deletion")
+publisher = re.search(
+    r"void BrowserChild::PublishNativeTextInputStateAfterSynchronousEdit\\(\\) \\{(?P<body>.*?)\\n\\}",
+    src["child"], re.S
+)
+if not publisher or "mIMEState.IsEditable()" not in publisher.group("body"):
+    errors.append("Post-sync-edit snapshot publisher must be restricted to editable input contexts")
 require("child", r"void BrowserChild::NotifyNativeTextInputStateChanged\(bool aHasFocus\).*?state\.mSequence = \+\+mNativeTextInputSequence;",
         "Text-input state update function is missing or malformed", regex=True)
 if "AppendNativeTextInputLineBoundaries" in src["child"] or "AppendNativeTextInputLineBoundaries" in src["child_h"]:
