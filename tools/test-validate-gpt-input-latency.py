@@ -253,6 +253,14 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
 
   if (@available(iOS 16.0, *)) {""",
          "iOS 16 focused-editing edit-menu fast path"),
+        ("widget/uikit/GeckoEditableSupport.mm",
+         """if (![self isFirstResponder] || mEditable.mTextDragSession ||
+        mEditable.mTextDropSession ||
+        (mEditable.mShowingTextStyleOptions && ![self hasSelection])) {
+      [self updateEditMenu];
+    }""",
+         "[self updateEditMenu];",
+         "iOS 15 focused-editing edit-menu fast path"),
     ]
     for case_index, (rel, old, new, label) in enumerate(cases):
         case_dir = temp / ("case-" + str(case_index))
