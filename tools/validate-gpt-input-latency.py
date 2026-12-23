@@ -45,7 +45,7 @@ require("ipdl", "[Nested=inside_cpow] async NativeTextInputStateChanged(NativeTe
         "Async text-input snapshots must be nestable inside synchronous native edit IPC")
 require("child_h", "void PublishNativeTextInputStateAfterSynchronousEdit();",
         "BrowserChild does not declare the post-sync-edit snapshot publisher")
-require("child", "mPuppetWidget->NotifyNativeTextInputStateChanged(true);",
+require("child", "mPuppetWidget->PublishNativeTextInputStateAfterSynchronousEdit();",
         "Post-edit publisher does not cancel the deferred task and publish immediately")
 
 # Native edit handlers must publish after dispatch but before their synchronous
@@ -166,6 +166,16 @@ else:
 # stale queued snapshots; dispatch failure must fall back to an immediate push.
 require("puppet_h", "bool ScheduleNativeTextInputStateChanged();",
         "PuppetWidget does not declare the coalesced native state scheduler")
+require("puppet_h", "void PublishNativeTextInputStateAfterSynchronousEdit();",
+        "PuppetWidget does not expose a public synchronous-edit snapshot publisher")
+require("puppet", "void PuppetWidget::PublishNativeTextInputStateAfterSynchronousEdit()",
+        "PuppetWidget synchronous-edit snapshot publisher implementation is missing")
+puppet_header = src["puppet_h"]
+puppet_class_start = puppet_header.find("class PuppetWidget")
+puppet_private = puppet_header.find("\n private:", puppet_class_start)
+puppet_publish = puppet_header.find("PublishNativeTextInputStateAfterSynchronousEdit();", puppet_class_start)
+if puppet_private < 0 or puppet_publish < 0 or puppet_publish > puppet_private:
+    errors.append("PuppetWidget synchronous-edit publisher must be declared in the public section")
 require("puppet_h", "mNativeTextInputStateUpdateGeneration = 0;",
         "PuppetWidget scheduler generation is not initialized")
 require("puppet_h", "mNativeTextInputStateUpdatePending = false;",

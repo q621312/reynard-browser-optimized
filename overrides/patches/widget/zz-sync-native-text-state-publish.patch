@@ -1,0 +1,22 @@
+diff --git a/widget/PuppetWidget.h b/widget/PuppetWidget.h
+--- a/widget/PuppetWidget.h
++++ b/widget/PuppetWidget.h
+@@ -310,3 +310,7 @@
+   void PerformHapticFeedback(mozilla::HapticFeedbackType aType) override;
+ 
++#ifdef MOZ_WIDGET_UIKIT
++  void PublishNativeTextInputStateAfterSynchronousEdit();
++#endif
++
+  private:
+diff --git a/widget/PuppetWidget.cpp b/widget/PuppetWidget.cpp
+--- a/widget/PuppetWidget.cpp
++++ b/widget/PuppetWidget.cpp
+@@ -675,3 +675,8 @@
+   browserChild->NotifyNativeTextInputStateChanged(aHasFocus);
+   return !!mBrowserChild;
+ }
++
++void PuppetWidget::PublishNativeTextInputStateAfterSynchronousEdit() {
++  (void)NotifyNativeTextInputStateChanged(true);
++}

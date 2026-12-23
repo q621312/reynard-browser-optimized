@@ -49,7 +49,7 @@ diff --git a/dom/ipc/BrowserChild.cpp b/dom/ipc/BrowserChild.cpp
 +#ifdef MOZ_WIDGET_UIKIT
 +  if (mPuppetWidget &&
 +      mPuppetWidget->GetInputContext().mIMEState.IsEditable()) {
-+    mPuppetWidget->NotifyNativeTextInputStateChanged(true);
++    mPuppetWidget->PublishNativeTextInputStateAfterSynchronousEdit();
 +  }
 +#endif
 +}
