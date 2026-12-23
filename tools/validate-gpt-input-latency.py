@@ -75,7 +75,7 @@ for method, dispatch_token, publish_token in native_edit_handlers:
             f"{method} must publish a fresh native text-input snapshot after dispatch"
         )
 key_handler = re.search(
-    r"mozilla::ipc::IPCResult BrowserChild::RecvNativeKeyEvent\\([^)]*\) \{(?P<body>.*?)\n\}",
+    r"mozilla::ipc::IPCResult BrowserChild::RecvNativeKeyEvent\([^)]*\) \{(?P<body>.*?)\n\}",
     src["child"], re.S
 )
 if key_handler and not (
