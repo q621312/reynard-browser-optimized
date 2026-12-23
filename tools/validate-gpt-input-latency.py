@@ -205,6 +205,18 @@ else:
     if latch_reset < 0 or focus_guard < 0 or latch_reset > focus_guard:
         errors.append("Selection geometry refresh must clear its pending latch before any early-return focus/selectability guard")
 
+# NativeTextInputState is also read by refreshSelectionUI (caret color and
+# activation). Keep the explicit prefetch only when UIKit's keyboard context
+# update needs a synchronized snapshot; normal keystrokes must not read it twice.
+expected_keyboard_prefetch = re.compile(
+    r"if \\(updateKeyboard\\) \\{\\s*"
+    r"if \\(RefPtr<widget::TextInputHandler> handler = \\[self textHandler\\]\\) \\{\\s*"
+    r"handler->NativeTextInputState\\(\\);\\s*\\}\\s*"
+    r"UIKeyboardImpl\\*"
+)
+if not geometry_refresh_body or not expected_keyboard_prefetch.search(geometry_refresh_body):
+    errors.append("Selection geometry refresh must prefetch native text state only for keyboard-context updates")
+
 # Keep UIKit text drag/drop state references aligned with the upstream state struct.
 require("editable_h", "id<UIDropSession> mTextDropSession;",
         "GeckoEditableState text-drop session member is missing")

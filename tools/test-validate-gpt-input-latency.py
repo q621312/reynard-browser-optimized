@@ -233,6 +233,19 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
          "- (void)scheduleSelectionScroll {\n  [NSObject cancelPreviousPerformRequestsWithTarget:self\n                                           selector:@selector(applyPendingSelectionScroll)\n                                             object:nil];\n  [self performSelector:@selector(applyPendingSelectionScroll)\n             withObject:nil\n             afterDelay:0",
          "input scroll debounce"),
         ("widget/uikit/GeckoEditableSupport.mm",
+         """if (updateKeyboard) {
+    if (RefPtr<widget::TextInputHandler> handler = [self textHandler]) {
+      handler->NativeTextInputState();
+    }
+    UIKeyboardImpl*""",
+         """if (RefPtr<widget::TextInputHandler> handler = [self textHandler]) {
+    handler->NativeTextInputState();
+  }
+
+  if (updateKeyboard) {
+    UIKeyboardImpl*""",
+         "unconditional geometry-refresh native-state prefetch"),
+        ("widget/uikit/GeckoEditableSupport.mm",
          """if (@available(iOS 16.0, *)) {
     if (![self isFirstResponder] || mEditable.mTextDragSession ||
         mEditable.mTextDropSession) {
