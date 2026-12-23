@@ -2,7 +2,7 @@ diff --git a/widget/PuppetWidget.cpp b/widget/PuppetWidget.cpp
 index 9945348bd679..b781737fe2f2 100644
 --- a/widget/PuppetWidget.cpp
 +++ b/widget/PuppetWidget.cpp
-@@ -665,6 +665,30 @@ NativeIMEContext PuppetWidget::GetNativeIMEContext() {
+@@ -665,6 +665,65 @@ NativeIMEContext PuppetWidget::GetNativeIMEContext() {
    return mNativeIMEContext;
  }
  
@@ -13,7 +13,42 @@ index 9945348bd679..b781737fe2f2 100644
 +    return false;
 +  }
 +
++  // Focus transitions supersede any queued edit-state snapshot.
++  ++mNativeTextInputStateUpdateGeneration;
++  mNativeTextInputStateUpdatePending = false;
 +  browserChild->NotifyNativeTextInputStateChanged(aHasFocus);
++  return !!mBrowserChild;
++}
++
++bool PuppetWidget::ScheduleNativeTextInputStateChanged() {
++  if (!mBrowserChild) {
++    return false;
++  }
++  if (mNativeTextInputStateUpdatePending) {
++    return true;
++  }
++
++  RefPtr<PuppetWidget> self = this;
++  RefPtr<BrowserChild> browserChild = mBrowserChild;
++  mNativeTextInputStateUpdatePending = true;
++  const uint64_t generation = ++mNativeTextInputStateUpdateGeneration;
++  nsresult rv = NS_DispatchToCurrentThread(NS_NewRunnableFunction(
++      "PuppetWidget::ScheduleNativeTextInputStateChanged",
++      [self, generation] {
++        if (self->mNativeTextInputStateUpdateGeneration != generation) {
++          return;
++        }
++        self->mNativeTextInputStateUpdatePending = false;
++        RefPtr<BrowserChild> child = self->mBrowserChild;
++        if (child) {
++          child->NotifyNativeTextInputStateChanged(true);
++        }
++      }));
++  if (NS_FAILED(rv)) {
++    mNativeTextInputStateUpdatePending = false;
++    ++mNativeTextInputStateUpdateGeneration;
++    browserChild->NotifyNativeTextInputStateChanged(true);
++  }
 +  return !!mBrowserChild;
 +}
 +#endif
@@ -33,7 +68,7 @@ index 9945348bd679..b781737fe2f2 100644
  nsresult PuppetWidget::NotifyIMEOfFocusChange(
      const IMENotification& aIMENotification) {
    MOZ_ASSERT(IMEStateManager::CanSendNotificationToWidget());
-@@ -686,6 +698,12 @@ nsresult PuppetWidget::NotifyIMEOfFocusChange(
+@@ -686,6 +736,12 @@ nsresult PuppetWidget::NotifyIMEOfFocusChange(
      mContentCache.Clear();
    }
  
@@ -46,12 +81,12 @@ index 9945348bd679..b781737fe2f2 100644
    mIMENotificationRequestsOfParent =
        IMENotificationRequests(AllIMENotificationRequests);
    RefPtr<PuppetWidget> self = this;
-@@ -741,6 +759,12 @@ nsresult PuppetWidget::NotifyIMEOfTextChange(
+@@ -741,6 +797,12 @@ nsresult PuppetWidget::NotifyIMEOfTextChange(
      return NS_ERROR_FAILURE;
    }
  
 +#ifdef MOZ_WIDGET_UIKIT
-+  if (!NotifyNativeTextInputStateChanged(true)) {
++  if (!ScheduleNativeTextInputStateChanged()) {
 +    return NS_ERROR_FAILURE;
 +  }
 +#endif
@@ -59,12 +94,12 @@ index 9945348bd679..b781737fe2f2 100644
    // BrowserParent doesn't this this to cache.  we don't send the notification
    // if parent process doesn't request text changes.
    if (mIMENotificationRequestsOfParent.contains(
-@@ -771,6 +795,12 @@ nsresult PuppetWidget::NotifyIMEOfSelectionChange(
+@@ -771,6 +833,12 @@ nsresult PuppetWidget::NotifyIMEOfSelectionChange(
      return NS_OK;
    }
  
 +#ifdef MOZ_WIDGET_UIKIT
-+  if (!NotifyNativeTextInputStateChanged(true)) {
++  if (!ScheduleNativeTextInputStateChanged()) {
 +    return NS_ERROR_FAILURE;
 +  }
 +#endif
@@ -72,7 +107,7 @@ index 9945348bd679..b781737fe2f2 100644
    mBrowserChild->SendNotifyIMESelection(mContentCache, aIMENotification);
  
    return NS_OK;
-@@ -806,6 +836,13 @@ nsresult PuppetWidget::NotifyIMEOfPositionChange(
+@@ -806,6 +874,13 @@ nsresult PuppetWidget::NotifyIMEOfPositionChange(
            !mContentCache.CacheCaretAndTextRects(this, &aIMENotification))) {
      return NS_ERROR_FAILURE;
    }

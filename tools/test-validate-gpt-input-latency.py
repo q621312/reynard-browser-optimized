@@ -16,6 +16,7 @@ relative = [
     "dom/ipc/BrowserParent.h",
     "dom/ipc/PBrowser.ipdl",
     "widget/PuppetWidget.cpp",
+    "widget/PuppetWidget.h",
     "widget/uikit/TextInputHandler.h",
     "widget/uikit/GeckoEditableSupport.mm",
     "widget/uikit/GeckoEditableSupport.h",
@@ -34,7 +35,7 @@ def mutate_case(temp, rel, old, new, label):
     target = temp / "engine/firefox" / rel
     data = target.read_text()
     count = data.count(old)
-    expected_count = 2 if label in ("text input scroll request coalescing", "post-edit pushed-state synchronization", "UIKit text-drop state member contract") else 1
+    expected_count = 2 if label in ("text input scroll request coalescing", "post-edit pushed-state synchronization", "UIKit text-drop state member contract", "text and selection state updates must use the coalesced scheduler") else 1
     if count != expected_count:
         raise SystemExit(
             f"Mutation test setup failed for {label}: "
@@ -59,6 +60,15 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
     print("Unmodified source fixture passed.")
 
     cases = [
+        ("widget/PuppetWidget.cpp",
+         "self->mNativeTextInputStateUpdateGeneration != generation",
+         "self->mNativeTextInputStateUpdatePending",
+         "queued native state generation guard"),
+        ("widget/PuppetWidget.cpp",
+         "if (!ScheduleNativeTextInputStateChanged()) {",
+         "if (!NotifyNativeTextInputStateChanged(true)) {",
+         "text and selection state updates must use the coalesced scheduler"),
+
         ("dom/ipc/BrowserChild.h",
          "void UpdateBackgroundColor(const nscolor& aColor);",
          "void UpdateBackgroundColor_REMOVED(const nscolor& aColor);",

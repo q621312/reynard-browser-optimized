@@ -16,6 +16,7 @@ paths = {
     "parent_h": root / "dom/ipc/BrowserParent.h",
     "ipdl": root / "dom/ipc/PBrowser.ipdl",
     "puppet": root / "widget/PuppetWidget.cpp",
+    "puppet_h": root / "widget/PuppetWidget.h",
     "handler_h": root / "widget/uikit/TextInputHandler.h",
     "editable": root / "widget/uikit/GeckoEditableSupport.mm",
     "editable_h": root / "widget/uikit/GeckoEditableSupport.h",
@@ -111,6 +112,50 @@ else:
                 f"BrowserParent header contains out-of-class or duplicate "
                 f"occurrence(s) of {token!r}; found {parent_header.count(token)}"
             )
+
+# Coalesce text/selection-driven native state snapshots at the end of the
+# current content-process turn. Focus transitions remain immediate and cancel
+# stale queued snapshots; dispatch failure must fall back to an immediate push.
+require("puppet_h", "bool ScheduleNativeTextInputStateChanged();",
+        "PuppetWidget does not declare the coalesced native state scheduler")
+require("puppet_h", "mNativeTextInputStateUpdateGeneration = 0;",
+        "PuppetWidget scheduler generation is not initialized")
+require("puppet_h", "mNativeTextInputStateUpdatePending = false;",
+        "PuppetWidget scheduler pending latch is not initialized")
+require("puppet", "bool PuppetWidget::ScheduleNativeTextInputStateChanged()",
+        "PuppetWidget coalesced state scheduler is missing")
+require("puppet", "NS_DispatchToCurrentThread(NS_NewRunnableFunction(",
+        "PuppetWidget state snapshot is not deferred to the current event loop")
+require("puppet", "self->mNativeTextInputStateUpdateGeneration != generation",
+        "Queued state snapshot is not invalidated by a newer focus generation")
+require("puppet", "if (NS_FAILED(rv))",
+        "State snapshot scheduling has no immediate fallback on dispatch failure")
+if src["puppet"].count("if (!ScheduleNativeTextInputStateChanged()) {") != 2:
+    errors.append("Text-change and selection-change notifications must share the coalesced state scheduler")
+if src["puppet"].count("if (!NotifyNativeTextInputStateChanged(gotFocus)) {") != 1:
+    errors.append("Focus transitions must keep their immediate native state update")
+focus_state = re.search(
+    r"bool PuppetWidget::NotifyNativeTextInputStateChanged\(bool aHasFocus\) \{(?P<body>.*?)\n\}",
+    src["puppet"], re.S
+)
+if not focus_state or not (
+    focus_state.group("body").find("++mNativeTextInputStateUpdateGeneration") <
+    focus_state.group("body").find("browserChild->NotifyNativeTextInputStateChanged(aHasFocus)")
+):
+    errors.append("Focus transitions must invalidate queued edit snapshots before publishing focus state")
+scheduler = re.search(
+    r"bool PuppetWidget::ScheduleNativeTextInputStateChanged\(\) \{(?P<body>.*?)\n\}",
+    src["puppet"], re.S
+)
+if not scheduler:
+    errors.append("Coalesced native state scheduler body could not be located")
+else:
+    body = scheduler.group("body")
+    for token in ("mNativeTextInputStateUpdatePending", "NS_DispatchToCurrentThread",
+                  "mNativeTextInputStateUpdateGeneration != generation",
+                  "browserChild->NotifyNativeTextInputStateChanged(true)"):
+        if token not in body:
+            errors.append(f"Coalesced native state scheduler is missing {token!r}")
 
 # Focus changes must discard the previous BrowserParent's cached snapshot.
 # BrowserChild sequence counters are local to each content actor, so comparing
