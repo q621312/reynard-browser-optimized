@@ -68,7 +68,7 @@ index 9945348bd679..b781737fe2f2 100644
  nsresult PuppetWidget::NotifyIMEOfFocusChange(
      const IMENotification& aIMENotification) {
    MOZ_ASSERT(IMEStateManager::CanSendNotificationToWidget());
-@@ -686,6 +736,12 @@ nsresult PuppetWidget::NotifyIMEOfFocusChange(
+@@ -686,6 +733,12 @@ nsresult PuppetWidget::NotifyIMEOfFocusChange(
      mContentCache.Clear();
    }
  
@@ -81,7 +81,7 @@ index 9945348bd679..b781737fe2f2 100644
    mIMENotificationRequestsOfParent =
        IMENotificationRequests(AllIMENotificationRequests);
    RefPtr<PuppetWidget> self = this;
-@@ -741,6 +797,12 @@ nsresult PuppetWidget::NotifyIMEOfTextChange(
+@@ -741,6 +794,12 @@ nsresult PuppetWidget::NotifyIMEOfTextChange(
      return NS_ERROR_FAILURE;
    }
  
@@ -94,7 +94,7 @@ index 9945348bd679..b781737fe2f2 100644
    // BrowserParent doesn't this this to cache.  we don't send the notification
    // if parent process doesn't request text changes.
    if (mIMENotificationRequestsOfParent.contains(
-@@ -771,6 +833,12 @@ nsresult PuppetWidget::NotifyIMEOfSelectionChange(
+@@ -771,6 +830,12 @@ nsresult PuppetWidget::NotifyIMEOfSelectionChange(
      return NS_OK;
    }
  
@@ -107,7 +107,7 @@ index 9945348bd679..b781737fe2f2 100644
    mBrowserChild->SendNotifyIMESelection(mContentCache, aIMENotification);
  
    return NS_OK;
-@@ -806,6 +874,13 @@ nsresult PuppetWidget::NotifyIMEOfPositionChange(
+@@ -806,6 +871,13 @@ nsresult PuppetWidget::NotifyIMEOfPositionChange(
            !mContentCache.CacheCaretAndTextRects(this, &aIMENotification))) {
      return NS_ERROR_FAILURE;
    }
