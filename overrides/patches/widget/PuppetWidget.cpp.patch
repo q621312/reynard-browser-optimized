@@ -132,5 +132,3 @@ index 9945348bd679..b781737fe2f2 100644
    if (mIMENotificationRequestsOfParent.contains(
            IMENotificationRequest::PositionChange)) {
      mBrowserChild->SendNotifyIMEPositionChange(mContentCache, aIMENotification);
-
-
