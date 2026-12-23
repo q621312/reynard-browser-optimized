@@ -32,8 +32,8 @@ diff --git a/dom/ipc/BrowserChild.cpp b/dom/ipc/BrowserChild.cpp
    localEvent.mWidget = mPuppetWidget;
    DispatchWidgetEventViaAPZ(localEvent);
    *aSucceeded = localEvent.mSucceeded;
-+  if (*aSucceeded) {
-+    PublishNativeTextInputStateAfterSynchronousEdit();
++  if (*aSucceeded && mPuppetWidget) {
++    mPuppetWidget->PublishNativeTextInputStateAfterSynchronousEdit();
 +  }
    (void)SendOnEventNeedingAckHandled(aEvent.mMessage, 0u);
    return IPC_OK();
@@ -43,7 +43,9 @@ diff --git a/dom/ipc/BrowserChild.cpp b/dom/ipc/BrowserChild.cpp
      const EventMessage& aMessage) {
 -  return RecvSimpleContentCommandEvent(aMessage);
 +  mozilla::ipc::IPCResult rv = RecvSimpleContentCommandEvent(aMessage);
-+  PublishNativeTextInputStateAfterSynchronousEdit();
++  if (mPuppetWidget) {
++    mPuppetWidget->PublishNativeTextInputStateAfterSynchronousEdit();
++  }
 +  return rv;
  }
 @@ -2832,4 +2839,8 @@
@@ -51,6 +53,8 @@ diff --git a/dom/ipc/BrowserChild.cpp b/dom/ipc/BrowserChild.cpp
      const nsAString& aStringToInsert) {
 -  return RecvInsertText(aStringToInsert);
 +  mozilla::ipc::IPCResult rv = RecvInsertText(aStringToInsert);
-+  PublishNativeTextInputStateAfterSynchronousEdit();
++  if (mPuppetWidget) {
++    mPuppetWidget->PublishNativeTextInputStateAfterSynchronousEdit();
++  }
 +  return rv;
  }
