@@ -65,7 +65,7 @@ diff --git a/dom/ipc/BrowserChild.cpp b/dom/ipc/BrowserChild.cpp
 diff --git a/dom/ipc/BrowserChild.h b/dom/ipc/BrowserChild.h
 --- a/dom/ipc/BrowserChild.h
 +++ b/dom/ipc/BrowserChild.h
-@@ -426,1 +426,2 @@
+@@ -426,2 +426,3 @@
    void NotifyNativeTextInputPositionChanged();
    void NotifyNativeTextInputStateChanged(bool aHasFocus);
 +  void PublishNativeTextInputStateAfterSynchronousEdit();
