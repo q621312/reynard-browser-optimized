@@ -2,12 +2,13 @@ diff --git a/widget/PuppetWidget.cpp b/widget/PuppetWidget.cpp
 index 9945348bd679..b781737fe2f2 100644
 --- a/widget/PuppetWidget.cpp
 +++ b/widget/PuppetWidget.cpp
-@@ -113,6 +113,10 @@
+@@ -113,7 +113,11 @@
  void PuppetWidget::Destroy() {
    if (mOnDestroyCalled) {
      return;
    }
    mOnDestroyCalled = true;
+ 
 +#ifdef MOZ_WIDGET_UIKIT
 +  ++mNativeTextInputStateUpdateGeneration;
 +  mNativeTextInputStateUpdatePending = false;
