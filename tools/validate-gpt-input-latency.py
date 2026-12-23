@@ -159,16 +159,16 @@ else:
 
     # A valid queued task must release the pending latch before publishing.
     # Otherwise the first edit can permanently suppress all later snapshots.
-    expected_publish = (
-        "if (self->mNativeTextInputStateUpdateGeneration != generation) {\n"
-        "          return;\n"
-        "        }\n"
-        "        self->mNativeTextInputStateUpdatePending = false;\n"
-        "        RefPtr<BrowserChild> child = self->mBrowserChild;\n"
-        "        if (child) {\n"
-        "          child->NotifyNativeTextInputStateChanged(true);"
+    publish = re.search(
+        r"if \\(self->mNativeTextInputStateUpdateGeneration != generation\\) \\{\\s*"
+        r"return;\\s*\\}\\s*"
+        r"self->mNativeTextInputStateUpdatePending = false;\\s*"
+        r"RefPtr<BrowserChild> child = self->mBrowserChild;\\s*"
+        r"if \\(child\\) \\{\\s*"
+        r"child->NotifyNativeTextInputStateChanged\\(true\\);",
+        body, re.S
     )
-    if expected_publish not in body:
+    if not publish:
         errors.append(
             "Queued native state task must pass generation validation, clear the pending latch, "
             "then publish the latest snapshot"
