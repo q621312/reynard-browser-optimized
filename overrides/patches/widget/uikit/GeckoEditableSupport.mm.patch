@@ -2483,7 +2483,7 @@ index 000000000000..451b77273f8b
 +                                             object:nil];
 +  [self performSelector:@selector(applyPendingSelectionScroll)
 +             withObject:nil
-+             afterDelay:0
++             afterDelay:0.15
 +                inModes:@[ NSRunLoopCommonModes ]];
 +}
 +
