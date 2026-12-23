@@ -12,7 +12,7 @@ diff --git a/widget/PuppetWidget.h b/widget/PuppetWidget.h
 diff --git a/widget/PuppetWidget.cpp b/widget/PuppetWidget.cpp
 --- a/widget/PuppetWidget.cpp
 +++ b/widget/PuppetWidget.cpp
-@@ -675,3 +675,8 @@
+@@ -675,3 +675,7 @@
    browserChild->NotifyNativeTextInputStateChanged(aHasFocus);
    return !!mBrowserChild;
  }
