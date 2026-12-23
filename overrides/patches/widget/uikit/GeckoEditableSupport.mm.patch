@@ -2515,7 +2515,7 @@ index 000000000000..451b77273f8b
 +  request.mQuery = NativeTextInputQuery::ScrollSelectionIntoView;
 +  request.mAnimated = aAnimated;
 +  NativeTextInputReply reply;
-+  if (handler->QueryNativeTextInput(request, reply) && reply.mScrolled) {
++  if (handler->QueryNativeTextInput(request, reply)) {
 +    handler->InvalidateTextInputGeometry();
 +    [self selectionGeometryChanged];
 +  }

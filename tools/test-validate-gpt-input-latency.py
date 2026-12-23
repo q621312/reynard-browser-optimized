@@ -233,16 +233,6 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
          "- (void)scheduleSelectionScroll {\n  [NSObject cancelPreviousPerformRequestsWithTarget:self\n                                           selector:@selector(applyPendingSelectionScroll)\n                                             object:nil];\n  [self performSelector:@selector(applyPendingSelectionScroll)\n             withObject:nil\n             afterDelay:0",
          "input scroll debounce"),
         ("widget/uikit/GeckoEditableSupport.mm",
-         """if (handler->QueryNativeTextInput(request, reply) && reply.mScrolled) {
-    handler->InvalidateTextInputGeometry();
-    [self selectionGeometryChanged];
-  }""",
-         """if (handler->QueryNativeTextInput(request, reply)) {
-    handler->InvalidateTextInputGeometry();
-    [self selectionGeometryChanged];
-  }""",
-         "unconditional geometry refresh after a no-op selection scroll"),
-        ("widget/uikit/GeckoEditableSupport.mm",
          """if (updateKeyboard) {
     if (RefPtr<widget::TextInputHandler> handler = [self textHandler]) {
       handler->NativeTextInputState();

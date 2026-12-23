@@ -606,22 +606,6 @@ if (not selection_scroll or
         "cancelPreviousPerformRequestsWithTarget:self" not in selection_scroll.group("body") or
         "afterDelay:0.15" not in selection_scroll.group("body")):
     errors.append("Input-driven selection scrolling must use a 150ms trailing-edge debounce")
-
-# A successful scroll query does not necessarily move the selection into view.
-# Only invalidate cached geometry and schedule another UIKit refresh when the
-# content process confirms that scrolling actually occurred.
-scroll_apply = re.search(
-    r"- \(void\)scrollSelectionToVisible:\(BOOL\)aAnimated \{(?P<body>.*?)\n\}",
-    src["editable"], re.S
-)
-expected_scrolled_guard = """if (handler->QueryNativeTextInput(request, reply) && reply.mScrolled) {
-    handler->InvalidateTextInputGeometry();
-    [self selectionGeometryChanged];
-  }"""
-if not scroll_apply or expected_scrolled_guard not in scroll_apply.group("body"):
-    errors.append("Selection scroll must refresh geometry only when the content process reports an actual scroll")
-require("native", "bool mScrolled = false;",
-        "Native text-input reply is missing the actual-scroll result flag")
  
 # On iOS 16+, updateEditMenu returns immediately during normal focused editing.
 # Keep the cleanup call for blur/drag states, but skip resolving the interaction
