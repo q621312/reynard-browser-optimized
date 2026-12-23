@@ -34,14 +34,7 @@ diff --git a/dom/ipc/BrowserChild.cpp b/dom/ipc/BrowserChild.cpp
    (void)SendOnEventNeedingAckHandled(aEvent.mMessage, 0u);
    return IPC_OK();
  }
-@@ -2770,9 +2770,18 @@
- void BrowserChild::NotifyNativeTextInputStateChanged(bool aHasFocus) {
-   NativeTextInputReply state;
-   if (aHasFocus) {
-     RecvQueryNativeTextInput(NativeTextInputRequest(), &state);
-   }
- 
-   state.mSequence = ++mNativeTextInputSequence;
+@@ -2707,2 +2707,11 @@
    SendNativeTextInputStateChanged(state);
  }
 +
@@ -72,7 +65,7 @@ diff --git a/dom/ipc/BrowserChild.cpp b/dom/ipc/BrowserChild.cpp
 diff --git a/dom/ipc/BrowserChild.h b/dom/ipc/BrowserChild.h
 --- a/dom/ipc/BrowserChild.h
 +++ b/dom/ipc/BrowserChild.h
-@@ -405,2 +405,3 @@
+@@ -426,1 +426,2 @@
    void NotifyNativeTextInputPositionChanged();
    void NotifyNativeTextInputStateChanged(bool aHasFocus);
 +  void PublishNativeTextInputStateAfterSynchronousEdit();
