@@ -160,12 +160,12 @@ else:
     # A valid queued task must release the pending latch before publishing.
     # Otherwise the first edit can permanently suppress all later snapshots.
     expected_publish = (
-        "if (self->mNativeTextInputStateUpdateGeneration != generation) {\\n"
-        "          return;\\n"
-        "        }\\n"
-        "        self->mNativeTextInputStateUpdatePending = false;\\n"
-        "        RefPtr<BrowserChild> child = self->mBrowserChild;\\n"
-        "        if (child) {\\n"
+        "if (self->mNativeTextInputStateUpdateGeneration != generation) {\n"
+        "          return;\n"
+        "        }\n"
+        "        self->mNativeTextInputStateUpdatePending = false;\n"
+        "        RefPtr<BrowserChild> child = self->mBrowserChild;\n"
+        "        if (child) {\n"
         "          child->NotifyNativeTextInputStateChanged(true);"
     )
     if expected_publish not in body:
