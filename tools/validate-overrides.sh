@@ -32,7 +32,8 @@ for file in \
   ".github/source.json" \
   "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" \
   "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.h" \
-  "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp"; do
+  "engine/firefox/dom/media/platforms/apple/AppleVTDecoder.cpp" \
+  "engine/firefox/widget/uikit/nsAppShell.mm"; do
   [[ -f "$SOURCE_ROOT/$file" ]] || { echo "Missing expected source file: $file" >&2; exit 1; }
 done
 
@@ -63,6 +64,14 @@ require "browser/Reynard/Client/SessionManagement/SessionManager.swift" 'flushOn
 require "browser/Reynard/Client/Stores/FaviconStore.swift" 'private static let pruneInterval: TimeInterval = 24 * 60 * 60'
 require "browser/Reynard/Client/Stores/FaviconStore.swift" 'private var lastPruneAt: Date?'
 require "browser/Reynard/Client/Stores/FaviconStore.swift" 'Self.pruneInterval'
+
+# iOS low-memory pressure handling must remain wired in the parent and GPU processes.
+require "engine/firefox/widget/uikit/nsAppShell.mm" 'MemoryPressureMonitorIOS::Initialize(HandleMemoryPressure)'
+require "engine/firefox/widget/uikit/nsAppShell.mm" 'MemoryPressureMonitorIOS::Initialize(HandleGPUMemoryPressure)'
+require "engine/firefox/widget/uikit/nsAppShell.mm" 'watcher->OnMemoryPressureChanged(aPressureLevel)'
+require "engine/firefox/widget/uikit/nsAppShell.mm" 'SendFlushMemory(u"low-memory"_ns)'
+require "engine/firefox/widget/uikit/nsAppShell.mm" 'MemoryPressureMonitorIOS::Shutdown()'
+require "engine/firefox/widget/uikit/nsAppShell.mm" 'NotifyObserverTopic("memory-pressure", u"heap-minimize")'
 
 # Gecko-side patches must be present in the Firefox submodule after apply-patches.sh.
 require "patches/ipc/glue/NSExtensionProcessPriority.mm.patch" 'dispatch_async(ProcessPriorityQueue(), ^{'
