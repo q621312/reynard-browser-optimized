@@ -49,7 +49,7 @@ for message in (
     "NativeSelectionEvent(",
     "NativeSimpleContentCommandEvent(",
     "NativeInsertText(",
-)):
+):
     require("ipdl", "[Nested=inside_sync] sync " + message,
             f"{message[:-1]} must remain a synchronous nested native edit IPC")
 require("child", "mPuppetWidget->PublishNativeTextInputStateAfterSynchronousEdit();",
