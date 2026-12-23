@@ -18,9 +18,9 @@ diff --git a/widget/PuppetWidget.cpp b/widget/PuppetWidget.cpp
  }
 +
 +void PuppetWidget::PublishNativeTextInputStateAfterSynchronousEdit() {
-+  // NativeTextInputStateChanged is Nested=inside_cpow, so the parent can
-+  // consume this snapshot while waiting for the inside_sync edit reply.
++#ifdef MOZ_WIDGET_UIKIT
 +  if (GetInputContext().mIMEState.IsEditable()) {
 +    (void)NotifyNativeTextInputStateChanged(true);
 +  }
++#endif
 +}
