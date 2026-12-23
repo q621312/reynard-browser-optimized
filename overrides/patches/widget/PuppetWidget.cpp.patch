@@ -2,6 +2,17 @@ diff --git a/widget/PuppetWidget.cpp b/widget/PuppetWidget.cpp
 index 9945348bd679..b781737fe2f2 100644
 --- a/widget/PuppetWidget.cpp
 +++ b/widget/PuppetWidget.cpp
+@@ -113,6 +113,10 @@
+ void PuppetWidget::Destroy() {
+   if (mOnDestroyCalled) {
+     return;
+   }
+   mOnDestroyCalled = true;
++#ifdef MOZ_WIDGET_UIKIT
++  ++mNativeTextInputStateUpdateGeneration;
++  mNativeTextInputStateUpdatePending = false;
++#endif
+   Base::OnDestroy();
 @@ -665,6 +665,65 @@ NativeIMEContext PuppetWidget::GetNativeIMEContext() {
    return mNativeIMEContext;
  }
@@ -122,14 +133,4 @@ index 9945348bd679..b781737fe2f2 100644
            IMENotificationRequest::PositionChange)) {
      mBrowserChild->SendNotifyIMEPositionChange(mContentCache, aIMENotification);
 
-@@ -113,6 +113,10 @@
- void PuppetWidget::Destroy() {
-   if (mOnDestroyCalled) {
-     return;
-   }
-   mOnDestroyCalled = true;
-+#ifdef MOZ_WIDGET_UIKIT
-+  ++mNativeTextInputStateUpdateGeneration;
-+  mNativeTextInputStateUpdatePending = false;
-+#endif
-   Base::OnDestroy();
+
