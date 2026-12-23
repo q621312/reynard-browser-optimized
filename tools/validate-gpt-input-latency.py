@@ -621,10 +621,10 @@ if not selection_refresh or expected_menu_guard not in selection_refresh.group("
 # unless text-style options are active without a selection. Preserve cleanup
 # for blur and drag/drop, but avoid the method call in the common case.
 expected_ios15_menu_guard = re.compile(
-    r"if \\(!\\[self isFirstResponder\\] \\|\\| mEditable\\.mTextDragSession \\|\\|"
-    r"\\s*mEditable\\.mTextDropSession \\|\\|"
-    r"\\s*\\(mEditable\\.mShowingTextStyleOptions && !\\[self hasSelection\\]\\)\\)"
-    r"\\s*\\{\\s*\\[self updateEditMenu\\];\\s*\\}"
+    r"if \(!\[self isFirstResponder\] \|\| mEditable\.mTextDragSession \|\|"
+    r"\s*mEditable\.mTextDropSession \|\|"
+    r"\s*\(mEditable\.mShowingTextStyleOptions && !\[self hasSelection\]\)\)"
+    r"\s*\{\s*\[self updateEditMenu\];\s*\}"
 )
 if not selection_refresh or not expected_ios15_menu_guard.search(selection_refresh.group("body")):
     errors.append("Selection refresh must skip the iOS 15 edit-menu no-op while preserving blur/drag/style cleanup")
