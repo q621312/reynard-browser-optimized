@@ -600,4 +600,24 @@ if errors:
     for error in errors:
         print(" - " + error)
     raise SystemExit(1)
+# On iOS 16+, updateEditMenu returns immediately during normal focused editing.
+# Keep the cleanup call for blur/drag states, but skip resolving the interaction
+# assistant on every coalesced caret refresh in the common typing state.
+selection_refresh = re.search(
+    r"- \\(void\\)refreshSelectionUI \\{(?P<body>.*?)\\n\\}",
+    src["editable"], re.S
+)
+expected_menu_guard = (
+    "if (@available(iOS 16.0, *)) {\\n"
+    "    if (![self isFirstResponder] || mEditable.mTextDragSession ||\\n"
+    "        mEditable.mTextDropSession) {\\n"
+    "      [self updateEditMenu];\\n"
+    "    }\\n"
+    "  } else {\\n"
+    "    [self updateEditMenu];\\n"
+    "  }"
+)
+if not selection_refresh or expected_menu_guard not in selection_refresh.group("body"):
+    errors.append("Selection refresh must skip the iOS 16+ edit-menu no-op while preserving blur/drag cleanup")
+
 print("GPT input latency source invariants passed.")
