@@ -84,7 +84,7 @@ if key_handler and not (
 ):
     errors.append("Native key snapshot publishing must be limited to committed text and backward deletion")
 publisher = re.search(
-    r"void BrowserChild::PublishNativeTextInputStateAfterSynchronousEdit\\(\) \{(?P<body>.*?)\n\}",
+    r"void BrowserChild::PublishNativeTextInputStateAfterSynchronousEdit\(\) \{(?P<body>.*?)\n\}",
     src["child"], re.S
 )
 if not publisher or "mIMEState.IsEditable()" not in publisher.group("body"):
