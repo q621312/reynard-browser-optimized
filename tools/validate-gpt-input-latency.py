@@ -209,10 +209,10 @@ else:
 # activation). Keep the explicit prefetch only when UIKit's keyboard context
 # update needs a synchronized snapshot; normal keystrokes must not read it twice.
 expected_keyboard_prefetch = re.compile(
-    r"if \\(updateKeyboard\\) \\{\\s*"
-    r"if \\(RefPtr<widget::TextInputHandler> handler = \\[self textHandler\\]\\) \\{\\s*"
-    r"handler->NativeTextInputState\\(\\);\\s*\\}\\s*"
-    r"UIKeyboardImpl\\*"
+    r"if \(updateKeyboard\) \{\s*"
+    r"if \(RefPtr<widget::TextInputHandler> handler = \[self textHandler\]\) \{\s*"
+    r"handler->NativeTextInputState\(\);\s*\}\s*"
+    r"UIKeyboardImpl\*"
 )
 if not geometry_refresh_body or not expected_keyboard_prefetch.search(geometry_refresh_body):
     errors.append("Selection geometry refresh must prefetch native text state only for keyboard-context updates")
