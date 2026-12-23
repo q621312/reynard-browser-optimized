@@ -61,7 +61,7 @@ native_edit_handlers = (
 for method, dispatch_token, publish_token in native_edit_handlers:
     match = re.search(
         r"mozilla::ipc::IPCResult BrowserChild::" + method +
-        r"\\([^)]*\\) \\{(?P<body>.*?)\\n\\}",
+        r"\([^)]*\) \{(?P<body>.*?)\n\}",
         src["child"], re.S
     )
     if not match:
@@ -75,7 +75,7 @@ for method, dispatch_token, publish_token in native_edit_handlers:
             f"{method} must publish a fresh native text-input snapshot after dispatch"
         )
 key_handler = re.search(
-    r"mozilla::ipc::IPCResult BrowserChild::RecvNativeKeyEvent\\([^)]*\\) \\{(?P<body>.*?)\\n\\}",
+    r"mozilla::ipc::IPCResult BrowserChild::RecvNativeKeyEvent\\([^)]*\) \{(?P<body>.*?)\n\}",
     src["child"], re.S
 )
 if key_handler and not (
@@ -84,7 +84,7 @@ if key_handler and not (
 ):
     errors.append("Native key snapshot publishing must be limited to committed text and backward deletion")
 publisher = re.search(
-    r"void BrowserChild::PublishNativeTextInputStateAfterSynchronousEdit\\(\\) \\{(?P<body>.*?)\\n\\}",
+    r"void BrowserChild::PublishNativeTextInputStateAfterSynchronousEdit\\(\) \{(?P<body>.*?)\n\}",
     src["child"], re.S
 )
 if not publisher or "mIMEState.IsEditable()" not in publisher.group("body"):
