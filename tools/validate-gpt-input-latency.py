@@ -607,16 +607,14 @@ selection_refresh = re.search(
     r"- \\(void\\)refreshSelectionUI \\{(?P<body>.*?)\\n\\}",
     src["editable"], re.S
 )
-expected_menu_guard = (
-    "if (@available(iOS 16.0, *)) {\\n"
-    "    if (![self isFirstResponder] || mEditable.mTextDragSession ||\\n"
-    "        mEditable.mTextDropSession) {\\n"
-    "      [self updateEditMenu];\\n"
-    "    }\\n"
-    "  } else {\\n"
-    "    [self updateEditMenu];\\n"
-    "  }"
-)
+expected_menu_guard = """if (@available(iOS 16.0, *)) {
+    if (![self isFirstResponder] || mEditable.mTextDragSession ||
+        mEditable.mTextDropSession) {
+      [self updateEditMenu];
+    }
+  } else {
+    [self updateEditMenu];
+  }"""
 if not selection_refresh or expected_menu_guard not in selection_refresh.group("body"):
     errors.append("Selection refresh must skip the iOS 16+ edit-menu no-op while preserving blur/drag cleanup")
 
