@@ -121,3 +121,15 @@ index 9945348bd679..b781737fe2f2 100644
    if (mIMENotificationRequestsOfParent.contains(
            IMENotificationRequest::PositionChange)) {
      mBrowserChild->SendNotifyIMEPositionChange(mContentCache, aIMENotification);
+
+@@ -113,6 +113,10 @@
+ void PuppetWidget::Destroy() {
+   if (mOnDestroyCalled) {
+     return;
+   }
+   mOnDestroyCalled = true;
++#ifdef MOZ_WIDGET_UIKIT
++  ++mNativeTextInputStateUpdateGeneration;
++  mNativeTextInputStateUpdatePending = false;
++#endif
+   Base::OnDestroy();

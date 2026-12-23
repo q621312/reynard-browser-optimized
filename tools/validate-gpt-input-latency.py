@@ -157,6 +157,25 @@ else:
         if token not in body:
             errors.append(f"Coalesced native state scheduler is missing {token!r}")
 
+# A queued snapshot must be invalidated when PuppetWidget teardown starts.
+# The runnable retains the widget; without this generation bump it can still
+# execute after Destroy() and potentially target a subsequently rebound actor.
+destroy = re.search(
+    r"void PuppetWidget::Destroy\(\) \{(?P<body>.*?)\n\}",
+    src["puppet"], re.S
+)
+if not destroy:
+    errors.append("PuppetWidget::Destroy could not be located")
+else:
+    destroy_body = destroy.group("body")
+    generation_invalidate = destroy_body.find("++mNativeTextInputStateUpdateGeneration;")
+    pending_reset = destroy_body.find("mNativeTextInputStateUpdatePending = false;")
+    child_clear = destroy_body.find("mBrowserChild = nullptr;")
+    if min(generation_invalidate, pending_reset, child_clear) < 0 or not (
+        generation_invalidate < pending_reset < child_clear
+    ):
+        errors.append("PuppetWidget teardown must invalidate queued snapshots and clear the pending latch before releasing BrowserChild")
+
 # Focus changes must discard the previous BrowserParent's cached snapshot.
 # BrowserChild sequence counters are local to each content actor, so comparing
 # sequence values across tabs can otherwise resurrect an older tab's state.

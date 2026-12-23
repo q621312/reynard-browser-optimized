@@ -68,6 +68,10 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
          "if (!ScheduleNativeTextInputStateChanged()) {",
          "if (!NotifyNativeTextInputStateChanged(true)) {",
          "text and selection state updates must use the coalesced scheduler"),
+        ("widget/PuppetWidget.cpp",
+         "++mNativeTextInputStateUpdateGeneration;\\n  mNativeTextInputStateUpdatePending = false;\\n#endif\\n  Base::OnDestroy();",
+         "++mNativeTextInputStateUpdateGeneration;\\n  mNativeTextInputStateUpdatePending = true;\\n#endif\\n  Base::OnDestroy();",
+         "queued native text snapshot teardown invalidation"),
 
         ("dom/ipc/BrowserChild.h",
          "void UpdateBackgroundColor(const nscolor& aColor);",
