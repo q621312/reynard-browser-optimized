@@ -228,6 +228,10 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
          "- (void)applySelectionGeometryChange {\n  mEditable.mPendingSelectionGeometryRefresh = NO;",
          "- (void)applySelectionGeometryChange {\n  mEditable.mPendingSelectionGeometryRefresh = YES;",
          "coalesced geometry refresh must release its pending latch"),
+        ("widget/uikit/GeckoEditableSupport.mm",
+         "- (void)scheduleSelectionScroll {\n  [NSObject cancelPreviousPerformRequestsWithTarget:self\n                                           selector:@selector(applyPendingSelectionScroll)\n                                             object:nil];\n  [self performSelector:@selector(applyPendingSelectionScroll)\n             withObject:nil\n             afterDelay:0.15",
+         "- (void)scheduleSelectionScroll {\n  [NSObject cancelPreviousPerformRequestsWithTarget:self\n                                           selector:@selector(applyPendingSelectionScroll)\n                                             object:nil];\n  [self performSelector:@selector(applyPendingSelectionScroll)\n             withObject:nil\n             afterDelay:0",
+         "input scroll debounce"),
     ]
     for case_index, (rel, old, new, label) in enumerate(cases):
         case_dir = temp / ("case-" + str(case_index))
