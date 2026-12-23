@@ -157,6 +157,23 @@ else:
         if token not in body:
             errors.append(f"Coalesced native state scheduler is missing {token!r}")
 
+    # A valid queued task must release the pending latch before publishing.
+    # Otherwise the first edit can permanently suppress all later snapshots.
+    publish = re.search(
+        r"if \\(self->mNativeTextInputStateUpdateGeneration != generation\\) \\{\\s*"
+        r"return;\\s*\\}\\s*"
+        r"self->mNativeTextInputStateUpdatePending = false;\\s*"
+        r"RefPtr<BrowserChild> child = self->mBrowserChild;\\s*"
+        r"if \\(child\\) \\{\\s*"
+        r"child->NotifyNativeTextInputStateChanged\\(true\\);",
+        body, re.S
+    )
+    if not publish:
+        errors.append(
+            "Queued native state task must pass generation validation, clear the pending latch, "
+            "then publish the latest snapshot"
+        )
+
 # A queued snapshot must be invalidated when PuppetWidget teardown starts.
 # The runnable retains the widget; without this generation bump it can still
 # execute after Destroy() and potentially target a subsequently rebound actor.

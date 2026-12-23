@@ -72,6 +72,10 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
          "++mNativeTextInputStateUpdateGeneration;\n  mNativeTextInputStateUpdatePending = false;\n#endif\n  Base::OnDestroy();",
          "++mNativeTextInputStateUpdateGeneration;\n  mNativeTextInputStateUpdatePending = true;\n#endif\n  Base::OnDestroy();",
          "queued native text snapshot teardown invalidation"),
+        ("widget/PuppetWidget.cpp",
+         "self->mNativeTextInputStateUpdatePending = false;\n        RefPtr<BrowserChild> child = self->mBrowserChild;",
+         "self->mNativeTextInputStateUpdatePending = true;\n        RefPtr<BrowserChild> child = self->mBrowserChild;",
+         "queued native snapshot must release pending latch before publish"),
 
         ("dom/ipc/BrowserChild.h",
          "void UpdateBackgroundColor(const nscolor& aColor);",
