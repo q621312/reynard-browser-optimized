@@ -12,11 +12,9 @@ diff --git a/widget/PuppetWidget.h b/widget/PuppetWidget.h
 diff --git a/widget/PuppetWidget.cpp b/widget/PuppetWidget.cpp
 --- a/widget/PuppetWidget.cpp
 +++ b/widget/PuppetWidget.cpp
-@@ -675,3 +675,11 @@
-   browserChild->NotifyNativeTextInputStateChanged(aHasFocus);
-   return !!mBrowserChild;
- }
-+
+@@ -725,3 +725,11 @@
+ #endif
+ 
 +void PuppetWidget::PublishNativeTextInputStateAfterSynchronousEdit() {
 +#ifdef MOZ_WIDGET_UIKIT
 +  if (GetInputContext().mIMEState.IsEditable()) {
@@ -24,3 +22,5 @@ diff --git a/widget/PuppetWidget.cpp b/widget/PuppetWidget.cpp
 +  }
 +#endif
 +}
++
+ #ifdef MOZ_WIDGET_UIKIT
