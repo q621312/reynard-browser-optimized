@@ -43,7 +43,7 @@ require("child", "SendNativeTextInputStateChanged(state);",
         "Content process does not publish text-input state")
 require("ipdl", "[Nested=inside_cpow] async NativeTextInputStateChanged(NativeTextInputReply state);",
         "Async text-input snapshots must be nestable inside synchronous native edit IPC")
-for (const message of (
+for message in (
     "NativeKeyEvent(",
     "NativeCompositionEvent(",
     "NativeSelectionEvent(",
