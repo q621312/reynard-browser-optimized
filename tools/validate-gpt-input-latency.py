@@ -587,7 +587,7 @@ else:
 # selector only coalesces within one run-loop turn and still issues a query for
 # nearly every keyboard event during sustained typing.
 selection_scroll = re.search(
-    r"- \\(void\\)scheduleSelectionScroll \\{(?P<body>.*?)\\n\\}",
+    r"- \(void\)scheduleSelectionScroll \{(?P<body>.*?)\n\}",
     src["editable"], re.S
 )
 if (not selection_scroll or
