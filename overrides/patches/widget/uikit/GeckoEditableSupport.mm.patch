@@ -2127,7 +2127,18 @@ index 000000000000..451b77273f8b
 +  }
 +
 +  [self updateSelectionActivation];
-+  [self updateEditMenu];
++
++  // On iOS 16+, updateEditMenu is a no-op during normal focused editing.
++  // Avoid resolving the interaction assistant on every coalesced caret refresh;
++  // retain the cleanup path when focus is lost or a drag session is active.
++  if (@available(iOS 16.0, *)) {
++    if (![self isFirstResponder] || mEditable.mTextDragSession ||
++        mEditable.mTextDropSession) {
++      [self updateEditMenu];
++    }
++  } else {
++    [self updateEditMenu];
++  }
 +
 +  if (@available(iOS 16.0, *)) {
 +    id<GeckoTextInteractionAssistant> assistant = [self interactionAssistant];
