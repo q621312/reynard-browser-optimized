@@ -3041,9 +3041,9 @@ index 000000000000..451b77273f8b
 +  }
 +
 +  if (handler->HandleCommand(Command::DeleteCharBackward)) {
-+    handler->SynchronizeTextInputState();
-+    [self scrollSelectionToVisible:NO];
-+    [self refreshSelectionUI];
++    handler->SynchronizeTextInputState(false, true, true);
++    [self scheduleSelectionScroll];
++    [self selectionGeometryChanged];
 +  }
 +}
 +
