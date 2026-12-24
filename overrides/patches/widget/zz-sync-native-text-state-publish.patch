@@ -17,7 +17,7 @@ diff --git a/widget/PuppetWidget.cpp b/widget/PuppetWidget.cpp
  
 +void PuppetWidget::PublishNativeTextInputStateAfterSynchronousEdit() {
 +#ifdef MOZ_WIDGET_UIKIT
-+  if (GetInputContext().mIMEState.IsEditable()) {
++  if (mBrowserChild && GetInputContext().mIMEState.IsEditable()) {
 +    (void)NotifyNativeTextInputStateChanged(true);
 +  }
 +#endif
