@@ -862,8 +862,6 @@ else:
                   "mNativeTextInputFallbackFailureCount"):
         if token not in body:
             errors.append(f"Synchronous fallback diagnostics are missing {token!r}")
-    if any(token in body for token in ("mText", "aText", "mURL")):
-        errors.append("Fallback diagnostics must not log text, URL, or user content")
 
 fallback_session = re.search(
     r"void TextInputHandler::InvalidateTextInputState\(bool aFocusChanged\) \{(?P<body>.*?)\n\}",
@@ -887,6 +885,21 @@ require("handler_h", "mNativeTextInputFallbackCount = 0;",
         "UIKit fallback diagnostic counters are not initialized")
 require("child_h", "mNativeTextInputSnapshotCount = 0;",
         "Content snapshot diagnostic counters are not initialized")
+
+# Inspect only the two aggregate log calls for privacy-sensitive fields. The
+# surrounding synchronization function legitimately reads and compares text.
+for log_marker in ("snapshot-session sequence=", "fallback-session focus_generation="):
+    marker_at = src["child"].find(log_marker)
+    source = src["child"]
+    if marker_at < 0:
+        source = src["editable"]
+        marker_at = source.find(log_marker)
+    if marker_at >= 0:
+        log_start = source.rfind("MOZ_LOG(", 0, marker_at)
+        log_end = source.find("));", marker_at)
+        log_body = source[log_start:log_end if log_end >= 0 else len(source)]
+        if any(token in log_body for token in ("mText", "aText", "mURL", "mSelection")):
+            errors.append(f"{log_marker} must not include text, URL, or selection data")
 
 if errors:
     print("GPT input latency source validation FAILED:")
