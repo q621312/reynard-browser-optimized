@@ -145,6 +145,12 @@ index 5d54b2e78da4..719ad38d4482 100644
 +
 +mozilla::ipc::IPCResult BrowserParent::RecvNativeTextInputStateChanged(
 +    const NativeTextInputReply& aState) {
++  // Nested IPC can make a newer snapshot observable before an older one.
++  // Never let an out-of-order delivery roll the cached state backwards.
++  if (aState.mSequence <= mNativeTextInputState.mSequence) {
++    return IPC_OK();
++  }
++
 +  const Maybe<LayoutDeviceIntPoint> offset = NativeTextInputOffset();
 +  if (!offset) {
 +    return IPC_OK();

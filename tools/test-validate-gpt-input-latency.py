@@ -60,6 +60,10 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
     print("Unmodified source fixture passed.")
 
     cases = [
+        ("dom/ipc/BrowserParent.cpp",
+         "if (aState.mSequence <= mNativeTextInputState.mSequence) {",
+         "if (false) {",
+         "parent must reject stale and duplicate native text-input snapshots"),
         ("widget/PuppetWidget.cpp",
          "if (mBrowserChild && GetInputContext().mIMEState.IsEditable()) {",
          "if (GetInputContext().mIMEState.IsEditable()) {",
