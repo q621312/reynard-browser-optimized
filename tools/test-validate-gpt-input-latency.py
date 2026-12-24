@@ -35,7 +35,14 @@ def mutate_case(temp, rel, old, new, label):
     target = temp / "engine/firefox" / rel
     data = target.read_text()
     count = data.count(old)
-    expected_count = 2 if label in ("text input scroll request coalescing", "post-edit pushed-state synchronization", "UIKit text-drop state member contract", "text and selection state updates must use the coalesced scheduler") else 1
+    expected_count = {
+        # Committed text, marked text, and ordinary backward deletion all
+        # schedule the same coalesced caret-scroll path.
+        "text input scroll request coalescing": 3,
+        "post-edit pushed-state synchronization": 2,
+        "UIKit text-drop state member contract": 2,
+        "text and selection state updates must use the coalesced scheduler": 2,
+    }.get(label, 1)
     if count != expected_count:
         raise SystemExit(
             f"Mutation test setup failed for {label}: "
