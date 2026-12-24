@@ -60,6 +60,7 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
     print("Unmodified source fixture passed.")
 
     cases = [
+        # Protect the post-edit pushed-state fast path for ordinary Backspace.
         ("dom/ipc/BrowserParent.cpp",
          "if (aState.mSequence <= mNativeTextInputState.mSequence) {",
          "if (false) {",
