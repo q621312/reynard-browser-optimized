@@ -128,8 +128,8 @@ require("parent", "BrowserParent::RecvNativeTextInputStateChanged(",
         "Parent text-input state receiver is missing")
 require("parent", "if (aState.mSequence <= mNativeTextInputState.mSequence) {",
         "Parent snapshot receiver does not reject stale or duplicate sequence numbers");
-require("parent", /if \(aState\.mSequence <= mNativeTextInputState\.mSequence\) \{[\s\S]*?return IPC_OK\(\);[\s\S]*?mNativeTextInputState = aState;/,
-        "Parent must reject stale snapshots before replacing the cache", regex=true);
+require("parent", r"if \\(aState\\.mSequence <= mNativeTextInputState\\.mSequence\\) \\{[\\s\\S]*?return IPC_OK\\(\\);[\\s\\S]*?mNativeTextInputState = aState;",
+        "Parent must reject stale snapshots before replacing the cache", regex=True)
 require("parent", "mNativeTextInputState = aState;",
         "Parent does not retain the pushed text-input snapshot")
 require("parent", "TransformNativeTextInputReply(mNativeTextInputState, *offset);",
