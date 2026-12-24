@@ -2,11 +2,13 @@ diff --git a/dom/ipc/BrowserChild.cpp b/dom/ipc/BrowserChild.cpp
 index 028fc5185bfc..e6474e141833 100644
 --- a/dom/ipc/BrowserChild.cpp
 +++ b/dom/ipc/BrowserChild.cpp
-@@ -11,6 +11,7 @@
+@@ -11,6 +11,9 @@
  
  #include "BrowserParent.h"
  #include "ContentChild.h"
 +#include "ContentEventHandler.h"
++#include "mozilla/Logging.h"
++#include "mozilla/TimeStamp.h"
  #include "EventStateManager.h"
  #include "MMPrinter.h"
  #include "PuppetWidget.h"
@@ -86,7 +88,7 @@ index 028fc5185bfc..e6474e141833 100644
    (void)SendOnEventNeedingAckHandled(aEvent.mMessage, 0u);
    return IPC_OK();
  }
-@@ -2643,6 +2683,78 @@ mozilla::ipc::IPCResult BrowserChild::RecvNormalPrioritySelectionEvent(
+@@ -2643,6 +2683,112 @@ mozilla::ipc::IPCResult BrowserChild::RecvNormalPrioritySelectionEvent(
    return RecvSelectionEvent(aEvent);
  }
  
@@ -107,9 +109,43 @@ index 028fc5185bfc..e6474e141833 100644
 +}
 +
 +void BrowserChild::NotifyNativeTextInputStateChanged(bool aHasFocus) {
++  static LazyLogModule sNativeTextInputLog("NativeTextInput");
++  if (!aHasFocus) {
++    if (MOZ_LOG_TEST(sNativeTextInputLog, LogLevel::Info) &&
++        mNativeTextInputSnapshotCount) {
++      MOZ_LOG(sNativeTextInputLog, LogLevel::Info,
++              ("snapshot-session sequence=%llu count=%llu failed=%llu "
++               "total_us=%.1f max_us=%.1f",
++               static_cast<unsigned long long>(mNativeTextInputSequence),
++               static_cast<unsigned long long>(mNativeTextInputSnapshotCount),
++               static_cast<unsigned long long>(mNativeTextInputSnapshotFailureCount),
++               mNativeTextInputSnapshotTotalUs, mNativeTextInputSnapshotMaxUs));
++    }
++    mNativeTextInputSnapshotCount = 0;
++    mNativeTextInputSnapshotFailureCount = 0;
++    mNativeTextInputSnapshotTotalUs = 0.0;
++    mNativeTextInputSnapshotMaxUs = 0.0;
++  }
++
 +  NativeTextInputReply state;
 +  if (aHasFocus) {
++    const bool measureSnapshot =
++        MOZ_LOG_TEST(sNativeTextInputLog, LogLevel::Info);
++    const TimeStamp snapshotStart =
++        measureSnapshot ? TimeStamp::Now() : TimeStamp();
 +    RecvQueryNativeTextInput(NativeTextInputRequest(), &state);
++    if (measureSnapshot) {
++      const double durationUs =
++          (TimeStamp::Now() - snapshotStart).ToMicroseconds();
++      ++mNativeTextInputSnapshotCount;
++      mNativeTextInputSnapshotTotalUs += durationUs;
++      if (durationUs > mNativeTextInputSnapshotMaxUs) {
++        mNativeTextInputSnapshotMaxUs = durationUs;
++      }
++      if (!state.mSucceeded) {
++        ++mNativeTextInputSnapshotFailureCount;
++      }
++    }
 +  }
 +
 +  state.mSequence = ++mNativeTextInputSequence;

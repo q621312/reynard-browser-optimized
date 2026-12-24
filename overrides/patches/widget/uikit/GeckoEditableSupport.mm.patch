@@ -3,7 +3,7 @@ new file mode 100644
 index 000000000000..451b77273f8b
 --- /dev/null
 +++ b/widget/uikit/GeckoEditableSupport.mm
-@@ -0,0 +1,4560 @@
+@@ -0,0 +1,4592 @@
 +/* This Source Code Form is subject to the terms of the Mozilla Public
 + * License, v. 2.0. If a copy of the MPL was not distributed with this
 + * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
@@ -28,6 +28,8 @@ index 000000000000..451b77273f8b
 +#include "ipc/nsGUIEventIPC.h"
 +#include "jsapi.h"
 +#include "mozilla/AutoRestore.h"
+#include "mozilla/Logging.h"
+#include "mozilla/TimeStamp.h"
 +#include "mozilla/CheckedInt.h"
 +#include "mozilla/EventForwards.h"
 +#include "mozilla/MacStringHelpers.h"
@@ -47,6 +49,8 @@ index 000000000000..451b77273f8b
 +using mozilla::layers::ScrollableLayerGuid;
 +using mozilla::layers::UiCompositorControllerChild;
 +using mozilla::widget::UIKitUtils;
+
+static LazyLogModule sNativeTextInputLog("NativeTextInput");
 +
 +@class UITextInputArrowKeyHistory;
 +
@@ -514,6 +518,20 @@ index 000000000000..451b77273f8b
 +
 +void TextInputHandler::InvalidateTextInputState(bool aFocusChanged) {
 +  if (aFocusChanged) {
++    if (MOZ_LOG_TEST(sNativeTextInputLog, LogLevel::Info) &&
++        mNativeTextInputFallbackCount) {
++      MOZ_LOG(sNativeTextInputLog, LogLevel::Info,
++              ("fallback-session focus_generation=%llu count=%llu failed=%llu "
++               "total_us=%.1f max_us=%.1f",
++               static_cast<unsigned long long>(mNativeTextInputFocusGeneration),
++               static_cast<unsigned long long>(mNativeTextInputFallbackCount),
++               static_cast<unsigned long long>(mNativeTextInputFallbackFailureCount),
++               mNativeTextInputFallbackTotalUs, mNativeTextInputFallbackMaxUs));
++    }
++    mNativeTextInputFallbackCount = 0;
++    mNativeTextInputFallbackFailureCount = 0;
++    mNativeTextInputFallbackTotalUs = 0.0;
++    mNativeTextInputFallbackMaxUs = 0.0;
 +    ++mNativeTextInputFocusGeneration;
 +    mNativeTextInputState.reset();
 +    mNativeTextInputStateBrowserTabId.reset();
@@ -664,6 +682,7 @@ index 000000000000..451b77273f8b
 +  AutoRestore<bool> synchronizing(mSynchronizingNativeTextInputState);
 +  mSynchronizingNativeTextInputState = true;
 +  NativeTextInputReply reply;
++  bool usedPushedStateFallback = false;
 +  if (aUsePushedState) {
 +    Maybe<NativeTextInputReply> pushed = NewerPushedTextInputState();
 +    if (!pushed) {
@@ -674,14 +693,31 @@ index 000000000000..451b77273f8b
 +      }
 +
 +      aUsePushedState = false;
++      usedPushedStateFallback = true;
 +    } else {
 +      reply = pushed.extract();
 +    }
 +  }
 +
++  const bool measureFallback =
++      usedPushedStateFallback &&
++      MOZ_LOG_TEST(sNativeTextInputLog, LogLevel::Info);
++  const TimeStamp fallbackStart =
++      measureFallback ? TimeStamp::Now() : TimeStamp();
 +  const bool succeeded =
 +      aUsePushedState ? reply.mSucceeded && reply.mSelectable
 +                      : QueryNativeTextInput(NativeTextInputRequest(), reply);
++  if (measureFallback) {
++    const double durationUs =
++        (TimeStamp::Now() - fallbackStart).ToMicroseconds();
++    ++mNativeTextInputFallbackCount;
++    mNativeTextInputFallbackTotalUs += durationUs;
++    mNativeTextInputFallbackMaxUs =
++        std::max(mNativeTextInputFallbackMaxUs, durationUs);
++    if (!succeeded) {
++      ++mNativeTextInputFallbackFailureCount;
++    }
++  }
 +  if (!succeeded) {
 +    mNativeTextInputState.reset();
 +    mNativeTextInputStateDirty = true;

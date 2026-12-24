@@ -813,6 +813,81 @@ if not selection_refresh or not expected_ios15_menu_guard.search(selection_refre
     errors.append("Selection refresh must skip the iOS 15 edit-menu no-op while preserving blur/drag/style cleanup")
 
 
+
+# Opt-in diagnostics measure pushed-state fallback and content-side snapshots.
+# With the NativeTextInput log module disabled, per-edit paths do not read a
+# clock or update counters.
+require("editable", '#include "mozilla/Logging.h"', "Native text-input diagnostics lack Gecko logging declarations")
+require("editable", '#include "mozilla/TimeStamp.h"', "Native text-input diagnostics lack monotonic timing declarations")
+require("editable", 'static LazyLogModule sNativeTextInputLog("NativeTextInput");',
+        "Native text-input diagnostics log module is missing")
+require("child", '#include "mozilla/Logging.h"', "Content snapshot diagnostics lack Gecko logging declarations")
+require("child", '#include "mozilla/TimeStamp.h"', "Content snapshot diagnostics lack monotonic timing declarations")
+child_snapshot = re.search(
+    r"void BrowserChild::NotifyNativeTextInputStateChanged\(bool aHasFocus\) \{(?P<body>.*?)\n\}",
+    src["child"], re.S
+)
+if not child_snapshot:
+    errors.append("Content snapshot diagnostic session method could not be located")
+else:
+    body = child_snapshot.group("body")
+    for token in ("MOZ_LOG_TEST(sNativeTextInputLog, LogLevel::Info)",
+                  "measureSnapshot ? TimeStamp::Now() : TimeStamp()",
+                  "if (measureSnapshot)", "mNativeTextInputSnapshotCount = 0;",
+                  "mNativeTextInputSnapshotFailureCount = 0;",
+                  "snapshot-session sequence="):
+        if token not in body:
+            errors.append(f"Content snapshot diagnostics are missing {token!r}")
+    if body.find("if (!aHasFocus)") > body.find("mNativeTextInputSnapshotCount = 0;"):
+        errors.append("Snapshot counters must reset on focus loss")
+    if any(token in body for token in ("mText", "aText", "mURL")):
+        errors.append("Snapshot diagnostics must not log text, URL, or user content")
+    if "TimeStamp::Now()" in body and "measureSnapshot ? TimeStamp::Now() : TimeStamp()" not in body:
+        errors.append("Snapshot timing must be gated by the NativeTextInput log level")
+
+fallback_sync = re.search(
+    r"bool TextInputHandler::SynchronizeTextInputState\(.*?\) \{(?P<body>.*?)\n\}",
+    src["editable"], re.S
+)
+if not fallback_sync:
+    errors.append("UIKit synchronous fallback diagnostic method could not be located")
+else:
+    body = fallback_sync.group("body")
+    for token in ("usedPushedStateFallback = true;",
+                  "usedPushedStateFallback &&",
+                  "MOZ_LOG_TEST(sNativeTextInputLog, LogLevel::Info)",
+                  "measureFallback ? TimeStamp::Now() : TimeStamp()",
+                  "if (measureFallback)",
+                  "mNativeTextInputFallbackCount",
+                  "mNativeTextInputFallbackFailureCount"):
+        if token not in body:
+            errors.append(f"Synchronous fallback diagnostics are missing {token!r}")
+    if any(token in body for token in ("mText", "aText", "mURL")):
+        errors.append("Fallback diagnostics must not log text, URL, or user content")
+
+fallback_session = re.search(
+    r"void TextInputHandler::InvalidateTextInputState\(bool aFocusChanged\) \{(?P<body>.*?)\n\}",
+    src["editable"], re.S
+)
+if not fallback_session:
+    errors.append("UIKit fallback session boundary could not be located")
+else:
+    body = fallback_session.group("body")
+    for token in ("fallback-session focus_generation=",
+                  "mNativeTextInputFallbackCount = 0;",
+                  "mNativeTextInputFallbackFailureCount = 0;",
+                  "mNativeTextInputFallbackTotalUs = 0.0;",
+                  "mNativeTextInputFallbackMaxUs = 0.0;"):
+        if token not in body:
+            errors.append(f"Fallback session summary/reset is missing {token!r}")
+    if body.find("if (aFocusChanged)") < 0 or body.find("mNativeTextInputFallbackCount = 0;") < body.find("if (aFocusChanged)"):
+        errors.append("Fallback counters must reset only at a focus-generation boundary")
+
+require("handler_h", "mNativeTextInputFallbackCount = 0;",
+        "UIKit fallback diagnostic counters are not initialized")
+require("child_h", "mNativeTextInputSnapshotCount = 0;",
+        "Content snapshot diagnostic counters are not initialized")
+
 if errors:
     print("GPT input latency source validation FAILED:")
     for error in errors:

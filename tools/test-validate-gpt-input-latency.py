@@ -67,6 +67,22 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
     print("Unmodified source fixture passed.")
 
     cases = [
+        ("dom/ipc/BrowserChild.cpp",
+         "const bool measureSnapshot =\n        MOZ_LOG_TEST(sNativeTextInputLog, LogLevel::Info);",
+         "const bool measureSnapshot = true;",
+         "snapshot timing must remain opt-in"),
+        ("widget/uikit/GeckoEditableSupport.mm",
+         "usedPushedStateFallback &&\n      MOZ_LOG_TEST(sNativeTextInputLog, LogLevel::Info)",
+         "usedPushedStateFallback",
+         "fallback timing must remain opt-in"),
+        ("dom/ipc/BrowserChild.cpp",
+         "mNativeTextInputSnapshotCount = 0;",
+         "mNativeTextInputSnapshotCount = 1;",
+         "snapshot counters must reset at focus loss"),
+        ("widget/uikit/GeckoEditableSupport.mm",
+         "mNativeTextInputFallbackCount = 0;",
+         "mNativeTextInputFallbackCount = 1;",
+         "fallback counters must reset at focus change"),
         # Protect the post-edit pushed-state fast path for ordinary Backspace.
         ("dom/ipc/BrowserParent.cpp",
          "if (aState.mSequence <= mNativeTextInputState.mSequence) {",

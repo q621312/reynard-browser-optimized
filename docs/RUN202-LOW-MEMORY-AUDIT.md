@@ -93,3 +93,16 @@ A second measurement pass may split the content-side duration into `InitCommon`/
 - Validate that counters reset at focus-generation boundaries and are flushed on teardown; mutation-test the opt-in guard and ensure no user text is logged.
 - Continue to use the no-build validation workflow first. A diagnostic TIPA build requires the user's explicit instruction.
 
+
+### Opt-in native text-input diagnostics implementation
+
+The diagnostic instrumentation uses Gecko's `NativeTextInput` log module and records only numeric aggregates:
+
+- Content process: state-snapshot query count, failed count, total duration, and maximum duration for the current focus session.
+- UIKit/browser process: pushed-state synchronous fallback count, failed count, total query/IPC duration, and maximum duration for the current focus session.
+
+Timing and counter updates are gated by `MOZ_LOG_TEST(..., LogLevel::Info)`. With the module disabled, the per-edit paths do not call `TimeStamp::Now()` and do not update diagnostic counters. Summaries are emitted only at focus-session boundaries; no per-keystroke log lines are produced. No text, URL, selection contents, DOM identifiers, or typed characters are included.
+
+Gecko 161.0.1's `LogModulePrefWatcher` supports changing module levels at runtime through the `logging.<module-name>` preference. Enable this module with the string preference `logging.NativeTextInput = "info"`. The built-in `logging.config.LOG_FILE` preference selects a writable log file; Gecko appends a PID suffix when needed so parent and content-process output do not collide. Device-side log extraction still needs confirmation on the actual TrollStore build before treating these numbers as performance evidence.
+
+The initial snapshot timer intentionally covers the complete content-side query, including its layout flush. If snapshots prove expensive, a second, narrower measurement can isolate the flush without changing its semantics.

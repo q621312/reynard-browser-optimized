@@ -115,11 +115,15 @@ index 33f755071c52..cf21ff5f6ccd 100644
 +      bool* aDefaultPreventedByContent = nullptr);
 +
    MOZ_CAN_RUN_SCRIPT void DispatchCoalescedWheelEvent();
-@@ -882,6 +886,7 @@
+@@ -882,6 +886,11 @@
    uint32_t mMaxTouchPoints;
    // The number of windows which may have ePointerRawUpdate event listener.
    uint32_t mPointerRawUpdateWindowCount = 0;
 +  uint64_t mNativeTextInputSequence = 0;
++  uint64_t mNativeTextInputSnapshotCount = 0;
++  uint64_t mNativeTextInputSnapshotFailureCount = 0;
++  double mNativeTextInputSnapshotTotalUs = 0.0;
++  double mNativeTextInputSnapshotMaxUs = 0.0;
    layers::LayersId mLayersId;
    CSSRect mUnscaledOuterRect;
    Maybe<bool> mLayersConnected;

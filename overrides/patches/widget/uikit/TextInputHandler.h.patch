@@ -28,7 +28,7 @@ index 5073da48f88c..5402db0d0acf 100644
  class TextEventDispatcher;
  
  // This is the temporary input class. When implementing UITextInpt protocol, we
-@@ -36,29 +47,114 @@ class TextInputHandler final : public TextEventDispatcherListener {
+@@ -36,29 +47,118 @@ class TextInputHandler final : public TextEventDispatcherListener {
                              WidgetKeyboardEvent& aKeyboardEvent,
                              uint32_t aIndexOfKeypress, void* aData) override;
  
@@ -137,6 +137,10 @@ index 5073da48f88c..5402db0d0acf 100644
 +  Maybe<NativeTextInputReply> mNativeTextInputState;
 +  Maybe<dom::TabId> mNativeTextInputStateBrowserTabId;
 +  uint64_t mNativeTextInputFocusGeneration = 0;
++  uint64_t mNativeTextInputFallbackCount = 0;
++  uint64_t mNativeTextInputFallbackFailureCount = 0;
++  double mNativeTextInputFallbackTotalUs = 0.0;
++  double mNativeTextInputFallbackMaxUs = 0.0;
 +  bool mNativeTextInputStateDirty = true;
 +  bool mNativeTextInputGeometryDirty = true;
 +  bool mSynchronizingNativeTextInputState = false;
