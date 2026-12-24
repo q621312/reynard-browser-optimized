@@ -760,6 +760,23 @@ if (not selection_scroll or
         "cancelPreviousPerformRequestsWithTarget:self" not in selection_scroll.group("body") or
         "afterDelay:0.15" not in selection_scroll.group("body")):
     errors.append("Input-driven selection scrolling must use a 150ms trailing-edge debounce")
+
+# Ordinary backward deletion is dispatched through synchronous native edit IPC,
+# whose receiver publishes a fresh nested snapshot before returning. Consume that
+# snapshot here and coalesce caret scrolling just like committed text insertion.
+delete_start = src["editable"].find("- (void)deleteBackward {")
+delete_end = src["editable"].find("\\n}", delete_start) if delete_start >= 0 else -1
+if delete_start < 0 or delete_end < 0:
+    errors.append("ChildView deleteBackward implementation is missing")
+else:
+    delete_body = src["editable"][delete_start:delete_end]
+    delete_sync = "handler->SynchronizeTextInputState(false, true, true);"
+    if delete_sync not in delete_body:
+        errors.append("Ordinary backward deletion must prefer the post-edit pushed snapshot and retain synchronous fallback")
+    if "[self scheduleSelectionScroll];" not in delete_body or "[self selectionGeometryChanged];" not in delete_body:
+        errors.append("Backward deletion must coalesce caret scrolling and use the geometry refresh path")
+    if "[self scrollSelectionToVisible:NO];" in delete_body:
+        errors.append("Backward deletion must not force an immediate selection-scroll query")
  
 # On iOS 16+, updateEditMenu returns immediately during normal focused editing.
 # Keep the cleanup call for blur/drag states, but skip resolving the interaction
