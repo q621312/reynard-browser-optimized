@@ -54,3 +54,42 @@ If memory remains stable while input lag grows, prioritize DOM/layout/JavaScript
 ## Validation status
 
 The source-level guard in `tools/validate-overrides.sh` now checks that the existing iOS memory-pressure integration remains present after Gecko patches are applied. This is a regression guard, not a measured memory reduction or device performance result.
+
+## Follow-up audit: per-edit snapshot cost (2026-12-24)
+
+### Confirmed call chain
+
+The upstream Reynard 0.24.3 patch series supplies the `ContentEventHandler::QueryNativeTextInput` declaration and implementation. These are applied by the existing validation workflow's upstream `apply-patches.sh`; they are not missing from the build inputs.
+
+The state-snapshot path is not free of content-side layout work:
+
+1. The UIKit edit handlers call `SynchronizeTextInputState(false, true, true)` after committed text, marked text, and backward deletion.
+2. The pushed-state lookup avoids a synchronous parent-to-content query when a newer snapshot is already available, but the snapshot itself must first be produced in the content process.
+3. `BrowserChild::NotifyNativeTextInputStateChanged(true)` calls `RecvQueryNativeTextInput(NativeTextInputRequest(), &state)` before assigning the new sequence and sending the asynchronous snapshot.
+4. `BrowserChild::RecvQueryNativeTextInput` constructs a new `ContentEventHandler` for the focused document and calls `QueryNativeTextInput`.
+5. The upstream implementation begins with `InitCommon(eQuerySelectedText)`. Its default `aRequireFlush` is true; `InitCommon` calls `InitBasic(true)`, and `InitBasic` calls `mDocument->FlushPendingNotifications(FlushType::Layout)`.
+
+Because a new handler is constructed for each receiver invocation, the `InitCommon` selection-cache early return does not avoid this initial layout flush. Therefore, a pushed snapshot can still include content-process layout-flush work on the edit path, even when UIKit later consumes the snapshot without synchronous fallback.
+
+This is a concrete hot-path candidate, not yet a measured cause of the long-conversation slowdown. The flush may be required to keep caret, selection, and geometry snapshots correct; do not change its semantics before measuring.
+
+### Measurement plan, revised
+
+Measure two distinct costs rather than treating all queries as fallback:
+
+- **Snapshot construction:** count and time the content-side `QueryNativeTextInput` invocation made by `NotifyNativeTextInputStateChanged`, including `InitCommon` and its layout flush.
+- **Synchronous fallback:** count and time the parent-side `BrowserParent::QueryNativeTextInput` round trip reached when `NewerPushedTextInputState()` returns `Nothing()` and `SynchronizeTextInputState` falls back to a query.
+
+First-pass counters should be per focused-input session and emitted only on focus loss/teardown, not once per key. Do not record text, URL, selection contents, or DOM identifiers. Track committed-text, marked-text, and backward-delete edits separately; snapshot count and total/max duration; fallback count and total/max duration; failed query count; and focus-session duration.
+
+A second measurement pass may split the content-side duration into `InitCommon`/layout-flush time and the remaining snapshot-building time. The upstream Gecko 161.0.1 `TimeStamp::Now()` API is available in `mozglue/misc/TimeStamp.h`; `TimeDuration` supports elapsed-duration calculations. Gecko's `LazyLogModule`/ `MOZ_LOG` implementation writes to stderr by default, but it is runtime-configured and should not be assumed enabled in a TrollStore launch. Confirm a usable iOS log-capture path before choosing the output mechanism; a focus-session summary via the existing iOS logging path is preferable to per-edit log lines.
+
+### Guardrails
+
+- Do not remove or bypass `FlushPendingNotifications(FlushType::Layout)` yet.
+- Do not disable synchronous fallback or change IME timing.
+- Do not add per-keystroke `MOZ_LOG` output.
+- Keep instrumentation behind an explicit diagnostic build switch or equivalent opt-in, and keep the normal hot path free of timing calls when diagnostics are off.
+- Validate that counters reset at focus-generation boundaries and are flushed on teardown; mutation-test the opt-in guard and ensure no user text is logged.
+- Continue to use the no-build validation workflow first. A diagnostic TIPA build requires the user's explicit instruction.
+
