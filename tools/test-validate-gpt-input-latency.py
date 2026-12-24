@@ -61,6 +61,10 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
 
     cases = [
         ("widget/PuppetWidget.cpp",
+         "if (mBrowserChild && GetInputContext().mIMEState.IsEditable()) {",
+         "if (GetInputContext().mIMEState.IsEditable()) {",
+         "post-sync-edit publisher must guard the BrowserChild lifetime"),
+        ("widget/PuppetWidget.cpp",
          "self->mNativeTextInputStateUpdateGeneration != generation",
          "self->mNativeTextInputStateUpdatePending",
          "queued native state generation guard"),
