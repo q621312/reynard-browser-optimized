@@ -50,7 +50,7 @@ index 5d54b2e78da4..719ad38d4482 100644
      // Although mAlternativeCharCodes contains only 3 items at most and each
      // item is small, but let's assign it only when we actually store the data
      // for avoiding unnecessary allocation.
-@@ -3300,6 +3366,113 @@ bool BrowserParent::HandleQueryContentEvent(WidgetQueryContentEvent& aEvent) {
+@@ -3300,6 +3366,115 @@ bool BrowserParent::HandleQueryContentEvent(WidgetQueryContentEvent& aEvent) {
    return true;
  }
  
