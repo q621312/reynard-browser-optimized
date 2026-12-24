@@ -846,18 +846,18 @@ else:
     # MOZ_LOG_TEST elsewhere in the method is insufficient: a regression such
     # as "const bool measureSnapshot = true" would otherwise pass.
     snapshot_gate = re.search(
-        r"const bool measureSnapshot\\s*=\\s*"
-        r"MOZ_LOG_TEST\\(sNativeTextInputLog,\\s*LogLevel::Info\\);",
+        r"const bool measureSnapshot\s*=\s*"
+        r"MOZ_LOG_TEST\(sNativeTextInputLog,\s*LogLevel::Info\);",
         body,
     )
     if not snapshot_gate:
         errors.append("Snapshot timing must be directly gated by the NativeTextInput log level")
-    if len(re.findall(r"\\bconst bool measureSnapshot\\s*=", body)) != 1:
+    if len(re.findall(r"\bconst bool measureSnapshot\s*=", body)) != 1:
         errors.append("Snapshot timing must have exactly one explicit opt-in gate")
     snapshot_timer = re.search(
-        r"const TimeStamp snapshotStart\\s*=\\s*"
-        r"measureSnapshot\\s*\\?\\s*TimeStamp::Now\\(\\)\\s*"
-        r":\\s*TimeStamp\\(\\);",
+        r"const TimeStamp snapshotStart\s*=\s*"
+        r"measureSnapshot\s*\?\s*TimeStamp::Now\(\)\s*"
+        r":\s*TimeStamp\(\);",
         body,
     )
     if "TimeStamp::Now()" in body and not snapshot_timer:
@@ -880,19 +880,19 @@ else:
     # The fallback counter must be tied to BOTH a real cache miss and the
     # explicit log-level opt-in, not merely contain those tokens separately.
     fallback_gate = re.search(
-        r"const bool measureFallback\\s*=\\s*"
-        r"usedPushedStateFallback\\s*&&\\s*"
-        r"MOZ_LOG_TEST\\(sNativeTextInputLog,\\s*LogLevel::Info\\);",
+        r"const bool measureFallback\s*=\s*"
+        r"usedPushedStateFallback\s*&&\s*"
+        r"MOZ_LOG_TEST\(sNativeTextInputLog,\s*LogLevel::Info\);",
         body,
     )
     if not fallback_gate:
         errors.append("Fallback timing must be directly gated by a pushed-state miss and log-level opt-in")
-    if len(re.findall(r"\\bconst bool measureFallback\\s*=", body)) != 1:
+    if len(re.findall(r"\bconst bool measureFallback\s*=", body)) != 1:
         errors.append("Fallback timing must have exactly one explicit opt-in gate")
     fallback_timer = re.search(
-        r"const TimeStamp fallbackStart\\s*=\\s*"
-        r"measureFallback\\s*\\?\\s*TimeStamp::Now\\(\\)\\s*"
-        r":\\s*TimeStamp\\(\\);",
+        r"const TimeStamp fallbackStart\s*=\s*"
+        r"measureFallback\s*\?\s*TimeStamp::Now\(\)\s*"
+        r":\s*TimeStamp\(\);",
         body,
     )
     if "TimeStamp::Now()" in body and not fallback_timer:
