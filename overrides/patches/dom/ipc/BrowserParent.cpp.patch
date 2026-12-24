@@ -153,6 +153,10 @@ index 5d54b2e78da4..719ad38d4482 100644
 +
 +  const Maybe<LayoutDeviceIntPoint> offset = NativeTextInputOffset();
 +  if (!offset) {
++    // Keep the sequence watermark even when this snapshot's geometry cannot
++    // be transformed. A later nested, older snapshot must not replace it.
++    mNativeTextInputState = NativeTextInputReply();
++    mNativeTextInputState.mSequence = aState.mSequence;
 +    return IPC_OK();
 +  }
 +

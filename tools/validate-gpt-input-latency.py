@@ -128,10 +128,12 @@ require("parent", "BrowserParent::RecvNativeTextInputStateChanged(",
         "Parent text-input state receiver is missing")
 require("parent", "if (aState.mSequence <= mNativeTextInputState.mSequence) {",
         "Parent snapshot receiver does not reject stale or duplicate sequence numbers");
-require("parent", r"if \(aState\.mSequence <= mNativeTextInputState\.mSequence\) \{[\s\S]*?return IPC_OK\(\);[\s\S]*?mNativeTextInputState = aState;",
-        "Parent must reject stale snapshots before replacing the cache", regex=True)
+require("parent", r"if \(aState\.mSequence <= mNativeTextInputState\.mSequence\) \{[\s\S]*?return IPC_OK\(\);[\s\S]*?if \(!offset\) \{[\s\S]*?mNativeTextInputState = NativeTextInputReply\(\);[\s\S]*?mNativeTextInputState\.mSequence = aState\.mSequence;[\s\S]*?return IPC_OK\(\);[\s\S]*?\}[\s\S]*?mNativeTextInputState = aState;",
+        "Parent must reject stale snapshots and preserve the sequence watermark when geometry is unavailable", regex=True)
 require("parent", "mNativeTextInputState = aState;",
         "Parent does not retain the pushed text-input snapshot")
+require("parent", "mNativeTextInputState.mSequence = aState.mSequence;",
+        "Parent does not advance the sequence watermark when geometry is unavailable")
 require("parent", "TransformNativeTextInputReply(mNativeTextInputState, *offset);",
         "Cached geometry is not transformed into parent coordinates")
 require("parent_h", "NativeTextInputReply mNativeTextInputState;",
