@@ -171,11 +171,11 @@ require("puppet_h", "void PublishNativeTextInputStateAfterSynchronousEdit();",
         "PuppetWidget does not expose a public synchronous-edit snapshot publisher")
 require("puppet", "void PuppetWidget::PublishNativeTextInputStateAfterSynchronousEdit()",
         "PuppetWidget synchronous-edit snapshot publisher implementation is missing")
-require("puppet", "if (GetInputContext().mIMEState.IsEditable()) {",
+require("puppet", "if (mBrowserChild && GetInputContext().mIMEState.IsEditable()) {",
         "PuppetWidget edit-state publisher must only run for editable input")
 require("puppet", "(void)NotifyNativeTextInputStateChanged(true);",
         "PuppetWidget synchronous-edit publisher must cancel the queued task and publish a fresh snapshot")
-require("puppet", "if (GetInputContext().mIMEState.IsEditable()) {",
+require("puppet", "if (mBrowserChild && GetInputContext().mIMEState.IsEditable()) {",
         "PuppetWidget edit-state publisher must only run for editable input")
 require("puppet", "(void)NotifyNativeTextInputStateChanged(true);",
         "PuppetWidget synchronous-edit publisher must cancel the queued task and publish a fresh snapshot")
