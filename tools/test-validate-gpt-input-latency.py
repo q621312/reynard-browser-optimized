@@ -39,7 +39,7 @@ def mutate_case(temp, rel, old, new, label):
         # Committed text, marked text, and ordinary backward deletion all
         # schedule the same coalesced caret-scroll path.
         "text input scroll request coalescing": 3,
-        "post-edit pushed-state synchronization": 2,
+        "post-edit pushed-state synchronization": 3,
         "UIKit text-drop state member contract": 2,
         "text and selection state updates must use the coalesced scheduler": 2,
     }.get(label, 1)
