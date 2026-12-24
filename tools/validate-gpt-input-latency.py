@@ -765,7 +765,7 @@ if (not selection_scroll or
 # whose receiver publishes a fresh nested snapshot before returning. Consume that
 # snapshot here and coalesce caret scrolling just like committed text insertion.
 delete_start = src["editable"].find("- (void)deleteBackward {")
-delete_end = src["editable"].find("\\n}", delete_start) if delete_start >= 0 else -1
+delete_end = src["editable"].find("\n}", delete_start) if delete_start >= 0 else -1
 if delete_start < 0 or delete_end < 0:
     errors.append("ChildView deleteBackward implementation is missing")
 else:
