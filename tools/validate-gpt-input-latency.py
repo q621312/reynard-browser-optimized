@@ -842,8 +842,26 @@ else:
         errors.append("Snapshot counters must reset on focus loss")
     if any(token in body for token in ("mText", "aText", "mURL")):
         errors.append("Snapshot diagnostics must not log text, URL, or user content")
-    if "TimeStamp::Now()" in body and "measureSnapshot ? TimeStamp::Now() : TimeStamp()" not in body:
-        errors.append("Snapshot timing must be gated by the NativeTextInput log level")
+    # Bind the opt-in check to the actual initializer. Merely finding a
+    # MOZ_LOG_TEST elsewhere in the method is insufficient: a regression such
+    # as "const bool measureSnapshot = true" would otherwise pass.
+    snapshot_gate = re.search(
+        r"const bool measureSnapshot\\s*=\\s*"
+        r"MOZ_LOG_TEST\\(sNativeTextInputLog,\\s*LogLevel::Info\\);",
+        body,
+    )
+    if not snapshot_gate:
+        errors.append("Snapshot timing must be directly gated by the NativeTextInput log level")
+    if len(re.findall(r"\\bconst bool measureSnapshot\\s*=", body)) != 1:
+        errors.append("Snapshot timing must have exactly one explicit opt-in gate")
+    snapshot_timer = re.search(
+        r"const TimeStamp snapshotStart\\s*=\\s*"
+        r"measureSnapshot\\s*\\?\\s*TimeStamp::Now\\(\\)\\s*"
+        r":\\s*TimeStamp\\(\\);",
+        body,
+    )
+    if "TimeStamp::Now()" in body and not snapshot_timer:
+        errors.append("Snapshot clock reads must remain conditional on the opt-in gate")
 
 fallback_sync = re.search(
     r"bool TextInputHandler::SynchronizeTextInputState\(.*?\) \{(?P<body>.*?)\n\}",
@@ -854,14 +872,31 @@ if not fallback_sync:
 else:
     body = fallback_sync.group("body")
     for token in ("usedPushedStateFallback = true;",
-                  "usedPushedStateFallback &&",
-                  "MOZ_LOG_TEST(sNativeTextInputLog, LogLevel::Info)",
-                  "measureFallback ? TimeStamp::Now() : TimeStamp()",
                   "if (measureFallback)",
                   "mNativeTextInputFallbackCount",
                   "mNativeTextInputFallbackFailureCount"):
         if token not in body:
             errors.append(f"Synchronous fallback diagnostics are missing {token!r}")
+    # The fallback counter must be tied to BOTH a real cache miss and the
+    # explicit log-level opt-in, not merely contain those tokens separately.
+    fallback_gate = re.search(
+        r"const bool measureFallback\\s*=\\s*"
+        r"usedPushedStateFallback\\s*&&\\s*"
+        r"MOZ_LOG_TEST\\(sNativeTextInputLog,\\s*LogLevel::Info\\);",
+        body,
+    )
+    if not fallback_gate:
+        errors.append("Fallback timing must be directly gated by a pushed-state miss and log-level opt-in")
+    if len(re.findall(r"\\bconst bool measureFallback\\s*=", body)) != 1:
+        errors.append("Fallback timing must have exactly one explicit opt-in gate")
+    fallback_timer = re.search(
+        r"const TimeStamp fallbackStart\\s*=\\s*"
+        r"measureFallback\\s*\\?\\s*TimeStamp::Now\\(\\)\\s*"
+        r":\\s*TimeStamp\\(\\);",
+        body,
+    )
+    if "TimeStamp::Now()" in body and not fallback_timer:
+        errors.append("Fallback clock reads must remain conditional on the opt-in gate")
 
 fallback_session = re.search(
     r"void TextInputHandler::InvalidateTextInputState\(bool aFocusChanged\) \{(?P<body>.*?)\n\}",
