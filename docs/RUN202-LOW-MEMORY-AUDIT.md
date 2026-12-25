@@ -99,7 +99,8 @@ A second measurement pass may split the content-side duration into `InitCommon`/
 The diagnostic instrumentation uses Gecko's `NativeTextInput` log module and records only numeric aggregates:
 
 - Content process: state-snapshot query count, failed count, total duration, and maximum duration for the current focus session.
-- UIKit/browser process: pushed-state synchronous fallback count, failed count, total query/IPC duration, and maximum duration for the current focus session.
+- UIKit/browser process: committed-text, marked-text, and ordinary backward-delete command counts, plus pushed-state synchronous fallback count, failed count, total query/IPC duration, and maximum duration for the current focus session.
+- Edit counters are incremented only when the diagnostic module is enabled and are emitted with the fallback summary at focus change. They contain no text or selection data. The backward-delete counter covers the ordinary `DeleteCharBackward` command path, not every possible hardware-keyboard deletion route.
 
 Timing and counter updates are gated by `MOZ_LOG_TEST(..., LogLevel::Info)`. With the module disabled, the per-edit paths do not call `TimeStamp::Now()` and do not update diagnostic counters. Summaries are emitted only at focus-session boundaries; no per-keystroke log lines are produced. No text, URL, selection contents, DOM identifiers, or typed characters are included.
 
