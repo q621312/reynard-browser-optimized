@@ -916,6 +916,62 @@ else:
     if body.find("if (aFocusChanged)") < 0 or body.find("mNativeTextInputFallbackCount = 0;") < body.find("if (aFocusChanged)"):
         errors.append("Fallback counters must reset only at a focus-generation boundary")
 
+# Per-session edit counts let the fallback/query totals be interpreted against
+# the actual native editing workload, without logging any entered content.
+edit_recorder = re.search(
+    r"void TextInputHandler::RecordNativeTextInputEdit\\(.*?\\) \\{(?P<body>.*?)\\n\\}",
+    src["editable"], re.S
+)
+if not edit_recorder:
+    errors.append("Native text-input edit recorder could not be located")
+else:
+    body = edit_recorder.group("body")
+    if "if (!MOZ_LOG_TEST(sNativeTextInputLog, LogLevel::Info))" not in body:
+        errors.append("Native text-input edit counters must remain opt-in")
+    for token in (
+        "NativeTextInputEditType::CommittedText",
+        "++mNativeTextInputCommittedEditCount;",
+        "NativeTextInputEditType::MarkedText",
+        "++mNativeTextInputMarkedEditCount;",
+        "NativeTextInputEditType::BackwardDelete",
+        "++mNativeTextInputBackwardDeleteCount;",
+    ):
+        if token not in body:
+            errors.append(f"Native edit recorder is missing {token!r}")
+
+for signature, kind, label in (
+    (r"- \\(void\\)insertText:\\(NSString\\*\\)aText \\{(?P<body>.*?)\\n\\}", "CommittedText", "committed text"),
+    (r"- \\(void\\)setAttributedMarkedText:\\(NSAttributedString\\*\\)aText.*?\\{(?P<body>.*?)\\n\\}", "MarkedText", "marked text"),
+    (r"- \\(void\\)deleteBackward \\{(?P<body>.*?)\\n\\}", "BackwardDelete", "backward delete"),
+):
+    match = re.search(signature, src["editable"], re.S)
+    if not match or f"NativeTextInputEditType::{kind}" not in match.group("body"):
+        errors.append(f"{label} edits must be counted in their native input path")
+
+fallback_session = re.search(
+    r"void TextInputHandler::InvalidateTextInputState\\(bool aFocusChanged\\) \\{(?P<body>.*?)\\n\\}",
+    src["editable"], re.S
+)
+if fallback_session:
+    body = fallback_session.group("body")
+    for token in (
+        "edits_committed=%llu",
+        "edits_marked=%llu",
+        "edits_delete=%llu",
+        "mNativeTextInputCommittedEditCount = 0;",
+        "mNativeTextInputMarkedEditCount = 0;",
+        "mNativeTextInputBackwardDeleteCount = 0;",
+    ):
+        if token not in body:
+            errors.append(f"Native edit session summary/reset is missing {token!r}")
+
+require("handler_h", "mNativeTextInputCommittedEditCount = 0;",
+        "Committed-text diagnostic counter is not initialized")
+require("handler_h", "mNativeTextInputMarkedEditCount = 0;",
+        "Marked-text diagnostic counter is not initialized")
+require("handler_h", "mNativeTextInputBackwardDeleteCount = 0;",
+        "Backward-delete diagnostic counter is not initialized")
+
 require("handler_h", "mNativeTextInputFallbackCount = 0;",
         "UIKit fallback diagnostic counters are not initialized")
 require("child_h", "mNativeTextInputSnapshotCount = 0;",
