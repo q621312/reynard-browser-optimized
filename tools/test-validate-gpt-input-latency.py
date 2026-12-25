@@ -67,6 +67,18 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
     print("Unmodified source fixture passed.")
 
     cases = [
+        ("widget/uikit/GeckoEditableSupport.mm",
+         "if (!MOZ_LOG_TEST(sNativeTextInputLog, LogLevel::Info)) {",
+         "if (true) {",
+         "native edit counters must remain opt-in"),
+        ("widget/uikit/GeckoEditableSupport.mm",
+         "TextInputHandler::NativeTextInputEditType::CommittedText);",
+         "TextInputHandler::NativeTextInputEditType::MarkedText);",
+         "committed-text edits must be counted distinctly"),
+        ("widget/uikit/GeckoEditableSupport.mm",
+         "mNativeTextInputCommittedEditCount = 0;",
+         "mNativeTextInputCommittedEditCount = 1;",
+         "native edit counters must reset at focus change"),
         ("dom/ipc/BrowserChild.cpp",
          "const bool measureSnapshot =\n        MOZ_LOG_TEST(sNativeTextInputLog, LogLevel::Info);",
          "const bool measureSnapshot = true;",
