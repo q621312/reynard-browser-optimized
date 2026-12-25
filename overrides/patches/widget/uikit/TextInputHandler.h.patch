@@ -28,7 +28,7 @@ index 5073da48f88c..5402db0d0acf 100644
  class TextEventDispatcher;
  
  // This is the temporary input class. When implementing UITextInpt protocol, we
-@@ -36,29 +47,127 @@ class TextInputHandler final : public TextEventDispatcherListener {
+@@ -36,29 +47,128 @@ class TextInputHandler final : public TextEventDispatcherListener {
                              WidgetKeyboardEvent& aKeyboardEvent,
                              uint32_t aIndexOfKeypress, void* aData) override;
  
