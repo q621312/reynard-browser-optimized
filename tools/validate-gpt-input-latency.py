@@ -919,7 +919,7 @@ else:
 # Per-session edit counts let the fallback/query totals be interpreted against
 # the actual native editing workload, without logging any entered content.
 edit_recorder = re.search(
-    r"void TextInputHandler::RecordNativeTextInputEdit\\(.*?\\) \\{(?P<body>.*?)\\n\\}",
+    r"void TextInputHandler::RecordNativeTextInputEdit\(.*?\) \{(?P<body>.*?)\n\}",
     src["editable"], re.S
 )
 if not edit_recorder:
@@ -940,16 +940,16 @@ else:
             errors.append(f"Native edit recorder is missing {token!r}")
 
 for signature, kind, label in (
-    (r"- \\(void\\)insertText:\\(NSString\\*\\)aText \\{(?P<body>.*?)\\n\\}", "CommittedText", "committed text"),
-    (r"- \\(void\\)setAttributedMarkedText:\\(NSAttributedString\\*\\)aText.*?\\{(?P<body>.*?)\\n\\}", "MarkedText", "marked text"),
-    (r"- \\(void\\)deleteBackward \\{(?P<body>.*?)\\n\\}", "BackwardDelete", "backward delete"),
+    (r"- \(void\)insertText:\(NSString\*\)aText \{(?P<body>.*?)\n\}", "CommittedText", "committed text"),
+    (r"- \(void\)setAttributedMarkedText:\(NSAttributedString\*\)aText.*?\{(?P<body>.*?)\n\}", "MarkedText", "marked text"),
+    (r"- \(void\)deleteBackward \{(?P<body>.*?)\n\}", "BackwardDelete", "backward delete"),
 ):
     match = re.search(signature, src["editable"], re.S)
     if not match or f"NativeTextInputEditType::{kind}" not in match.group("body"):
         errors.append(f"{label} edits must be counted in their native input path")
 
 fallback_session = re.search(
-    r"void TextInputHandler::InvalidateTextInputState\\(bool aFocusChanged\\) \\{(?P<body>.*?)\\n\\}",
+    r"void TextInputHandler::InvalidateTextInputState\(bool aFocusChanged\) \{(?P<body>.*?)\n\}",
     src["editable"], re.S
 )
 if fallback_session:
