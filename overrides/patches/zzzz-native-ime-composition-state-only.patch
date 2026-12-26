@@ -105,7 +105,7 @@ diff --git a/dom/events/ContentEventHandler.cpp b/dom/events/ContentEventHandler
 diff --git a/widget/uikit/GeckoEditableSupport.mm b/widget/uikit/GeckoEditableSupport.mm
 --- a/widget/uikit/GeckoEditableSupport.mm
 +++ b/widget/uikit/GeckoEditableSupport.mm
-@@ -2350,7 +2350,65 @@
+@@ -2350,7 +2350,68 @@
    if (!succeeded) {
      mNativeTextInputState.reset();
      mNativeTextInputStateDirty = true;
@@ -115,9 +115,12 @@ diff --git a/widget/uikit/GeckoEditableSupport.mm b/widget/uikit/GeckoEditableSu
 +  // Composition updates carry fresh text and selection but intentionally omit
 +  // stable editor/clip geometry. Reuse the last valid geometry so UIKit does
 +  // not force a full layout query for every marked-text update.
++  bool keepGeometryDirty = false;
 +  if (!reply.mGeometryIncluded) {
 +    if (mNativeTextInputState) {
-+      if (!mNativeTextInputGeometryDirty) {
++      if (!mNativeTextInputGeometryDirty ||
++          mWidget->IsAsyncScrolling(mNativeTextInputState->mSelectionScrollers)) {
++        keepGeometryDirty = mNativeTextInputGeometryDirty;
 +        const NativeTextInputReply& cached = mNativeTextInputState.ref();
 +        reply.mCaretColor = cached.mCaretColor;
 +        reply.mCaretColorIsAuto = cached.mCaretColorIsAuto;
@@ -171,7 +174,8 @@ diff --git a/widget/uikit/GeckoEditableSupport.mm b/widget/uikit/GeckoEditableSu
 +  }
 +
    const uint64_t focusGeneration = mNativeTextInputFocusGeneration;
-@@ -2460,2 +2491,3 @@
+@@ -2460,3 +2491,4 @@
      mNativeTextInputState->mRects = std::move(reply.mRects);
 +    mNativeTextInputState->mGeometryIncluded = true;
-     mNativeTextInputGeometryDirty = false;
+-    mNativeTextInputGeometryDirty = false;
++    mNativeTextInputGeometryDirty = keepGeometryDirty;
