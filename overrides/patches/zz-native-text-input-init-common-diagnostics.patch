@@ -71,7 +71,7 @@ diff --git a/dom/events/ContentEventHandler.cpp b/dom/events/ContentEventHandler
 @@ -31,1 +32,2 @@
  #include "mozilla/TextEvents.h"
 +#include "mozilla/TimeStamp.h"
-@@ -591,5 +594,19 @@
+@@ -591,5 +594,20 @@
  nsresult ContentEventHandler::QueryNativeTextInput(
      const NativeTextInputRequest& aRequest, NativeTextInputReply& aReply) {
    aReply = NativeTextInputReply();
@@ -85,9 +85,11 @@ diff --git a/dom/events/ContentEventHandler.cpp b/dom/events/ContentEventHandler
 +  if (measureInitCommon) {
 +    const double durationUs =
 +        (TimeStamp::Now() - initCommonStart).ToMicroseconds();
-+    if (dom::BrowserChild* browser =
-+            dom::BrowserChild::GetFrom(mDocument->GetDocShell())) {
-+      browser->RecordNativeTextInputInitCommonDuration(durationUs);
++    if (mDocument) {
++      if (dom::BrowserChild* browser =
++              dom::BrowserChild::GetFrom(mDocument->GetDocShell())) {
++        browser->RecordNativeTextInputInitCommonDuration(durationUs);
++      }
 +    }
 +  }
    NS_ENSURE_SUCCESS(rv, rv);
