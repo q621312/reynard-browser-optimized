@@ -391,8 +391,8 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
          "mSelectable, mHasText",
          "geometry-included IPC serialization"),
         ("dom/events/ContentEventHandler.cpp",
-         "if (aRequest.mQuery == NativeTextInputQuery::State) {\\n        WidgetQueryContentEvent editor",
-         "if (true) {\\n        WidgetQueryContentEvent editor",
+         "if (aRequest.mQuery == NativeTextInputQuery::State) {\n        WidgetQueryContentEvent editor",
+         "if (true) {\n        WidgetQueryContentEvent editor",
          "composition query must not recompute editor geometry"),
         ("widget/uikit/GeckoEditableSupport.mm",
          "if (!reply.mGeometryIncluded) {",
@@ -419,8 +419,8 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
          "reply.mRect = LayoutDeviceIntRect();",
          "Appearance query must refresh cached editor bounds"),
         ("widget/uikit/GeckoEditableSupport.mm",
-         "if (!mNativeTextInputGeometryDirty ||\\n          mWidget->IsAsyncScrolling(mNativeTextInputState->mSelectionScrollers))",
-         "if (!mNativeTextInputGeometryDirty ||\\n          false)",
+         "if (!mNativeTextInputGeometryDirty ||\n          mWidget->IsAsyncScrolling(mNativeTextInputState->mSelectionScrollers))",
+         "if (!mNativeTextInputGeometryDirty ||\n          false)",
          "async scrolling must retain cached geometry without blocking refresh"),
     ]
     for case_index, (rel, old, new, label) in enumerate(cases):
