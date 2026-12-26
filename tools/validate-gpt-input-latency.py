@@ -1081,6 +1081,8 @@ require("puppet_h", "bool aCompositionUpdate = false",
         "PuppetWidget composition-update mode lacks a safe default")
 require("editable", "if (!reply.mGeometryIncluded)",
         "TextInputHandler does not detect partial composition snapshots")
+require("editable", "mNativeTextInputState && mNativeTextInputState->mGeometryIncluded",
+        "Composition merge must require a complete cached geometry snapshot")
 require("editable", "mNativeTextInputState && !mNativeTextInputGeometryDirty",
         "Composition snapshot merge does not require valid cached geometry")
 require("editable", "reply.mRect = cached.mRect;",
