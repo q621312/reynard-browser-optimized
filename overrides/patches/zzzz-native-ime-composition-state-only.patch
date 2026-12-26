@@ -174,7 +174,7 @@ diff --git a/widget/uikit/GeckoEditableSupport.mm b/widget/uikit/GeckoEditableSu
 +  }
 +
    const uint64_t focusGeneration = mNativeTextInputFocusGeneration;
-@@ -2460,3 +2491,4 @@
+@@ -2460,2 +2491,3 @@
      mNativeTextInputState->mRects = std::move(reply.mRects);
 +    mNativeTextInputState->mGeometryIncluded = true;
 -    mNativeTextInputGeometryDirty = false;
