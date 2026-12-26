@@ -22,6 +22,7 @@ paths = {
     "editable_h": root / "widget/uikit/GeckoEditableSupport.h",
     "text_drag": root / "widget/uikit/GeckoTextDragSupport.mm",
     "native": root / "widget/NativeTextInput.h",
+    "native_ipc": root / "widget/nsGUIEventIPC.h",
     "content_event": root / "dom/events/ContentEventHandler.cpp",
 }
 missing = [f"{name}: {path}" for name, path in paths.items() if not path.is_file()]
@@ -1058,6 +1059,42 @@ else:
     ):
         if token not in body:
             errors.append(f"Snapshot session InitCommon summary/reset is missing {token!r}")
+
+
+# Composition changes carry fresh text/selection while reusing valid editor geometry.
+require("native", "CompositionState,", "NativeTextInputQuery lacks the composition-only state kind")
+require("native", "bool mGeometryIncluded = false;",
+        "NativeTextInputReply does not distinguish partial geometry snapshots")
+require("native_ipc", "mSelectable, mGeometryIncluded, mHasText",
+        "NativeTextInputReply geometry flag is not serialized over IPC")
+require("child", "NativeTextInputQuery::CompositionState",
+        "BrowserChild does not select the lightweight composition query")
+require("child", "bool aCompositionUpdate",
+        "BrowserChild state publisher does not accept composition-update mode")
+require("puppet", "bool aCompositionUpdate",
+        "PuppetWidget state publisher does not propagate composition-update mode")
+require("puppet", "NotifyNativeTextInputStateChanged(true, aCompositionUpdate)",
+        "Synchronous state publisher does not propagate composition-update mode")
+require("puppet_h", "bool aCompositionUpdate = false",
+        "PuppetWidget composition-update mode lacks a safe default")
+require("editable", "if (!reply.mGeometryIncluded)",
+        "TextInputHandler does not detect partial composition snapshots")
+require("editable", "mNativeTextInputState && !mNativeTextInputGeometryDirty",
+        "Composition snapshot merge does not require valid cached geometry")
+require("editable", "reply.mGeometryIncluded = true;",
+        "Composition snapshot merge does not mark the merged cache complete")
+require("content_event", "case NativeTextInputQuery::CompositionState:",
+        "ContentEventHandler does not handle lightweight composition state")
+require("content_event", "if (aRequest.mQuery == NativeTextInputQuery::State)",
+        "Composition state query still recomputes editor geometry")
+require("content_event", "aReply.mGeometryIncluded = true;",
+        "Full State/Appearance queries do not mark geometry as included")
+composition_handler = re.search(
+    r"mozilla::ipc::IPCResult BrowserChild::RecvNativeCompositionEvent\\([^)]*\\) \\{(?P<body>.*?)\\n\\}",
+    src["child"], re.S
+)
+if not composition_handler or "aEvent.mMessage == eCompositionChange" not in composition_handler.group("body"):
+    errors.append("Only composition-change events should use lightweight snapshots")
 
 if errors:
     print("GPT input latency source validation FAILED:")
