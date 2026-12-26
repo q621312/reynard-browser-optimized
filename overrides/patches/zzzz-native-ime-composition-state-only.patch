@@ -7,7 +7,7 @@ diff --git a/widget/NativeTextInput.h b/widget/NativeTextInput.h
    Appearance,
    Caret,
    SelectionRects,
-@@@ -106,4 +107,5 @@ struct NativeTextInputReply {
+@@ -106,4 +107,5 @@ struct NativeTextInputReply {
    bool mEditable = false;
    bool mSelectable = false;
 +  bool mGeometryIncluded = false;
