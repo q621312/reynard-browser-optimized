@@ -92,3 +92,5 @@ A separate patch, `zzzz-native-ime-composition-state-only.patch`, prototypes a l
 - InitCommon timing now includes both full State and CompositionState queries.
 
 This is a guarded optimization prototype, not yet accepted as a final fix. The no-build workflow must verify patch application, source invariants, and mutation tests. A compiled diagnostic/optimization IPA and real iPhone 6s/7 testing are still required before claiming a performance improvement.
+
+The state-only merge now distinguishes three cache states: valid cached geometry is reused; explicitly invalidated geometry is refreshed with the lighter `Appearance` query; and geometry that is absent on cold focus falls back to a full `State` query. During asynchronous scrolling it retains the last valid geometry and keeps the dirty flag set, avoiding a synchronous layout refresh in the middle of scrolling.
