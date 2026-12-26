@@ -992,6 +992,71 @@ for log_marker in ("snapshot-session sequence=", "fallback-session focus_generat
         if any(token in log_body for token in ("mText", "aText", "mURL", "mSelection")):
             errors.append(f"{log_marker} must not include text, URL, or selection data")
 
+
+# State-snapshot InitCommon timing isolates the content-side initialization
+# cost (including its pending-layout flush) without logging per-edit details.
+native_query = re.search(
+    r"nsresult ContentEventHandler::QueryNativeTextInput\\(.*?\\) \\{(?P<body>.*?)\\n\\}",
+    src["content_event"], re.S
+)
+if not native_query:
+    errors.append("Native text-input ContentEventHandler query could not be located")
+else:
+    body = native_query.group("body")
+    for token in (
+        "aRequest.mQuery == NativeTextInputQuery::State",
+        "MOZ_LOG_TEST(sNativeTextInputLog, LogLevel::Info)",
+        "measureInitCommon ? TimeStamp::Now() : TimeStamp()",
+        "if (measureInitCommon)",
+        "RecordNativeTextInputInitCommonDuration(durationUs)",
+    ):
+        if token not in body:
+            errors.append(f"State-snapshot InitCommon timing is missing {token!r}")
+
+init_recorder = re.search(
+    r"void BrowserChild::RecordNativeTextInputInitCommonDuration\\(.*?\\) \\{(?P<body>.*?)\\n\\}",
+    src["child"], re.S
+)
+if not init_recorder:
+    errors.append("BrowserChild InitCommon duration recorder could not be located")
+else:
+    body = init_recorder.group("body")
+    if "if (!MOZ_LOG_TEST(sNativeTextInputLog, LogLevel::Info))" not in body:
+        errors.append("InitCommon duration counters must remain opt-in")
+    for token in (
+        "++mNativeTextInputInitCommonCount;",
+        "mNativeTextInputInitCommonTotalUs += aDurationUs;",
+        "mNativeTextInputInitCommonMaxUs = aDurationUs;",
+    ):
+        if token not in body:
+            errors.append(f"InitCommon duration recorder is missing {token!r}")
+
+require("child_h", "mNativeTextInputInitCommonCount = 0;",
+        "InitCommon duration counter is not initialized")
+require("child_h", "mNativeTextInputInitCommonTotalUs = 0.0;",
+        "InitCommon total duration is not initialized")
+require("child_h", "mNativeTextInputInitCommonMaxUs = 0.0;",
+        "InitCommon maximum duration is not initialized")
+
+snapshot_session = re.search(
+    r"void BrowserChild::NotifyNativeTextInputStateChanged\\(bool aHasFocus\\) \\{(?P<body>.*?)\\n\\}",
+    src["child"], re.S
+)
+if not snapshot_session:
+    errors.append("Content snapshot session boundary could not be located")
+else:
+    body = snapshot_session.group("body")
+    for token in (
+        "init_count=%llu",
+        "init_total_us=%.1f",
+        "init_max_us=%.1f",
+        "mNativeTextInputInitCommonCount = 0;",
+        "mNativeTextInputInitCommonTotalUs = 0.0;",
+        "mNativeTextInputInitCommonMaxUs = 0.0;",
+    ):
+        if token not in body:
+            errors.append(f"Snapshot session InitCommon summary/reset is missing {token!r}")
+
 if errors:
     print("GPT input latency source validation FAILED:")
     for error in errors:
