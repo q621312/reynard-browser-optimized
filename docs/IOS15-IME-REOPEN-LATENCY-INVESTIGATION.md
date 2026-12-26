@@ -79,3 +79,16 @@ Do not simply remove synchronous publication after composition: the parent must 
 The safe direction to investigate is a distinct lightweight composition-state snapshot that returns current text, selection, and editability without recomputing stable editor/clip geometry. The parent should preserve the last valid geometry snapshot and mark geometry dirty; geometry must then be refreshed through the existing Appearance/Caret paths when actually needed. A full snapshot remains mandatory on focus changes and whenever no valid cached geometry exists.
 
 This design is not yet implemented. Before changing IPC structures or geometry freshness, use the diagnostic counters to establish (a) full snapshot count/duration per marked-text session, (b) InitCommon share of that duration, and (c) pushed-state fallback frequency. Keep the iOS 15 candidate/caret placement, composition commit, backspace, cursor movement, and selection behavior as hard acceptance gates.
+
+## Second implementation stage: composition-only state snapshots
+
+A separate patch, `zzzz-native-ime-composition-state-only.patch`, prototypes a lightweight `CompositionState` query:
+
+- Only `eCompositionChange` events use it. Composition start/end, focus changes, normal edits, and deferred state updates continue to request full State snapshots.
+- The content process still synchronously returns current editability, marked text, and selection, but skips `OnQueryEditorRect` and the associated editor/clip geometry work.
+- The parent-side TextInputHandler merges the fresh text/selection with the last valid geometry snapshot. If there is no cached geometry or geometry has been explicitly invalidated, it performs a full State query instead.
+- Caret and selection geometry remain available through their existing dedicated queries; position/scroll invalidation continues to force a full refresh when required.
+- The `mGeometryIncluded` flag is serialized with the native reply so a partial snapshot cannot silently overwrite a complete cached geometry record.
+- InitCommon timing now includes both full State and CompositionState queries.
+
+This is a guarded optimization prototype, not yet accepted as a final fix. The no-build workflow must verify patch application, source invariants, and mutation tests. A compiled diagnostic/optimization IPA and real iPhone 6s/7 testing are still required before claiming a performance improvement.
