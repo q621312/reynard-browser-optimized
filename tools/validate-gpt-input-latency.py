@@ -1081,6 +1081,12 @@ require("editable", "if (!reply.mGeometryIncluded)",
         "TextInputHandler does not detect partial composition snapshots")
 require("editable", "mNativeTextInputState && !mNativeTextInputGeometryDirty",
         "Composition snapshot merge does not require valid cached geometry")
+require("editable", "reply.mRect = cached.mRect;",
+        "Composition snapshot merge does not preserve editor bounds")
+require("editable", "reply.mSelectionScrollers = cached.mSelectionScrollers;",
+        "Composition snapshot merge does not preserve scroll references")
+require("editable", "QueryNativeTextInput(NativeTextInputRequest(), fullReply)",
+        "Cold or invalidated geometry does not fall back to a full snapshot")
 require("editable", "reply.mGeometryIncluded = true;",
         "Composition snapshot merge does not mark the merged cache complete")
 require("content_event", "case NativeTextInputQuery::CompositionState:",
