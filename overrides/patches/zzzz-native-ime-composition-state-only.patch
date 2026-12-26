@@ -148,8 +148,8 @@ diff --git a/widget/uikit/GeckoEditableSupport.mm b/widget/uikit/GeckoEditableSu
 +        reply.mCaretColorIsAuto = geometryReply.mCaretColorIsAuto;
 +        reply.mSuppressSelectionDisplay = geometryReply.mSuppressSelectionDisplay;
 +        reply.mRect = geometryReply.mRect;
-+        reply.mRTL = geometryReply.mRTL;
-+        reply.mBackward = geometryReply.mBackward;
++        reply.mRTL = mNativeTextInputState->mRTL;
++        reply.mBackward = mNativeTextInputState->mBackward;
 +        reply.mRects = std::move(geometryReply.mRects);
 +        reply.mSelectionScrollers = std::move(geometryReply.mSelectionScrollers);
 +        reply.mScrollReferences = std::move(geometryReply.mScrollReferences);
