@@ -119,7 +119,7 @@ diff --git a/widget/uikit/GeckoEditableSupport.mm b/widget/uikit/GeckoEditableSu
 +  // not force a full layout query for every marked-text update.
 +  bool keepGeometryDirty = false;
 +  if (!reply.mGeometryIncluded) {
-+    if (mNativeTextInputState) {
++    if (mNativeTextInputState && mNativeTextInputState->mGeometryIncluded) {
 +      if (!mNativeTextInputGeometryDirty ||
 +          mWidget->IsAsyncScrolling(mNativeTextInputState->mSelectionScrollers)) {
 +        keepGeometryDirty = mNativeTextInputGeometryDirty;
