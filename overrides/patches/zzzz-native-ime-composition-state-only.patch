@@ -105,7 +105,7 @@ diff --git a/dom/events/ContentEventHandler.cpp b/dom/events/ContentEventHandler
 diff --git a/widget/uikit/GeckoEditableSupport.mm b/widget/uikit/GeckoEditableSupport.mm
 --- a/widget/uikit/GeckoEditableSupport.mm
 +++ b/widget/uikit/GeckoEditableSupport.mm
-@@ -2350,7 +2350,39 @@
+@@ -2350,7 +2350,65 @@
    if (!succeeded) {
      mNativeTextInputState.reset();
      mNativeTextInputStateDirty = true;
@@ -116,23 +116,49 @@ diff --git a/widget/uikit/GeckoEditableSupport.mm b/widget/uikit/GeckoEditableSu
 +  // stable editor/clip geometry. Reuse the last valid geometry so UIKit does
 +  // not force a full layout query for every marked-text update.
 +  if (!reply.mGeometryIncluded) {
-+    if (mNativeTextInputState && !mNativeTextInputGeometryDirty) {
-+      const NativeTextInputReply& cached = mNativeTextInputState.ref();
-+      reply.mCaretColor = cached.mCaretColor;
-+      reply.mCaretColorIsAuto = cached.mCaretColorIsAuto;
-+      reply.mSuppressSelectionDisplay = cached.mSuppressSelectionDisplay;
-+      reply.mRect = cached.mRect;
-+      reply.mRTL = cached.mRTL;
-+      reply.mBackward = cached.mBackward;
-+      reply.mRects = cached.mRects;
-+      reply.mSelectionScrollers = cached.mSelectionScrollers;
-+      reply.mScrollReferences = cached.mScrollReferences;
-+      reply.mClipRects = cached.mClipRects;
-+      reply.mCaretRects = cached.mCaretRects;
++    if (mNativeTextInputState) {
++      if (!mNativeTextInputGeometryDirty) {
++        const NativeTextInputReply& cached = mNativeTextInputState.ref();
++        reply.mCaretColor = cached.mCaretColor;
++        reply.mCaretColorIsAuto = cached.mCaretColorIsAuto;
++        reply.mSuppressSelectionDisplay = cached.mSuppressSelectionDisplay;
++        reply.mRect = cached.mRect;
++        reply.mRTL = cached.mRTL;
++        reply.mBackward = cached.mBackward;
++        reply.mRects = cached.mRects;
++        reply.mSelectionScrollers = cached.mSelectionScrollers;
++        reply.mScrollReferences = cached.mScrollReferences;
++        reply.mClipRects = cached.mClipRects;
++        reply.mCaretRects = cached.mCaretRects;
++      } else {
++        // A known cache with invalidated geometry needs only an Appearance
++        // refresh; the current composition reply already contains text/state.
++        NativeTextInputRequest appearance;
++        appearance.mQuery = NativeTextInputQuery::Appearance;
++        appearance.mOffset = reply.mSelectionStart;
++        appearance.mLength = reply.mSelectionLength;
++        NativeTextInputReply geometryReply;
++        if (!QueryNativeTextInput(appearance, geometryReply) ||
++            !geometryReply.mSucceeded || !geometryReply.mSelectable) {
++          mNativeTextInputState.reset();
++          mNativeTextInputStateDirty = true;
++          return false;
++        }
++        reply.mCaretColor = geometryReply.mCaretColor;
++        reply.mCaretColorIsAuto = geometryReply.mCaretColorIsAuto;
++        reply.mSuppressSelectionDisplay = geometryReply.mSuppressSelectionDisplay;
++        reply.mRect = geometryReply.mRect;
++        reply.mRTL = geometryReply.mRTL;
++        reply.mBackward = geometryReply.mBackward;
++        reply.mRects = std::move(geometryReply.mRects);
++        reply.mSelectionScrollers = std::move(geometryReply.mSelectionScrollers);
++        reply.mScrollReferences = std::move(geometryReply.mScrollReferences);
++        reply.mClipRects = std::move(geometryReply.mClipRects);
++        reply.mCaretRects = std::move(geometryReply.mCaretRects);
++      }
 +      reply.mGeometryIncluded = true;
 +    } else {
-+      // Cold focus or explicitly invalidated geometry still requires a full
-+      // snapshot; correctness takes precedence over the fast path.
++      // Cold focus still requires a full snapshot; correctness takes priority.
 +      NativeTextInputReply fullReply;
 +      if (!QueryNativeTextInput(NativeTextInputRequest(), fullReply) ||
 +          !fullReply.mSucceeded || !fullReply.mSelectable) {
