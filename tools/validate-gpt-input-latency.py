@@ -1087,6 +1087,12 @@ require("editable", "reply.mSelectionScrollers = cached.mSelectionScrollers;",
         "Composition snapshot merge does not preserve scroll references")
 require("editable", "QueryNativeTextInput(NativeTextInputRequest(), fullReply)",
         "Cold or invalidated geometry does not fall back to a full snapshot")
+require("editable", "appearance.mQuery = NativeTextInputQuery::Appearance;",
+        "Invalidated cached geometry does not use the cheaper Appearance query")
+require("editable", "QueryNativeTextInput(appearance, geometryReply)",
+        "Invalidated cached geometry Appearance query is missing")
+require("editable", "reply.mRect = geometryReply.mRect;",
+        "Appearance refresh does not merge the updated editor bounds")
 require("editable", "reply.mGeometryIncluded = true;",
         "Composition snapshot merge does not mark the merged cache complete")
 require("content_event", "case NativeTextInputQuery::CompositionState:",
