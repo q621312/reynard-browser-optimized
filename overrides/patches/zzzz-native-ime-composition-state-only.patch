@@ -1,12 +1,11 @@
 diff --git a/widget/NativeTextInput.h b/widget/NativeTextInput.h
 --- a/widget/NativeTextInput.h
 +++ b/widget/NativeTextInput.h
-@@ -24,4 +24,5 @@ enum class NativeTextInputQuery : uint8_t {
-   State,
+@@ -47,3 +47,4 @@ enum class NativeTextInputQuery : uint8_t {
+   ScrollAtPoint,
+   BlurFocusedInput,
+   ClearSelection,
 +  CompositionState,
-   Appearance,
-   Caret,
-   SelectionRects,
 @@ -106,4 +107,5 @@ struct NativeTextInputReply {
    bool mEditable = false;
    bool mSelectable = false;
@@ -16,6 +15,9 @@ diff --git a/widget/NativeTextInput.h b/widget/NativeTextInput.h
 diff --git a/widget/nsGUIEventIPC.h b/widget/nsGUIEventIPC.h
 --- a/widget/nsGUIEventIPC.h
 +++ b/widget/nsGUIEventIPC.h
+@@ -33,1 +33,1 @@
+-          mozilla::NativeTextInputQuery::ClearSelection> {};
++          mozilla::NativeTextInputQuery::CompositionState> {};
 @@ -42,2 +42,2 @@ DEFINE_IPC_SERIALIZER_WITH_FIELDS(
 -    mozilla::NativeTextInputReply, mSucceeded, mEditable, mSelectable, mHasText,
 +    mozilla::NativeTextInputReply, mSucceeded, mEditable, mSelectable, mGeometryIncluded, mHasText,
