@@ -374,6 +374,10 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
          "if (!MOZ_LOG_TEST(sNativeTextInputLog, LogLevel::Info)) {\n    return;\n  }\n\n  ++mNativeTextInputInitCommonCount;",
          "if (true) {\n    return;\n  }\n\n  ++mNativeTextInputInitCommonCount;",
          "InitCommon duration recorder opt-in guard"),
+        ("dom/events/ContentEventHandler.cpp",
+         "if (mDocument) {\n      if (dom::BrowserChild* browser =",
+         "if (true) {\n      if (dom::BrowserChild* browser =",
+         "InitCommon duration recorder document guard"),
     ]
     for case_index, (rel, old, new, label) in enumerate(cases):
         case_dir = temp / ("case-" + str(case_index))
