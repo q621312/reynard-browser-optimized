@@ -64,13 +64,11 @@ diff --git a/dom/ipc/BrowserChild.cpp b/dom/ipc/BrowserChild.cpp
 diff --git a/dom/events/ContentEventHandler.cpp b/dom/events/ContentEventHandler.cpp
 --- a/dom/events/ContentEventHandler.cpp
 +++ b/dom/events/ContentEventHandler.cpp
-@@ -18,2 +18,3 @@
+@@ -18,2 +18,4 @@
  #include "mozilla/IntegerRange.h"
 +#include "mozilla/Logging.h"
- #include "mozilla/Maybe.h"
-@@ -31,1 +32,2 @@
- #include "mozilla/TextEvents.h"
 +#include "mozilla/TimeStamp.h"
+ #include "mozilla/Maybe.h"
 @@ -591,5 +594,22 @@
  nsresult ContentEventHandler::QueryNativeTextInput(
      const NativeTextInputRequest& aRequest, NativeTextInputReply& aReply) {
