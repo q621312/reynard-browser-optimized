@@ -79,7 +79,7 @@ diff --git a/dom/events/ContentEventHandler.cpp b/dom/events/ContentEventHandler
 +  const TimeStamp initCommonStart =
 +      measureInitCommon ? TimeStamp::Now() : TimeStamp();
 +  nsresult rv = InitCommon(eQuerySelectedText);
-@@ -592,2 +599,12 @@
+@@ -592,2 +602,12 @@
    nsresult rv = InitCommon(eQuerySelectedText);
 +  if (measureInitCommon) {
 +    const double durationUs =
