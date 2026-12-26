@@ -402,6 +402,14 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
          "aEvent.mMessage == eCompositionChange",
          "aEvent.mMessage == eCompositionStart",
          "only composition-change events use lightweight snapshots"),
+        ("widget/uikit/GeckoEditableSupport.mm",
+         "reply.mRect = cached.mRect;",
+         "reply.mRect = LayoutDeviceIntRect();",
+         "composition snapshot must preserve cached editor bounds"),
+        ("widget/uikit/GeckoEditableSupport.mm",
+         "QueryNativeTextInput(NativeTextInputRequest(), fullReply)",
+         "QueryNativeTextInput(NativeTextInputRequest(), reply)",
+         "cold or invalidated geometry must use a full State query"),
     ]
     for case_index, (rel, old, new, label) in enumerate(cases):
         case_dir = temp / ("case-" + str(case_index))
