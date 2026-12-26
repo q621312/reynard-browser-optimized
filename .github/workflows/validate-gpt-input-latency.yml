@@ -3,7 +3,7 @@ name: Validate GPT Input Latency (Run 40)
 on:
 # Re-run the no-build source gate after each selection-crash fix.
   push:
-    branches: [optimization/gpt-input-latency-run40, fix/run189-selection-scroll-transform-ios16, optimization/run201-ime-ui-refresh-coalescing, optimization/low-memory-long-conversation, optimization/ios15-ime-reopen-snapshot-hotpath]
+    branches: [optimization/gpt-input-latency-run40, fix/run189-selection-scroll-transform-ios16, optimization/run201-ime-ui-refresh-coalescing, optimization/low-memory-long-conversation, optimization/ios15-ime-reopen-snapshot-hotpath, optimization/ios15-ime-state-only]
   workflow_dispatch:
 
 concurrency:
