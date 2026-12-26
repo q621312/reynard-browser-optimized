@@ -71,13 +71,14 @@ diff --git a/dom/events/ContentEventHandler.cpp b/dom/events/ContentEventHandler
 @@ -31,1 +32,2 @@
  #include "mozilla/TextEvents.h"
 +#include "mozilla/TimeStamp.h"
-@@ -591,5 +594,21 @@
+@@ -591,5 +594,22 @@
  nsresult ContentEventHandler::QueryNativeTextInput(
      const NativeTextInputRequest& aRequest, NativeTextInputReply& aReply) {
    aReply = NativeTextInputReply();
 +  static LazyLogModule sNativeTextInputLog("NativeTextInput");
 +  const bool measureInitCommon =
-+      aRequest.mQuery == NativeTextInputQuery::State &&
++      (aRequest.mQuery == NativeTextInputQuery::State ||
++       aRequest.mQuery == NativeTextInputQuery::CompositionState) &&
 +      MOZ_LOG_TEST(sNativeTextInputLog, LogLevel::Info);
 +  const TimeStamp initCommonStart =
 +      measureInitCommon ? TimeStamp::Now() : TimeStamp();
