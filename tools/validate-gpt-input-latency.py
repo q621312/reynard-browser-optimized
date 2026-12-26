@@ -825,7 +825,7 @@ require("editable", 'static LazyLogModule sNativeTextInputLog("NativeTextInput")
 require("child", '#include "mozilla/Logging.h"', "Content snapshot diagnostics lack Gecko logging declarations")
 require("child", '#include "mozilla/TimeStamp.h"', "Content snapshot diagnostics lack monotonic timing declarations")
 child_snapshot = re.search(
-    r"void BrowserChild::NotifyNativeTextInputStateChanged\(bool aHasFocus\) \{(?P<body>.*?)\n\}",
+    r"void BrowserChild::NotifyNativeTextInputStateChanged\(bool aHasFocus,\s*bool aCompositionUpdate\) \{(?P<body>.*?)\n\}",
     src["child"], re.S
 )
 if not child_snapshot:
