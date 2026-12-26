@@ -209,7 +209,7 @@ if src["puppet"].count("if (!ScheduleNativeTextInputStateChanged()) {") != 2:
 if src["puppet"].count("if (!NotifyNativeTextInputStateChanged(gotFocus)) {") != 1:
     errors.append("Focus transitions must keep their immediate native state update")
 focus_state = re.search(
-    r"bool PuppetWidget::NotifyNativeTextInputStateChanged\(bool aHasFocus\) \{(?P<body>.*?)\n\}",
+    r"bool PuppetWidget::NotifyNativeTextInputStateChanged\(bool aHasFocus,\s*bool aCompositionUpdate\) \{(?P<body>.*?)\n\}",
     src["puppet"], re.S
 )
 if not focus_state or not (
