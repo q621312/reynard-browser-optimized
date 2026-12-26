@@ -1005,6 +1005,7 @@ else:
     body = native_query.group("body")
     for token in (
         "aRequest.mQuery == NativeTextInputQuery::State",
+        "aRequest.mQuery == NativeTextInputQuery::CompositionState",
         "MOZ_LOG_TEST(sNativeTextInputLog, LogLevel::Info)",
         "measureInitCommon ? TimeStamp::Now() : TimeStamp()",
         "if (measureInitCommon)",
