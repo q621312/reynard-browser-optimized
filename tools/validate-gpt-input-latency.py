@@ -1090,7 +1090,7 @@ require("content_event", "if (aRequest.mQuery == NativeTextInputQuery::State)",
 require("content_event", "aReply.mGeometryIncluded = true;",
         "Full State/Appearance queries do not mark geometry as included")
 composition_handler = re.search(
-    r"mozilla::ipc::IPCResult BrowserChild::RecvNativeCompositionEvent\\([^)]*\\) \\{(?P<body>.*?)\\n\\}",
+    r"mozilla::ipc::IPCResult BrowserChild::RecvNativeCompositionEvent\([^)]*\) \{(?P<body>.*?)\n\}",
     src["child"], re.S
 )
 if not composition_handler or "aEvent.mMessage == eCompositionChange" not in composition_handler.group("body"):
