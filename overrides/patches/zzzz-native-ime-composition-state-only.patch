@@ -1,47 +1,45 @@
 diff --git a/widget/NativeTextInput.h b/widget/NativeTextInput.h
 --- a/widget/NativeTextInput.h
 +++ b/widget/NativeTextInput.h
-@@ -24,6 +24,7 @@ enum class NativeTextInputQuery : uint8_t {
+@@ -24,4 +24,5 @@ enum class NativeTextInputQuery : uint8_t {
    State,
 +  CompositionState,
    Appearance,
    Caret,
    SelectionRects,
-@@ -106,6 +107,7 @@ struct NativeTextInputReply {
+@@ -106,5 +107,6 @@ struct NativeTextInputReply {
    bool mEditable = false;
    bool mSelectable = false;
 +  bool mGeometryIncluded = false;
    bool mHasText = false;
    bool mCanUndo = false;
-   bool mCanRedo = false;
 diff --git a/widget/nsGUIEventIPC.h b/widget/nsGUIEventIPC.h
 --- a/widget/nsGUIEventIPC.h
 +++ b/widget/nsGUIEventIPC.h
-@@ -42,7 +42,7 @@ DEFINE_IPC_SERIALIZER_WITH_FIELDS(
+@@ -42,4 +42,4 @@ DEFINE_IPC_SERIALIZER_WITH_FIELDS(
 -    mozilla::NativeTextInputReply, mSucceeded, mEditable, mSelectable, mHasText,
 +    mozilla::NativeTextInputReply, mSucceeded, mEditable, mSelectable, mGeometryIncluded, mHasText,
      mCanUndo, mCanRedo, mCanFormat, mScrolled, mCaretColor, mCaretColorIsAuto,
-     mSuppressSelectionDisplay, mText, mSelectionStart, mSelectionLength,
-     mOffset, mCharacterOffset, mAssociateWithNext, mHitSelectableContent, mRect,
 diff --git a/dom/ipc/BrowserChild.h b/dom/ipc/BrowserChild.h
 --- a/dom/ipc/BrowserChild.h
 +++ b/dom/ipc/BrowserChild.h
-@@ -424,7 +424,7 @@
+@@ -424,5 +424,6 @@
    void NotifyNativeTextInputPositionChanged();
 -  void NotifyNativeTextInputStateChanged(bool aHasFocus);
 +  void NotifyNativeTextInputStateChanged(bool aHasFocus,
 +                                         bool aCompositionUpdate = false);
    void RecordNativeTextInputInitCommonDuration(double aDurationUs);
- 
-   MOZ_CAN_RUN_SCRIPT_BOUNDARY
 diff --git a/dom/ipc/BrowserChild.cpp b/dom/ipc/BrowserChild.cpp
 --- a/dom/ipc/BrowserChild.cpp
 +++ b/dom/ipc/BrowserChild.cpp
-@@ -2690,7 +2690,8 @@
+@@ -2657,1 +2657,1 @@
+-    mPuppetWidget->PublishNativeTextInputStateAfterSynchronousEdit();
++    mPuppetWidget->PublishNativeTextInputStateAfterSynchronousEdit(true);
+@@ -2690,1 +2691,2 @@
 -void BrowserChild::NotifyNativeTextInputStateChanged(bool aHasFocus) {
 +void BrowserChild::NotifyNativeTextInputStateChanged(bool aHasFocus,
 +                                                      bool aCompositionUpdate) {
-@@ -2720,7 +2721,10 @@
+@@ -2720,1 +2722,5 @@
 -    RecvQueryNativeTextInput(NativeTextInputRequest(), &state);
 +    NativeTextInputRequest request;
 +    request.mQuery = aCompositionUpdate
@@ -51,46 +49,45 @@ diff --git a/dom/ipc/BrowserChild.cpp b/dom/ipc/BrowserChild.cpp
 diff --git a/widget/PuppetWidget.h b/widget/PuppetWidget.h
 --- a/widget/PuppetWidget.h
 +++ b/widget/PuppetWidget.h
-@@ -326,7 +326,7 @@
--  bool NotifyNativeTextInputStateChanged(bool aHasFocus);
-+  bool NotifyNativeTextInputStateChanged(bool aHasFocus,
-+                                         bool aCompositionUpdate = false);
-@@ -312,7 +312,7 @@
+@@ -312,1 +312,2 @@
 -  void PublishNativeTextInputStateAfterSynchronousEdit();
 +  void PublishNativeTextInputStateAfterSynchronousEdit(
 +      bool aCompositionUpdate = false);
+@@ -326,1 +327,2 @@
+-  bool NotifyNativeTextInputStateChanged(bool aHasFocus);
++  bool NotifyNativeTextInputStateChanged(bool aHasFocus,
++                                         bool aCompositionUpdate = false);
 diff --git a/widget/PuppetWidget.cpp b/widget/PuppetWidget.cpp
 --- a/widget/PuppetWidget.cpp
 +++ b/widget/PuppetWidget.cpp
-@@ -668,7 +668,8 @@
+@@ -668,1 +668,2 @@
 -bool PuppetWidget::NotifyNativeTextInputStateChanged(bool aHasFocus) {
 +bool PuppetWidget::NotifyNativeTextInputStateChanged(bool aHasFocus,
 +                                                      bool aCompositionUpdate) {
-@@ -679,7 +680,8 @@
+@@ -679,1 +680,2 @@
 -  browserChild->NotifyNativeTextInputStateChanged(aHasFocus);
 +  browserChild->NotifyNativeTextInputStateChanged(aHasFocus,
 +                                                  aCompositionUpdate);
-@@ -725,7 +727,8 @@
+@@ -725,1 +727,2 @@
 -void PuppetWidget::PublishNativeTextInputStateAfterSynchronousEdit() {
 +void PuppetWidget::PublishNativeTextInputStateAfterSynchronousEdit(
 +    bool aCompositionUpdate) {
-@@ -727,7 +730,8 @@
+@@ -727,1 +730,1 @@
 -    (void)NotifyNativeTextInputStateChanged(true);
 +    (void)NotifyNativeTextInputStateChanged(true, aCompositionUpdate);
-diff --git a/dom/ipc/BrowserChild.cpp b/dom/ipc/BrowserChild.cpp
---- a/dom/ipc/BrowserChild.cpp
-+++ b/dom/ipc/BrowserChild.cpp
-@@ -2657,7 +2657,7 @@
--    mPuppetWidget->PublishNativeTextInputStateAfterSynchronousEdit();
-+    mPuppetWidget->PublishNativeTextInputStateAfterSynchronousEdit(true);
 diff --git a/dom/events/ContentEventHandler.cpp b/dom/events/ContentEventHandler.cpp
 --- a/dom/events/ContentEventHandler.cpp
 +++ b/dom/events/ContentEventHandler.cpp
-@@ -760,7 +760,8 @@
+@@ -590,2 +590,3 @@
+-      aRequest.mQuery == NativeTextInputQuery::State &&
++      (aRequest.mQuery == NativeTextInputQuery::State ||
++       aRequest.mQuery == NativeTextInputQuery::CompositionState) &&
+       MOZ_LOG_TEST(sNativeTextInputLog, LogLevel::Info);
+@@ -760,1 +760,2 @@
 -    case NativeTextInputQuery::State: {
 +    case NativeTextInputQuery::CompositionState:
 +    case NativeTextInputQuery::State: {
-@@ -790,9 +791,12 @@
+@@ -790,3 +791,6 @@
 -      WidgetQueryContentEvent editor(true, eQueryEditorRect, widget);
 -      rv = OnQueryEditorRect(&editor, &aReply);
 -      NS_ENSURE_SUCCESS(rv, rv);
@@ -100,24 +97,23 @@ diff --git a/dom/events/ContentEventHandler.cpp b/dom/events/ContentEventHandler
 +        NS_ENSURE_SUCCESS(rv, rv);
 +        aReply.mGeometryIncluded = true;
 +      }
-@@ -798,6 +802,7 @@
+@@ -798,2 +802,3 @@
        NS_ENSURE_TRUE(editor.Succeeded(), NS_ERROR_NOT_AVAILABLE);
 +      aReply.mGeometryIncluded = true;
        break;
 diff --git a/widget/uikit/GeckoEditableSupport.mm b/widget/uikit/GeckoEditableSupport.mm
 --- a/widget/uikit/GeckoEditableSupport.mm
 +++ b/widget/uikit/GeckoEditableSupport.mm
-@@ -2350,6 +2350,33 @@
+@@ -2350,7 +2350,38 @@
    if (!succeeded) {
      mNativeTextInputState.reset();
      mNativeTextInputStateDirty = true;
      return false;
    }
  
-+  // Composition updates only carry text and selection. Keep the last valid
-+  // editor/clip geometry so UIKit does not force a full layout query per
-+  // marked-text update. If the cache is absent or was invalidated, fall back
-+  // to a complete State query before publishing the new cache.
++  // Composition updates carry fresh text and selection but intentionally omit
++  // stable editor/clip geometry. Reuse the last valid geometry so UIKit does
++  // not force a full layout query for every marked-text update.
 +  if (!reply.mGeometryIncluded) {
 +    if (mNativeTextInputState && !mNativeTextInputGeometryDirty) {
 +      const NativeTextInputReply& cached = mNativeTextInputState.ref();
@@ -134,6 +130,8 @@ diff --git a/widget/uikit/GeckoEditableSupport.mm b/widget/uikit/GeckoEditableSu
 +      reply.mCaretRects = cached.mCaretRects;
 +      reply.mGeometryIncluded = true;
 +    } else {
++      // Cold focus or explicitly invalidated geometry still requires a full
++      // snapshot; correctness takes precedence over the fast path.
 +      NativeTextInputReply fullReply;
 +      if (!QueryNativeTextInput(NativeTextInputRequest(), fullReply) ||
 +          !fullReply.mSucceeded || !fullReply.mSelectable) {
@@ -146,15 +144,14 @@ diff --git a/widget/uikit/GeckoEditableSupport.mm b/widget/uikit/GeckoEditableSu
 +  }
 +
    const uint64_t focusGeneration = mNativeTextInputFocusGeneration;
-@@ -2460,6 +2487,7 @@
+@@ -2460,3 +2491,4 @@
      mNativeTextInputState->mRects = std::move(reply.mRects);
 +    mNativeTextInputState->mGeometryIncluded = true;
      mNativeTextInputGeometryDirty = false;
-     UpdateSelectionScrollState();
 diff --git a/dom/events/ContentEventHandler.cpp b/dom/events/ContentEventHandler.cpp
 --- a/dom/events/ContentEventHandler.cpp
 +++ b/dom/events/ContentEventHandler.cpp
-@@ -590,7 +590,7 @@
+@@ -590,2 +590,3 @@
 -      aRequest.mQuery == NativeTextInputQuery::State &&
 +      (aRequest.mQuery == NativeTextInputQuery::State ||
 +       aRequest.mQuery == NativeTextInputQuery::CompositionState) &&
