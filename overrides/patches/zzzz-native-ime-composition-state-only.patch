@@ -34,7 +34,7 @@ diff --git a/dom/ipc/BrowserChild.cpp b/dom/ipc/BrowserChild.cpp
 +++ b/dom/ipc/BrowserChild.cpp
 @@ -2657,1 +2657,1 @@
 -    mPuppetWidget->PublishNativeTextInputStateAfterSynchronousEdit();
-+    mPuppetWidget->PublishNativeTextInputStateAfterSynchronousEdit(true);
++    mPuppetWidget->PublishNativeTextInputStateAfterSynchronousEdit(\n        aEvent.mMessage == eCompositionChange);
 @@ -2690,1 +2691,2 @@
 -void BrowserChild::NotifyNativeTextInputStateChanged(bool aHasFocus) {
 +void BrowserChild::NotifyNativeTextInputStateChanged(bool aHasFocus,
