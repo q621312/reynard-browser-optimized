@@ -148,11 +148,3 @@ diff --git a/widget/uikit/GeckoEditableSupport.mm b/widget/uikit/GeckoEditableSu
      mNativeTextInputState->mRects = std::move(reply.mRects);
 +    mNativeTextInputState->mGeometryIncluded = true;
      mNativeTextInputGeometryDirty = false;
-diff --git a/dom/events/ContentEventHandler.cpp b/dom/events/ContentEventHandler.cpp
---- a/dom/events/ContentEventHandler.cpp
-+++ b/dom/events/ContentEventHandler.cpp
-@@ -590,2 +590,3 @@
--      aRequest.mQuery == NativeTextInputQuery::State &&
-+      (aRequest.mQuery == NativeTextInputQuery::State ||
-+       aRequest.mQuery == NativeTextInputQuery::CompositionState) &&
-       MOZ_LOG_TEST(sNativeTextInputLog, LogLevel::Info);
