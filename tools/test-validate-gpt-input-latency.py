@@ -367,12 +367,12 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
          "[self updateEditMenu];",
          "iOS 15 focused-editing edit-menu fast path"),
         ("dom/events/ContentEventHandler.cpp",
-         "aRequest.mQuery == NativeTextInputQuery::State &&\\n      MOZ_LOG_TEST(sNativeTextInputLog, LogLevel::Info);",
-         "aRequest.mQuery == NativeTextInputQuery::State &&\\n      true;",
+         "aRequest.mQuery == NativeTextInputQuery::State &&\n      MOZ_LOG_TEST(sNativeTextInputLog, LogLevel::Info);",
+         "aRequest.mQuery == NativeTextInputQuery::State &&\n      true;",
          "state-snapshot InitCommon timing opt-in gate"),
         ("dom/ipc/BrowserChild.cpp",
-         "if (!MOZ_LOG_TEST(sNativeTextInputLog, LogLevel::Info)) {\\n    return;\\n  }\\n\\n  ++mNativeTextInputInitCommonCount;",
-         "if (true) {\\n    return;\\n  }\\n\\n  ++mNativeTextInputInitCommonCount;",
+         "if (!MOZ_LOG_TEST(sNativeTextInputLog, LogLevel::Info)) {\n    return;\n  }\n\n  ++mNativeTextInputInitCommonCount;",
+         "if (true) {\n    return;\n  }\n\n  ++mNativeTextInputInitCommonCount;",
          "InitCommon duration recorder opt-in guard"),
     ]
     for case_index, (rel, old, new, label) in enumerate(cases):
