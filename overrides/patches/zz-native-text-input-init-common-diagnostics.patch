@@ -71,7 +71,7 @@ diff --git a/dom/events/ContentEventHandler.cpp b/dom/events/ContentEventHandler
 @@ -31,1 +32,2 @@
  #include "mozilla/TextEvents.h"
 +#include "mozilla/TimeStamp.h"
-@@ -23,3 +23,4 @@
+@@ -23,2 +23,3 @@
  #include "mozilla/ViewportUtils.h"
  #include "mozilla/dom/CharacterDataBuffer.h"
 +#include "mozilla/dom/BrowserChild.h"
