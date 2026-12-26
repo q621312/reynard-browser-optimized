@@ -7,7 +7,7 @@ diff --git a/widget/NativeTextInput.h b/widget/NativeTextInput.h
    Appearance,
    Caret,
    SelectionRects,
-@@ -106,5 +107,6 @@ struct NativeTextInputReply {
+@@@ -106,4 +107,5 @@ struct NativeTextInputReply {
    bool mEditable = false;
    bool mSelectable = false;
 +  bool mGeometryIncluded = false;
@@ -16,14 +16,14 @@ diff --git a/widget/NativeTextInput.h b/widget/NativeTextInput.h
 diff --git a/widget/nsGUIEventIPC.h b/widget/nsGUIEventIPC.h
 --- a/widget/nsGUIEventIPC.h
 +++ b/widget/nsGUIEventIPC.h
-@@ -42,4 +42,4 @@ DEFINE_IPC_SERIALIZER_WITH_FIELDS(
+@@ -42,2 +42,2 @@ DEFINE_IPC_SERIALIZER_WITH_FIELDS(
 -    mozilla::NativeTextInputReply, mSucceeded, mEditable, mSelectable, mHasText,
 +    mozilla::NativeTextInputReply, mSucceeded, mEditable, mSelectable, mGeometryIncluded, mHasText,
      mCanUndo, mCanRedo, mCanFormat, mScrolled, mCaretColor, mCaretColorIsAuto,
 diff --git a/dom/ipc/BrowserChild.h b/dom/ipc/BrowserChild.h
 --- a/dom/ipc/BrowserChild.h
 +++ b/dom/ipc/BrowserChild.h
-@@ -424,5 +424,6 @@
+@@ -424,3 +424,4 @@
    void NotifyNativeTextInputPositionChanged();
 -  void NotifyNativeTextInputStateChanged(bool aHasFocus);
 +  void NotifyNativeTextInputStateChanged(bool aHasFocus,
@@ -104,7 +104,7 @@ diff --git a/dom/events/ContentEventHandler.cpp b/dom/events/ContentEventHandler
 diff --git a/widget/uikit/GeckoEditableSupport.mm b/widget/uikit/GeckoEditableSupport.mm
 --- a/widget/uikit/GeckoEditableSupport.mm
 +++ b/widget/uikit/GeckoEditableSupport.mm
-@@ -2350,7 +2350,38 @@
+@@ -2350,7 +2350,39 @@
    if (!succeeded) {
      mNativeTextInputState.reset();
      mNativeTextInputStateDirty = true;
@@ -144,7 +144,7 @@ diff --git a/widget/uikit/GeckoEditableSupport.mm b/widget/uikit/GeckoEditableSu
 +  }
 +
    const uint64_t focusGeneration = mNativeTextInputFocusGeneration;
-@@ -2460,3 +2491,4 @@
+@@ -2460,2 +2491,3 @@
      mNativeTextInputState->mRects = std::move(reply.mRects);
 +    mNativeTextInputState->mGeometryIncluded = true;
      mNativeTextInputGeometryDirty = false;
