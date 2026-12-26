@@ -996,7 +996,7 @@ for log_marker in ("snapshot-session sequence=", "fallback-session focus_generat
 # State-snapshot InitCommon timing isolates the content-side initialization
 # cost (including its pending-layout flush) without logging per-edit details.
 native_query = re.search(
-    r"nsresult ContentEventHandler::QueryNativeTextInput\\(.*?\\) \\{(?P<body>.*?)\\n\\}",
+    r"nsresult ContentEventHandler::QueryNativeTextInput\(.*?\) \{(?P<body>.*?)\n\}",
     src["content_event"], re.S
 )
 if not native_query:
@@ -1014,7 +1014,7 @@ else:
             errors.append(f"State-snapshot InitCommon timing is missing {token!r}")
 
 init_recorder = re.search(
-    r"void BrowserChild::RecordNativeTextInputInitCommonDuration\\(.*?\\) \\{(?P<body>.*?)\\n\\}",
+    r"void BrowserChild::RecordNativeTextInputInitCommonDuration\(.*?\) \{(?P<body>.*?)\n\}",
     src["child"], re.S
 )
 if not init_recorder:
@@ -1039,7 +1039,7 @@ require("child_h", "mNativeTextInputInitCommonMaxUs = 0.0;",
         "InitCommon maximum duration is not initialized")
 
 snapshot_session = re.search(
-    r"void BrowserChild::NotifyNativeTextInputStateChanged\\(bool aHasFocus\\) \\{(?P<body>.*?)\\n\\}",
+    r"void BrowserChild::NotifyNativeTextInputStateChanged\(bool aHasFocus\) \{(?P<body>.*?)\n\}",
     src["child"], re.S
 )
 if not snapshot_session:
