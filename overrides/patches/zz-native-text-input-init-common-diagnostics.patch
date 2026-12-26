@@ -71,7 +71,7 @@ diff --git a/dom/events/ContentEventHandler.cpp b/dom/events/ContentEventHandler
 @@ -31,1 +32,2 @@
  #include "mozilla/TextEvents.h"
 +#include "mozilla/TimeStamp.h"
-@@ -591,5 +594,20 @@
+@@ -591,5 +594,21 @@
  nsresult ContentEventHandler::QueryNativeTextInput(
      const NativeTextInputRequest& aRequest, NativeTextInputReply& aReply) {
    aReply = NativeTextInputReply();
