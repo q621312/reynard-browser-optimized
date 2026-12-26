@@ -1,0 +1,93 @@
+diff --git a/dom/ipc/BrowserChild.h b/dom/ipc/BrowserChild.h
+--- a/dom/ipc/BrowserChild.h
++++ b/dom/ipc/BrowserChild.h
+@@ -424,6 +424,7 @@
+   void NotifyNativeTextInputPositionChanged();
+   void NotifyNativeTextInputStateChanged(bool aHasFocus);
++  void RecordNativeTextInputInitCommonDuration(double aDurationUs);
+ 
+   MOZ_CAN_RUN_SCRIPT_BOUNDARY
+   mozilla::ipc::IPCResult RecvSimpleContentCommandEvent(
+@@ -888,6 +889,9 @@
+   uint64_t mNativeTextInputSnapshotFailureCount = 0;
+   double mNativeTextInputSnapshotTotalUs = 0.0;
+   double mNativeTextInputSnapshotMaxUs = 0.0;
++  uint64_t mNativeTextInputInitCommonCount = 0;
++  double mNativeTextInputInitCommonTotalUs = 0.0;
++  double mNativeTextInputInitCommonMaxUs = 0.0;
+   layers::LayersId mLayersId;
+diff --git a/dom/ipc/BrowserChild.cpp b/dom/ipc/BrowserChild.cpp
+--- a/dom/ipc/BrowserChild.cpp
++++ b/dom/ipc/BrowserChild.cpp
+@@ -2690,12 +2690,16 @@
+       MOZ_LOG(sNativeTextInputLog, LogLevel::Info,
+               ("snapshot-session sequence=%llu count=%llu failed=%llu "
+-               "total_us=%.1f max_us=%.1f",
++               "total_us=%.1f max_us=%.1f init_count=%llu "
++               "init_total_us=%.1f init_max_us=%.1f",
+                static_cast<unsigned long long>(mNativeTextInputSequence),
+                static_cast<unsigned long long>(mNativeTextInputSnapshotCount),
+                static_cast<unsigned long long>(mNativeTextInputSnapshotFailureCount),
+-               mNativeTextInputSnapshotTotalUs, mNativeTextInputSnapshotMaxUs));
++               mNativeTextInputSnapshotTotalUs, mNativeTextInputSnapshotMaxUs,
++               static_cast<unsigned long long>(mNativeTextInputInitCommonCount),
++               mNativeTextInputInitCommonTotalUs,
++               mNativeTextInputInitCommonMaxUs));
+     }
+     mNativeTextInputSnapshotCount = 0;
+     mNativeTextInputSnapshotFailureCount = 0;
+     mNativeTextInputSnapshotTotalUs = 0.0;
+     mNativeTextInputSnapshotMaxUs = 0.0;
++    mNativeTextInputInitCommonCount = 0;
++    mNativeTextInputInitCommonTotalUs = 0.0;
++    mNativeTextInputInitCommonMaxUs = 0.0;
+   }
+@@ -2740,6 +2744,18 @@
+   SendNativeTextInputStateChanged(state);
+ }
+ 
++void BrowserChild::RecordNativeTextInputInitCommonDuration(double aDurationUs) {
++  static LazyLogModule sNativeTextInputLog("NativeTextInput");
++  if (!MOZ_LOG_TEST(sNativeTextInputLog, LogLevel::Info)) {
++    return;
++  }
++
++  ++mNativeTextInputInitCommonCount;
++  mNativeTextInputInitCommonTotalUs += aDurationUs;
++  if (aDurationUs > mNativeTextInputInitCommonMaxUs) {
++    mNativeTextInputInitCommonMaxUs = aDurationUs;
++  }
++}
++
+ mozilla::ipc::IPCResult BrowserChild::RecvQueryNativeTextInput(
+     const NativeTextInputRequest& aRequest, NativeTextInputReply* aReply) {
+diff --git a/dom/events/ContentEventHandler.cpp b/dom/events/ContentEventHandler.cpp
+--- a/dom/events/ContentEventHandler.cpp
++++ b/dom/events/ContentEventHandler.cpp
+@@ -18,6 +18,8 @@
+ #include "mozilla/IntegerRange.h"
++#include "mozilla/Logging.h"
+ #include "mozilla/Maybe.h"
+@@ -31,6 +33,7 @@
+ #include "mozilla/TextEvents.h"
++#include "mozilla/TimeStamp.h"
+@@ -591,7 +594,19 @@
+ nsresult ContentEventHandler::QueryNativeTextInput(
+     const NativeTextInputRequest& aRequest, NativeTextInputReply& aReply) {
+   aReply = NativeTextInputReply();
++  static LazyLogModule sNativeTextInputLog("NativeTextInput");
++  const bool measureInitCommon =
++      aRequest.mQuery == NativeTextInputQuery::State &&
++      MOZ_LOG_TEST(sNativeTextInputLog, LogLevel::Info);
++  const TimeStamp initCommonStart =
++      measureInitCommon ? TimeStamp::Now() : TimeStamp();
+   nsresult rv = InitCommon(eQuerySelectedText);
++  if (measureInitCommon) {
++    const double durationUs =
++        (TimeStamp::Now() - initCommonStart).ToMicroseconds();
++    if (dom::BrowserChild* browser =
++            dom::BrowserChild::GetFrom(mDocument->GetDocShell())) {
++      browser->RecordNativeTextInputInitCommonDuration(durationUs);
++    }
++  }
+   NS_ENSURE_SUCCESS(rv, rv);
