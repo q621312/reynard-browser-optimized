@@ -1008,6 +1008,7 @@ else:
         "MOZ_LOG_TEST(sNativeTextInputLog, LogLevel::Info)",
         "measureInitCommon ? TimeStamp::Now() : TimeStamp()",
         "if (measureInitCommon)",
+        "if (mDocument)",
         "RecordNativeTextInputInitCommonDuration(durationUs)",
     ):
         if token not in body:
