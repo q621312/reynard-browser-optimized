@@ -1042,7 +1042,7 @@ require("child_h", "mNativeTextInputInitCommonMaxUs = 0.0;",
         "InitCommon maximum duration is not initialized")
 
 snapshot_session = re.search(
-    r"void BrowserChild::NotifyNativeTextInputStateChanged\(bool aHasFocus\) \{(?P<body>.*?)\n\}",
+    r"void BrowserChild::NotifyNativeTextInputStateChanged\(bool aHasFocus,\s*bool aCompositionUpdate\) \{(?P<body>.*?)\n\}",
     src["child"], re.S
 )
 if not snapshot_session:
