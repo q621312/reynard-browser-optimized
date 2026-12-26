@@ -59,3 +59,23 @@ The content process aggregates count, total duration, and maximum duration into 
 This separates the initialization/layout-flush portion from the existing full snapshot duration. It is intended to establish whether repeated state-query initialization is expensive before changing geometry freshness or IME synchronization semantics.
 
 The patch-series syntax was checked locally with `git apply --numstat`. Full overlay application, source validation, mutation tests, and device performance validation are still pending. No build was started.
+
+## Refined hot-path finding: marked-text updates publish full state synchronously
+
+A second source pass identified a stronger workload-specific candidate than the initialization cost alone:
+
+1. UIKit `ChildView::setAttributedMarkedText:` calls `TextInputHandler::SetMarkedText`.
+2. The synchronous `BrowserChild::RecvNativeCompositionEvent` handler dispatches the composition event and, through `zz-sync-native-text-state-publish.patch`, immediately calls `PuppetWidget::PublishNativeTextInputStateAfterSynchronousEdit`.
+3. That method immediately calls `NotifyNativeTextInputStateChanged(true)`, which constructs a fresh `NativeTextInputRequest` and runs a full `NativeTextInputQuery::State` query.
+4. The State query does more than return marked text and selection: it also runs `OnQueryEditorRect`, clipping/scroll-reference work, and editor/selection state collection.
+5. After the synchronous composition call returns, `setAttributedMarkedText:` calls `SynchronizeTextInputState(false, true, true)`. If the pushed snapshot is unavailable or stale, the fallback path can perform another synchronous query.
+
+This means Chinese IME composition updates can trigger a full native state snapshot on every marked-text event, and potentially a synchronous fallback as well. English typing does not exercise the same repeated marked-text update pattern. This call-chain match is a stronger explanation for the language-specific symptom, but device timing logs are still needed to quantify it.
+
+## Candidate optimization (not yet applied)
+
+Do not simply remove synchronous publication after composition: the parent must have fresh marked text and selection before UIKit resumes, and the current fallback exists to protect that ordering.
+
+The safe direction to investigate is a distinct lightweight composition-state snapshot that returns current text, selection, and editability without recomputing stable editor/clip geometry. The parent should preserve the last valid geometry snapshot and mark geometry dirty; geometry must then be refreshed through the existing Appearance/Caret paths when actually needed. A full snapshot remains mandatory on focus changes and whenever no valid cached geometry exists.
+
+This design is not yet implemented. Before changing IPC structures or geometry freshness, use the diagnostic counters to establish (a) full snapshot count/duration per marked-text session, (b) InitCommon share of that duration, and (c) pushed-state fallback frequency. Keep the iOS 15 candidate/caret placement, composition commit, backspace, cursor movement, and selection behavior as hard acceptance gates.
