@@ -1093,7 +1093,7 @@ require("editable", "QueryNativeTextInput(appearance, geometryReply)",
         "Invalidated cached geometry Appearance query is missing")
 require("editable", "reply.mRect = geometryReply.mRect;",
         "Appearance refresh does not merge the updated editor bounds")
-require("editable", "if (!mNativeTextInputGeometryDirty ||\\n          mWidget->IsAsyncScrolling(mNativeTextInputState->mSelectionScrollers))",
+require("editable", "if (!mNativeTextInputGeometryDirty ||\n          mWidget->IsAsyncScrolling(mNativeTextInputState->mSelectionScrollers))",
         "Composition merge must not force geometry refresh during async scrolling")
 require("editable", "mNativeTextInputGeometryDirty = keepGeometryDirty;",
         "Composition merge must preserve invalidation during async scrolling")
@@ -1101,7 +1101,7 @@ require("editable", "reply.mGeometryIncluded = true;",
         "Composition snapshot merge does not mark the merged cache complete")
 require("content_event", "case NativeTextInputQuery::CompositionState:",
         "ContentEventHandler does not handle lightweight composition state")
-require("content_event", "if (aRequest.mQuery == NativeTextInputQuery::State) {\\n        WidgetQueryContentEvent editor",
+require("content_event", "if (aRequest.mQuery == NativeTextInputQuery::State) {\n        WidgetQueryContentEvent editor",
         "Composition state query still recomputes editor geometry")
 require("content_event", "aReply.mGeometryIncluded = true;",
         "Full State/Appearance queries do not mark geometry as included")
