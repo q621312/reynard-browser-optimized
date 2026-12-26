@@ -410,6 +410,14 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
          "QueryNativeTextInput(NativeTextInputRequest(), fullReply)",
          "QueryNativeTextInput(NativeTextInputRequest(), reply)",
          "cold or invalidated geometry must use a full State query"),
+        ("widget/uikit/GeckoEditableSupport.mm",
+         "appearance.mQuery = NativeTextInputQuery::Appearance;",
+         "appearance.mQuery = NativeTextInputQuery::State;",
+         "invalidated cached geometry should use Appearance query"),
+        ("widget/uikit/GeckoEditableSupport.mm",
+         "reply.mRect = geometryReply.mRect;",
+         "reply.mRect = LayoutDeviceIntRect();",
+         "Appearance query must refresh cached editor bounds"),
     ]
     for case_index, (rel, old, new, label) in enumerate(cases):
         case_dir = temp / ("case-" + str(case_index))
