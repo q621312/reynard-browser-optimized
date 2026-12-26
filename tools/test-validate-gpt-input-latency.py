@@ -418,6 +418,10 @@ with tempfile.TemporaryDirectory(prefix="gpt-input-validator-") as tmp:
          "reply.mRect = geometryReply.mRect;",
          "reply.mRect = LayoutDeviceIntRect();",
          "Appearance query must refresh cached editor bounds"),
+        ("widget/uikit/GeckoEditableSupport.mm",
+         "mWidget->IsAsyncScrolling(mNativeTextInputState->mSelectionScrollers)",
+         "false",
+         "async scrolling must retain cached geometry without blocking refresh"),
     ]
     for case_index, (rel, old, new, label) in enumerate(cases):
         case_dir = temp / ("case-" + str(case_index))
