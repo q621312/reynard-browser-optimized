@@ -1067,6 +1067,8 @@ require("native", "bool mGeometryIncluded = false;",
         "NativeTextInputReply does not distinguish partial geometry snapshots")
 require("native_ipc", "mSelectable, mGeometryIncluded, mHasText",
         "NativeTextInputReply geometry flag is not serialized over IPC")
+require("native_ipc", "NativeTextInputQuery::CompositionState> {};",
+        "CompositionState enum value is outside the IPC serializer range")
 require("child", "NativeTextInputQuery::CompositionState",
         "BrowserChild does not select the lightweight composition query")
 require("child", "bool aCompositionUpdate",
