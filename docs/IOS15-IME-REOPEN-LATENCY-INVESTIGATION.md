@@ -49,3 +49,13 @@ On both iPhone 6s and iPhone 7 running iOS 15:
 - Candidate selection, composition commit, backspace within marked text, cursor movement, and caret/candidate positioning remain correct.
 - English input, ordinary paste, special-font Unicode paste, and long-conversation input are tested separately.
 - No regressions to normal browsing, page scrolling, or iOS 16 behavior.
+
+## First implementation stage: opt-in InitCommon timing
+
+A diagnostic-only overlay now measures the duration of `ContentEventHandler::InitCommon` for `NativeTextInputQuery::State` requests. The measurement is enabled only when the existing `NativeTextInput` log module is set to Info.
+
+The content process aggregates count, total duration, and maximum duration into the existing per-focus-session snapshot summary. It does not emit per-keystroke log lines or record typed text, candidate text, URLs, selection contents, or DOM identifiers. With diagnostics disabled, the new path does not call `TimeStamp::Now()` or update the counters.
+
+This separates the initialization/layout-flush portion from the existing full snapshot duration. It is intended to establish whether repeated state-query initialization is expensive before changing geometry freshness or IME synchronization semantics.
+
+The patch-series syntax was checked locally with `git apply --numstat`. Full overlay application, source validation, mutation tests, and device performance validation are still pending. No build was started.
